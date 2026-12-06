@@ -1,0 +1,2207 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoboStorm · Organização de Material de Robótica</title>
+<meta name="description" content="Portal RoboStorm para organização de categorias de competição, robôs, modelos 3D (.stl), códigos e especificações técnicas.">
+<meta name="theme-color" content="#091524">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script>
+  try { if (localStorage.getItem('robostorm_tema') === 'claro') document.documentElement.removeAttribute('data-tema'); } catch (e) {}
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#F6F7F9; --sup:#FFFFFF; --sup-2:#EEF1F5; --tinta:#12161F; --tinta-2:#2F3747; --fraca:#5A657A;
+  --linha:#D5DCE6; --sombra:0 12px 28px rgba(18,22,31,.10);
+  --rs-accent:#FF5A1F; --rs-blue:#1D4ED8; --rs-green:#10B981;
+  --disp:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  --sans:"Inter","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",Consolas,monospace;
+  /* Categorias */
+  --sl-tint:#EFF6FF; --sl-line:#2563EB; --sl-ink:#1E40AF; --sl-soft:#BFDBFE; /* Segue-Linha · azul */
+  --sm-tint:#FFF1EB; --sm-line:#EA580C; --sm-ink:#9A3412; --sm-soft:#FED7AA; /* Sumô · laranja */
+  --rg-tint:#ECFDF5; --rg-line:#059669; --rg-ink:#065F46; --rg-soft:#A7F3D0; /* Resgate · esmeralda */
+  --ft-tint:#ECFEFF; --ft-line:#0891B2; --ft-ink:#155E75; --ft-soft:#A5F3FC; /* Futebol · ciano */
+  --ex-tint:#F5F3FF; --ex-line:#7C3AED; --ex-ink:#5B21B6; --ex-soft:#DDD6FE; /* Extra · violeta */
+}
+:root[data-tema="escuro"]{
+  color-scheme:dark;
+  --bg:#08101C; --sup:#0F1C2E; --sup-2:#0B1524; --tinta:#EEF4FC; --tinta-2:#C7D6EA; --fraca:#869BB8;
+  --linha:#1E324D; --sombra:0 14px 32px rgba(0,0,0,.45);
+  --sl-tint:color-mix(in srgb,#2563EB 15%,#0F1C2E); --sl-line:#60A5FA; --sl-ink:#BFDBFE; --sl-soft:#1E3A8A;
+  --sm-tint:color-mix(in srgb,#EA580C 16%,#0F1C2E); --sm-line:#FB923C; --sm-ink:#FED7AA; --sm-soft:#7C2D12;
+  --rg-tint:color-mix(in srgb,#059669 16%,#0F1C2E); --rg-line:#34D399; --rg-ink:#A7F3D0; --rg-soft:#064E3B;
+  --ft-tint:color-mix(in srgb,#0891B2 16%,#0F1C2E); --ft-line:#22D3EE; --ft-ink:#CFFAFE; --ft-soft:#164E63;
+  --ex-tint:color-mix(in srgb,#7C3AED 16%,#0F1C2E); --ex-line:#A78BFA; --ex-ink:#DDD6FE; --ex-soft:#4C1D95;
+}
+.cat-sl{--tint:var(--sl-tint);--line:var(--sl-line);--ink:var(--sl-ink);--soft:var(--sl-soft)}
+.cat-sm{--tint:var(--sm-tint);--line:var(--sm-line);--ink:var(--sm-ink);--soft:var(--sm-soft)}
+.cat-rg{--tint:var(--rg-tint);--line:var(--rg-line);--ink:var(--rg-ink);--soft:var(--rg-soft)}
+.cat-ft{--tint:var(--ft-tint);--line:var(--ft-line);--ink:var(--ft-ink);--soft:var(--ft-soft)}
+.cat-ex{--tint:var(--ex-tint);--line:var(--ex-line);--ink:var(--ex-ink);--soft:var(--ex-soft)}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tinta);font:15px/1.5 var(--sans)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--rs-accent);outline-offset:3px}
+.visually-hidden:where(:not(:focus-within,:active)){position:absolute!important;clip-path:inset(50%)!important;overflow:hidden!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;border:0!important;white-space:nowrap!important}
+.caixa{max-width:1200px;margin:0 auto;padding:0 28px}
+
+header.topo{background:linear-gradient(135deg,#091524 0%,#122845 55%,#1D4ED8 100%);border-bottom:3px solid var(--rs-accent);color:#fff}
+header.topo .caixa{display:flex;justify-content:space-between;align-items:center;gap:20px;padding-top:22px;padding-bottom:20px;flex-wrap:wrap}
+.eyebrow{font:700 11.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#FFA07A}
+header.topo h1{font:700 clamp(30px,4vw,42px)/1.05 var(--disp);letter-spacing:-.02em;margin:6px 0 4px}
+header.topo p{margin:0;color:#CBD5E1;font-size:14px}
+.topo-badge{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);padding:8px 14px;font:600 12px var(--mono);color:#E2E8F0}
+
+main{padding:24px 0 40px}
+.secao-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid var(--linha)}
+.secao-dir{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.secao-titulo{font:700 20px/1.2 var(--disp);color:var(--tinta);margin:0}
+.secao-tag{font:500 12px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.08em}
+
+.tema,.btn-voltar,.btn-prim{height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:7px;background:var(--sup);color:var(--tinta);border:1px solid var(--linha);font:600 12.5px var(--sans);cursor:pointer;transition:border-color .15s,background .15s}
+.tema:hover,.btn-voltar:hover{border-color:var(--rs-accent)}
+.btn-prim{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
+.btn-prim:hover{filter:brightness(.92)}
+.tema svg{width:15px;height:15px}
+:root[data-tema="escuro"] .tema .lua,:root:not([data-tema="escuro"]) .tema .sol{display:none}
+
+/* Grade de cards (mesmo padrão clicável + Detalhes discreto) */
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px;align-items:start}
+.card{position:relative;display:flex;flex-direction:column;gap:8px;padding:14px 16px;background:var(--tint);border:1.5px solid var(--line);color:var(--ink);cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease}
+.card:hover{transform:translateY(-3px) scale(1.018);box-shadow:inset 0 0 0 1.5px var(--line),0 0 0 1px var(--line),var(--sombra);background:color-mix(in srgb,var(--tint) 85%,var(--sup))}
+.meta{display:flex;justify-content:space-between;font:500 11.5px/1.2 var(--mono)}
+.cabeca{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.simbolo{font:700 36px/1 var(--disp);letter-spacing:-.03em}
+.icone{width:42px;height:42px;display:grid;place-items:center;background:var(--sup);border:1px solid var(--soft);color:var(--ink)}
+.icone svg{width:24px;height:24px}
+
+.cat-foto{width:100%;aspect-ratio:16/9;background:var(--sup-2);border:1px solid var(--soft);overflow:hidden;display:grid;place-items:center}
+.cat-foto img,.cat-foto svg{width:100%;height:100%;object-fit:cover;display:block}
+.cat-foto .anim{animation-play-state:running}
+@keyframes sl-dash{to{stroke-dashoffset:-24}}
+@keyframes sl-bot{0%{offset-distance:0%}100%{offset-distance:100%}}
+.sl-dash{animation:sl-dash 1.2s linear infinite}
+.sl-bot{offset-path:path("M 35 135 C 70 30, 140 30, 160 90 S 250 150, 285 45");offset-rotate:auto;animation:sl-bot 3.4s ease-in-out infinite alternate}
+@keyframes sm-esq{0%,15%{transform:translateX(0)}45%{transform:translateX(14px)}75%{transform:translateX(26px)}100%{transform:translateX(0)}}
+@keyframes sm-dir{0%,15%{transform:translateX(0)}45%{transform:translateX(-12px)}75%{transform:translateX(28px)}100%{transform:translateX(0)}}
+@keyframes sm-ring{0%,40%,100%{stroke-opacity:.65;stroke-width:2}55%{stroke-opacity:1;stroke-width:4}}
+.sm-esq{animation:sm-esq 3.2s ease-in-out infinite}
+.sm-dir{animation:sm-dir 3.2s ease-in-out infinite}
+.sm-ring{animation:sm-ring 3.2s ease-in-out infinite}
+@keyframes rg-bot{0%{offset-distance:0%}100%{offset-distance:92%}}
+@keyframes rg-pulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.1);opacity:0}}
+.rg-bot{offset-path:path("M 36 90 H 130 V 48 H 210 V 130 H 256 V 56");animation:rg-bot 4s ease-in-out infinite alternate}
+.rg-pulse{transform-origin:248px 56px;animation:rg-pulse 1.8s ease-out infinite}
+@keyframes ft-bot{0%,100%{transform:translateX(0)}45%{transform:translateX(48px)}65%{transform:translateX(36px)}}
+@keyframes ft-ball{0%,35%{transform:translate(0,0)}70%{transform:translate(86px,-14px)}85%{transform:translate(92px,-14px)}100%{transform:translate(0,0)}}
+.ft-bot{animation:ft-bot 3s ease-in-out infinite}
+.ft-ball{animation:ft-ball 3s cubic-bezier(.22,.8,.36,1) infinite}
+@keyframes cg-puxa{0%,100%{transform:translateX(0)}35%{transform:translateX(-16px)}70%{transform:translateX(12px)}}
+@keyframes cg-rope{to{stroke-dashoffset:20}}
+.cg-grupo{animation:cg-puxa 2.8s ease-in-out infinite}
+.cg-rope{animation:cg-rope 1.2s linear infinite}
+@keyframes dv-spin{to{transform:rotate(360deg)}}
+@keyframes dv-scan{0%,100%{transform:translateY(-28px)}50%{transform:translateY(28px)}}
+.dv-gear{transform-origin:115px 90px;animation:dv-spin 5s linear infinite}
+.dv-scan{animation:dv-scan 2.4s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.cat-foto .anim{animation:none!important}}
+
+.titulo-linha{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.card h3{font:700 16.5px/1.25 var(--sans);color:var(--tinta);margin:0;min-width:0}
+.btn-detalhes{position:relative;z-index:2;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;min-block-size:24px;padding:2px 7px;background:transparent;border:1px solid color-mix(in srgb,var(--soft) 65%,transparent);color:var(--fraca);font:600 11.5px var(--sans);cursor:pointer;user-select:none;transition:background .15s,border-color .15s,color .15s}
+.btn-detalhes:hover,.btn-detalhes[aria-expanded="true"]{color:var(--ink);background:var(--sup);border-color:var(--line)}
+.btn-detalhes::before{content:"";inline-size:13px;block-size:13px;flex-shrink:0;background-color:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center/contain;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center/contain;rotate:-90deg;transition:rotate .2s ease}
+.btn-detalhes[aria-expanded="true"]::before{rotate:0deg}
+
+.detalhes-painel{position:relative;z-index:2;cursor:auto}
+.detalhes-painel[hidden]{display:none}
+.detalhes-corpo{display:flex;flex-direction:column;gap:8px;padding-top:4px;animation:abrirDet .18s ease}
+@keyframes abrirDet{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.specs-grid{margin:0;padding:8px 0 0;border-top:1px solid color-mix(in srgb,var(--line) 35%,transparent);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;font-size:12px}
+.specs-grid dt{color:var(--fraca);font-weight:500}
+.specs-grid dd{margin:0;font:500 12px var(--mono);color:var(--tinta)}
+
+.rodape-card{margin-top:2px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:7px;border-top:1px solid color-mix(in srgb,var(--line) 35%,transparent);font:500 11.5px var(--mono);color:var(--fraca)}
+.seta-card{font:700 14px var(--sans);color:var(--ink);transition:transform .18s ease}
+.card:hover .seta-card{transform:translateX(3px)}
+
+/* Card tracejado + Adicionar */
+.add-card{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:10px;min-height:210px;padding:14px 16px;cursor:pointer;text-align:left;background:transparent;border:1.5px dashed var(--fraca);color:var(--tinta-2);transition:background .18s,border-color .18s}
+.add-card:hover{background:var(--sup);border-color:var(--rs-accent)}
+.add-card-title{font:700 16px var(--disp);color:var(--tinta);margin:0}
+.add-card-desc{font-size:12.5px;color:var(--tinta-2);margin:0}
+.add-card-badge{padding:4px 8px;background:var(--sup-2);border:1px solid var(--linha);font:500 11px var(--mono);color:var(--tinta-2)}
+
+/* Cards internos dos Robôs */
+.robo-specs{display:flex;flex-direction:column;gap:6px;margin-top:4px;font-size:12.5px}
+.robo-linha{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--sup);border:1px solid var(--soft);font:500 12px var(--mono);color:var(--tinta)}
+.robo-linha svg{width:15px;height:15px;flex-shrink:0;color:var(--ink)}
+.robo-dl{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--sup);border:1px solid var(--soft);font:500 12px var(--mono);color:var(--tinta);text-decoration:none;transition:border-color .15s,background .15s}
+.robo-dl:hover{border-color:var(--rs-accent);background:var(--sup-2)}
+.robo-dl-esq{display:flex;align-items:center;gap:8px;min-width:0}
+.robo-dl-esq span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.robo-dl svg{width:15px;height:15px;flex-shrink:0;color:var(--ink)}
+.robo-dl-tag{flex-shrink:0;padding:2px 6px;background:var(--sup-2);border:1px solid var(--linha);font:600 10.5px var(--mono);color:var(--rs-accent);text-transform:uppercase}
+.robo-3d-wrap{position:relative;width:100%;aspect-ratio:16/10;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--line) 18%,var(--sup-2)),var(--sup-2));border:1px solid var(--soft);overflow:hidden}
+.robo-3d-canvas{width:100%;height:100%;display:block;cursor:grab}
+.robo-3d-canvas:active{cursor:grabbing}
+.robo-3d-bar{position:absolute;top:8px;left:8px;z-index:2;display:flex;gap:4px;flex-wrap:wrap}
+.robo-3d-bar[hidden]{display:none}
+.robo-3d-btn{padding:3px 8px;background:color-mix(in srgb,var(--sup) 88%,transparent);border:1px solid var(--linha);color:var(--tinta);font:600 11px var(--mono);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.robo-3d-btn:hover{border-color:var(--rs-accent)}
+.robo-3d-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
+.robo-3d-hint{position:absolute;right:8px;bottom:8px;z-index:2;padding:2px 7px;background:color-mix(in srgb,var(--sup) 85%,transparent);border:1px solid var(--linha);font:500 10.5px var(--mono);color:var(--fraca);pointer-events:none}
+.robo-3d-status{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;font:500 12px var(--mono);color:var(--fraca);pointer-events:none}
+.robo-3d-status[hidden]{display:none}
+.robo-notas{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;color:var(--tinta-2);margin:0}
+
+/* Card limpo com barra de ações e popovers suspensos */
+.robo-card{position:relative;cursor:default}
+.robo-card:hover,.robo-card:focus-within{z-index:15}
+.robo-acoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 35%,transparent)}
+.robo-acao-wrap{position:relative}
+.robo-acao-btn{width:100%;padding:6px 4px;background:var(--sup);border:1px solid var(--soft);color:var(--tinta);font:600 10.5px var(--mono);display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;white-space:nowrap;overflow:hidden;transition:border-color .15s,color .15s,background .15s}
+.robo-acao-btn svg{width:12px;height:12px;flex-shrink:0;color:var(--ink)}
+.robo-acao-wrap:hover .robo-acao-btn,.robo-acao-btn:hover,.robo-acao-btn:focus-visible{border-color:var(--rs-accent);color:var(--rs-accent);background:var(--sup-2)}
+
+.robo-pop{position:absolute;left:0;bottom:calc(100% + 8px);width:265px;max-width:85vw;padding:10px;background:var(--sup);border:1.5px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.45);z-index:30;opacity:0;visibility:hidden;transform:translateY(4px);pointer-events:none;transition:opacity .16s ease,transform .16s ease,visibility .16s}
+.robo-pop::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px}
+.robo-acao-wrap:nth-child(2) .robo-pop{left:50%;transform:translate(-50%,4px)}
+.robo-acao-wrap:nth-child(2):hover .robo-pop,.robo-acao-wrap:nth-child(2):focus-within .robo-pop,.robo-acao-wrap:nth-child(2).aberto .robo-pop{transform:translate(-50%,0)}
+.robo-acao-wrap:last-child .robo-pop{left:auto;right:0}
+.robo-acao-wrap:hover .robo-pop,.robo-acao-wrap:focus-within .robo-pop,.robo-acao-wrap.aberto .robo-pop{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}
+.pop-titulo{font:700 10.5px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+.pop-lista{display:flex;flex-direction:column;gap:6px}
+.pop-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--sup-2);border:1px solid var(--linha);font:500 11.5px var(--mono);color:var(--tinta);text-decoration:none;transition:border-color .15s}
+.pop-item:hover{border-color:var(--rs-accent)}
+.pop-item-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop-tag{flex-shrink:0;font:700 10px var(--mono);color:var(--rs-accent);text-transform:uppercase}
+.pop-ver-item{width:100%;text-align:left;padding:7px 8px;background:var(--sup-2);border:1px solid var(--linha);color:var(--tinta);cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:border-color .15s}
+.pop-ver-item:hover{border-color:var(--rs-accent)}
+.pop-ver-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 11px var(--mono);color:var(--rs-accent)}
+.pop-ver-topo>span:first-child{white-space:nowrap;flex-shrink:0}
+.pop-ver-arq{font:500 10.5px var(--mono);color:var(--fraca);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pop-ver-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:11.5px/1.35 var(--sans);color:var(--tinta-2)}
+.pop-thumbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pop-thumb{display:block;aspect-ratio:16/10;border:1px solid var(--linha);overflow:hidden;background:var(--sup-2);cursor:pointer;padding:0}
+.pop-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.pop-hint{margin:6px 0 0;font:500 10.5px var(--mono);color:var(--fraca)}
+
+/* Modais / Popups de Código e Fotos */
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
+.modal.modal-cod{width:min(1440px,97vw);max-height:94vh}
+.modal-cod-body{padding:14px 16px;display:flex;flex-direction:column;gap:10px;max-height:calc(94vh - 60px);overflow:auto}
+.modal-cod-topo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.modal-cod-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.robo-ver-btn{padding:5px 10px;background:var(--sup-2);border:1px solid var(--linha);color:var(--tinta-2);font:600 11.5px var(--mono);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.robo-ver-btn:hover{border-color:var(--rs-accent);color:var(--tinta)}
+.robo-ver-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
+.robo-ver-add{padding:5px 9px;background:transparent;border:1px dashed var(--fraca);color:var(--tinta-2);font:600 11px var(--mono);cursor:pointer}
+.robo-ver-add:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
+.modal-cod-label{display:flex;flex-direction:column;gap:4px;font:600 11px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.04em}
+.modal-cod-note{width:100%;padding:7px 10px;background:var(--bg);border:1px solid var(--linha);border-left:3px solid var(--rs-accent);color:var(--tinta);font:12.5px/1.4 var(--sans);resize:vertical;min-height:46px}
+.modal-cod-note:focus{outline:none;border-color:var(--rs-accent)}
+
+.sim-studio{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.12fr) 268px;gap:12px;align-items:stretch}
+@media(max-width:1180px){.sim-studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:860px){.sim-studio{grid-template-columns:1fr}}
+.sim-xray-col{min-width:0}
+.sim-xray-wrap{position:relative;width:100%;aspect-ratio:260/340;background:#07111e;border:1px solid var(--linha);overflow:hidden}
+.sim-xray-canvas{width:100%;height:100%;display:block;touch-action:none}
+.sim-xray-info{padding:6px 8px;background:var(--sup-2);border:1px solid var(--linha);font:500 11px/1.35 var(--mono);color:var(--tinta-2)}
+.sim-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sim-code-tabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--linha)}
+.sim-tab{padding:6px 12px;background:transparent;border:1px solid transparent;border-bottom:none;color:var(--fraca);font:600 11.5px var(--mono);cursor:pointer;margin-bottom:-1px;transition:color .15s,background .15s}
+.sim-tab:hover{color:var(--tinta)}
+.sim-tab.ativo{background:var(--sup-2);border-color:var(--linha);color:var(--rs-accent)}
+.sim-code-pane{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.sim-code-pane[hidden]{display:none}
+.sim-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 8px;background:var(--sup-2);border:1px solid var(--linha)}
+.sim-bar-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sim-btn{height:28px;padding:0 9px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 11.5px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:border-color .15s,background .15s,color .15s}
+.sim-btn:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
+.sim-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
+.sim-btn-prim{height:28px;padding:0 11px;background:var(--rs-accent);border:1px solid var(--rs-accent);color:#fff;font:600 11.5px var(--mono);cursor:pointer}
+.sim-btn-prim:hover{filter:brightness(.93)}
+.sim-check{display:inline-flex;align-items:center;gap:5px;font:600 11px var(--mono);color:var(--tinta-2);cursor:pointer;user-select:none}
+.sim-select{height:28px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 11.5px var(--mono)}
+.sim-editor{width:100%;flex:1;min-height:360px;max-height:54vh;padding:10px 12px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:400 12px/1.5 var(--mono);tab-size:2;resize:vertical}
+.sim-editor:focus{outline:none;border-color:var(--rs-accent)}
+.sim-editor-comentado{border-left:3px solid var(--rs-blue);color:var(--tinta-2)}
+.sim-status{padding:6px 10px;background:var(--sup-2);border:1px solid var(--linha);border-left:3px solid var(--rs-green);font:500 11.5px var(--mono);color:var(--tinta-2)}
+.sim-status.erro{border-left-color:#EF4444;color:#FCA5A5;background:color-mix(in srgb,#EF4444 10%,var(--sup-2))}
+:root:not([data-tema="escuro"]) .sim-status.erro{color:#B91C1C}
+
+.sim-canvas-wrap{position:relative;width:100%;aspect-ratio:520/340;background:#09101a;border:1px solid var(--linha);overflow:hidden}
+.sim-canvas{width:100%;height:100%;display:block;touch-action:none}
+.sim-legend{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:500 11px var(--mono);color:var(--fraca)}
+.sim-telemetria{padding:8px 10px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:7px}
+.sim-tele-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sim-manobra{padding:2px 8px;background:var(--sup);border:1px solid var(--rs-accent);font:700 11px var(--mono);color:var(--rs-accent)}
+.sim-motores{display:flex;align-items:center;gap:10px;font:600 11px var(--mono);color:var(--tinta-2)}
+.sim-sensores{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.sim-sensor-chip{padding:2px 6px;border:1px solid var(--linha);background:var(--bg);font:600 10.5px var(--mono);color:var(--tinta-2)}
+.sim-sensor-chip.branco{border-color:#38BDF8;color:#38BDF8;background:color-mix(in srgb,#38BDF8 14%,var(--bg))}
+.sim-serial-wrap{display:flex;flex-direction:column;gap:4px}
+.sim-serial-head{display:flex;align-items:center;justify-content:space-between;font:600 10.5px var(--mono);color:var(--fraca);text-transform:uppercase}
+.sim-serial{margin:0;height:96px;overflow:auto;padding:7px 9px;background:var(--bg);border:1px solid var(--linha);font:400 11px/1.4 var(--mono);color:var(--tinta-2);white-space:pre-wrap;word-break:break-word}
+
+.modal.modal-fotos{width:min(760px,94vw)}
+.modal-fotos-grid{padding:16px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.modal-foto-card{border:1px solid var(--linha);background:var(--sup-2);display:flex;flex-direction:column}
+.modal-foto-card a.modal-foto-img{display:block;aspect-ratio:16/10;overflow:hidden;background:var(--bg)}
+.modal-foto-card img{display:block;width:100%;height:100%;object-fit:cover}
+.modal-foto-rodape{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--linha);font:600 12px var(--mono);color:var(--tinta)}
+.modal-foto-rodape a{color:var(--rs-accent);text-decoration:none}
+@media(max-width:640px){.modal-fotos-grid{grid-template-columns:1fr}}
+
+/* Modal simples de cadastro */
+dialog.modal{width:min(480px,92vw);padding:0;border:1px solid var(--linha);background:var(--sup);color:var(--tinta);box-shadow:0 20px 60px rgba(0,0,0,.4)}
+dialog.modal::backdrop{background:rgba(8,16,28,.65)}
+.modal-topo{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--sup-2);border-bottom:2px solid var(--rs-accent)}
+.modal-topo h3{margin:0;font:700 17px var(--disp)}
+.modal-topo button{background:transparent;border:1px solid var(--linha);color:var(--tinta);width:28px;height:28px;cursor:pointer}
+.modal-form{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.modal-form label{display:flex;flex-direction:column;gap:4px;font:600 12px var(--sans);color:var(--tinta-2)}
+.modal-form input,.modal-form select,.modal-form textarea{padding:8px 10px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:13.5px var(--sans)}
+.modal-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+
+/* Competições */
+.premios-secao{margin-top:42px;padding-top:28px;border-top:1px solid var(--linha)}
+.camp-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.camp-card{padding:16px;background:var(--sup);border:1px solid var(--linha);display:flex;flex-direction:column;gap:10px}
+.camp-topo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:1px solid var(--soft);padding-bottom:8px}
+.camp-topo h3{margin:0;font:700 16px var(--disp);color:var(--tinta)}
+.camp-sub{font:500 11.5px var(--mono);color:var(--fraca)}
+.camp-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.camp-lista li{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--tinta-2)}
+.camp-pos{min-width:34px;padding:2px 6px;text-align:center;background:var(--sup-2);border:1px solid var(--linha);font:600 11.5px var(--mono);color:var(--rs-accent)}
+@media(max-width:720px){.camp-grade{grid-template-columns:1fr}}
+
+footer{border-top:1px solid var(--linha);background:var(--sup-2);padding:18px 0;font-size:13px;color:var(--fraca)}
+footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap}
+@media(max-width:720px){.caixa{padding:0 16px}}
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="caixa">
+    <div>
+      <div class="eyebrow">Equipe de Robótica · Gestão de Acervo Técnico</div>
+      <h1>RoboStorm</h1>
+      <p>Categorias de competição, robôs, modelos 3D (.stl), códigos e especificações.</p>
+    </div>
+    <div class="topo-badge">ACERVO · ROBOSTORM</div>
+  </div>
+</header>
+
+<main>
+  <div class="caixa">
+    <!-- VIEW 1: Categorias -->
+    <section id="hubView">
+      <div class="secao-cabecalho">
+        <h2 class="secao-titulo">Categorias de Competição</h2>
+        <div class="secao-dir">
+          <span class="secao-tag" id="hubCount">3 categorias</span>
+          <button type="button" class="tema" id="btnTema" aria-pressed="true">
+            <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+            <span id="btnTemaTexto">Tema claro</span>
+          </button>
+        </div>
+      </div>
+      <div class="grade" id="hubGrid"></div>
+
+      <!-- Campeonatos -->
+      <div class="premios-secao" id="campeonatos">
+        <div class="secao-cabecalho">
+          <h2 class="secao-titulo">Campeonatos</h2>
+          <span class="secao-tag">Histórico de resultados</span>
+        </div>
+        <div class="camp-grade">
+          <article class="camp-card">
+            <div class="camp-topo"><h3>TJR Regional</h3><span class="camp-sub">Angra dos Reis · 2026</span></div>
+            <ul class="camp-lista">
+              <li><span class="camp-pos">1º</span><span>Cabo de guerra</span></li>
+              <li><span class="camp-pos">2º</span><span>Sumô</span></li>
+              <li><span class="camp-pos">2º</span><span>Corrida autônoma</span></li>
+              <li><span class="camp-pos">3º</span><span>Corrida autônoma</span></li>
+            </ul>
+          </article>
+          <article class="camp-card">
+            <div class="camp-topo"><h3>TJR em São Paulo</h3><span class="camp-sub">5 de dezembro</span></div>
+            <ul class="camp-lista">
+              <li><span class="camp-pos">Dez</span><span>Equipe classificada para a etapa nacional em São Paulo</span></li>
+            </ul>
+          </article>
+          <article class="camp-card">
+            <div class="camp-topo"><h3>MRC Nacional</h3><span class="camp-sub">Etapa nacional</span></div>
+            <ul class="camp-lista">
+              <li><span class="camp-pos">2º</span><span>Cabo de guerra</span></li>
+              <li><span class="camp-pos">3º</span><span>Seguidor de linha</span></li>
+              <li><span class="camp-pos">3º</span><span>Desafio surpresa</span></li>
+            </ul>
+          </article>
+          <article class="camp-card">
+            <div class="camp-topo"><h3>RoboSummit</h3><span class="camp-sub">Angra dos Reis · 2025</span></div>
+            <ul class="camp-lista">
+              <li><span class="camp-pos">1º</span><span>Seguidor de linha</span></li>
+              <li><span class="camp-pos">3º</span><span>Seguidor de linha</span></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Robôs dentro da Categoria -->
+    <section id="catView" hidden>
+      <div class="secao-cabecalho">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <button type="button" class="btn-voltar" id="btnVoltar">← Categorias</button>
+          <h2 class="secao-titulo" id="catTitulo">Categoria</h2>
+        </div>
+        <div class="secao-dir">
+          <span class="secao-tag" id="catMeta"></span>
+          <button type="button" class="btn-prim" id="btnAddRobo">+ Adicionar Robô</button>
+        </div>
+      </div>
+      <div class="grade" id="robosGrid"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="caixa">
+    <span>Organização de Material · <b>RoboStorm</b></span>
+    <span class="mono">Protótipo local · localStorage</span>
+  </div>
+</footer>
+
+<dialog class="modal" id="dlgCat">
+  <div class="modal-topo"><h3>Nova Categoria</h3><button type="button" id="fecharCat">✕</button></div>
+  <form class="modal-form" id="formCat">
+    <label>Nome da Categoria<input name="nome" required placeholder="Ex.: Trekking / Combate"></label>
+    <label>Sigla (2 letras)<input name="sigla" maxlength="3" required placeholder="Ex.: Tk"></label>
+    <label>Código<input name="codigo" required placeholder="Ex.: RS-TK-04"></label>
+    <label>Peso máximo<input name="peso" required placeholder="Ex.: 1500 g"></label>
+    <label>Resumo da competição<input name="resumo" required placeholder="Ex.: Navegação autônoma por GPS e visão"></label>
+    <div class="modal-acoes"><button type="submit" class="btn-prim">Salvar Categoria</button></div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="dlgRobo">
+  <div class="modal-topo"><h3>Novo Robô</h3><button type="button" id="fecharRobo">✕</button></div>
+  <form class="modal-form" id="formRobo">
+    <label>Nome do Robô<input name="nome" required placeholder="Ex.: StormLine V2"></label>
+    <label>Código<input name="codigo" required placeholder="Ex.: ROB-SL-02"></label>
+    <label>Peso<input name="peso" required placeholder="Ex.: 445 g"></label>
+    <label>Modelo 3D (.stl)<input name="stl" required placeholder="Ex.: chassi_stormline_v2.stl"></label>
+    <label>Arquivo de código<input name="arquivoCodigo" required placeholder="Ex.: main_pid_v2.ino"></label>
+    <label>Outras informações<textarea name="info" rows="2" placeholder="Ex.: ESP32-S3 · Motores N20 1000RPM · LiPo 3S"></textarea></label>
+    <div class="modal-acoes"><button type="submit" class="btn-prim">Salvar Robô</button></div>
+  </form>
+</dialog>
+
+<dialog class="modal modal-cod" id="dlgCodigo" closedby="any" aria-labelledby="dlgCodigoTitulo">
+  <div class="modal-topo"><h3 id="dlgCodigoTitulo">Código &amp; Simulador ao Vivo</h3><button type="button" id="fecharCodigo" aria-label="Fechar">✕</button></div>
+  <div class="modal-cod-body">
+    <div class="modal-cod-topo-bar">
+      <div class="modal-cod-tabs" id="dlgCodigoTabs"></div>
+      <div class="sim-bar-group">
+        <button type="button" class="robo-ver-add" id="dlgNovaVersao">+ Nova versão</button>
+      </div>
+    </div>
+    <label class="modal-cod-label">Comentário / Diferença da versão (salvo automaticamente)
+      <textarea class="modal-cod-note" id="dlgCodigoComentario" rows="2" placeholder="Adicione um comentário para diferenciar esta versão..."></textarea>
+    </label>
+
+    <div class="sim-studio">
+      <!-- ESQUERDA: Editor ao vivo + Aba Comentado -->
+      <div class="sim-col">
+        <div class="sim-code-tabs" role="tablist" aria-label="Modo de visualização do código">
+          <button type="button" class="sim-tab ativo" role="tab" aria-selected="true" data-code-tab="editor">Editor (.ino)</button>
+          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="comentado">Código comentado</button>
+        </div>
+
+        <div class="sim-code-pane" id="simEditorPane">
+          <div class="sim-bar">
+            <div class="sim-bar-group">
+              <button type="button" class="sim-btn-prim" id="simAplicar">Aplicar código</button>
+              <button type="button" class="sim-btn" id="simRestaurar" title="Restaurar código original de fábrica">Restaurar original</button>
+            </div>
+            <label class="sim-check"><input type="checkbox" id="simAutoAplicar" checked> Auto-aplicar</label>
+          </div>
+          <div class="sim-status" id="simStatus">Pronto para simular.</div>
+          <textarea class="sim-editor" id="dlgCodigoEditor" spellcheck="false" aria-label="Editor de código Arduino"></textarea>
+        </div>
+
+        <div class="sim-code-pane" id="simComentadoPane" hidden>
+          <div class="sim-bar">
+            <div class="sim-bar-group">
+              <button type="button" class="sim-btn-prim" id="simUsarComentado">Usar comentado no editor</button>
+              <button type="button" class="sim-btn" id="simCopiarComentado">Copiar comentado</button>
+            </div>
+            <span class="sim-check" style="cursor:default">Atualiza com o código ativo</span>
+          </div>
+          <textarea class="sim-editor sim-editor-comentado" id="dlgCodigoComentado" readonly spellcheck="false" aria-label="Código comentado linha a linha"></textarea>
+        </div>
+      </div>
+
+      <!-- DIREITA: Arena 2D interativa + Telemetria + Serial -->
+      <div class="sim-col">
+        <div class="sim-bar">
+          <div class="sim-bar-group">
+            <button type="button" class="sim-btn ativo" id="simPausar">Pausar</button>
+            <button type="button" class="sim-btn" id="simResetRobo" title="Reposicionar robô">Reset robô</button>
+            <button type="button" class="sim-btn" id="simGirar" title="Girar robô +45°">Girar 45°</button>
+          </div>
+          <div class="sim-bar-group">
+            <select class="sim-select" id="simPreset" aria-label="Cenário da arena">
+              <option value="futebol">Arena: Futebol (Desvio)</option>
+              <option value="segue-linha">Arena: Segue-Linha</option>
+              <option value="sumo">Arena: Sumô 3kg</option>
+              <option value="resgate">Arena: Resgate</option>
+            </select>
+            <select class="sim-select" id="simVel" aria-label="Velocidade da simulação">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sim-bar">
+          <div class="sim-bar-group" id="simTools">
+            <button type="button" class="sim-btn ativo" data-sim-tool="arrastar">Mover robô</button>
+            <button type="button" class="sim-btn" data-sim-tool="branco">Pintar branco</button>
+            <button type="button" class="sim-btn" data-sim-tool="preto">Pintar preto</button>
+          </div>
+          <button type="button" class="sim-btn" id="simResetArena">Limpar arena</button>
+        </div>
+
+        <div class="sim-canvas-wrap">
+          <canvas class="sim-canvas" id="simCanvas"></canvas>
+        </div>
+
+        <div class="sim-legend">
+          <span>Arraste o robô/obstáculo ou pinte faixas na arena para testar os sensores ao vivo.</span>
+        </div>
+
+        <div class="sim-telemetria">
+          <div class="sim-tele-topo">
+            <span class="sim-manobra" id="simManobra">PARADO</span>
+            <div class="sim-motores">
+              <span id="simMotorE">Motor E: 0%</span>
+              <span id="simMotorD">Motor D: 0%</span>
+              <span id="simUltra" hidden>Dist: -- cm</span>
+            </div>
+          </div>
+          <div class="sim-sensores" id="simSensores"></div>
+        </div>
+
+        <div class="sim-serial-wrap">
+          <div class="sim-serial-head">
+            <span>Monitor Serial (9600 baud simulado)</span>
+            <button type="button" class="sim-btn" id="simLimparSerial" style="height:22px;padding:0 7px;font-size:10.5px">Limpar</button>
+          </div>
+          <pre class="sim-serial" id="simSerial"></pre>
+        </div>
+      </div>
+
+      <!-- DIREITA (3a COLUNA): Raio-X interativo dos sensores -->
+      <div class="sim-col sim-xray-col">
+        <div class="sim-bar">
+          <span class="sim-check" style="cursor:default">Raio-X · Sensores</span>
+          <button type="button" class="sim-btn" id="simXrayReset" title="Voltar sensores para linha frontal">Resetar</button>
+        </div>
+        <div class="sim-bar">
+          <div class="sim-bar-group" id="simXrayPresets">
+            <button type="button" class="sim-btn" data-xray-preset="linha">Linha</button>
+            <button type="button" class="sim-btn" data-xray-preset="v">Em V</button>
+            <button type="button" class="sim-btn" data-xray-preset="perimetro">Bordas</button>
+          </div>
+        </div>
+        <div class="sim-xray-wrap">
+          <canvas class="sim-xray-canvas" id="simXrayCanvas" aria-label="Raio-X do robô com sensores IR arrastáveis"></canvas>
+        </div>
+        <div class="sim-xray-info" id="simXrayInfo">Arraste os sensores A0–A7 no raio-X para mudar onde leem na arena.</div>
+      </div>
+    </div>
+
+    <div class="modal-acoes">
+      <button type="button" class="btn-voltar" id="dlgCodigoBaixar">Baixar .ino</button>
+      <button type="button" class="btn-prim" id="dlgCodigoCopiar">Copiar código</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="modal modal-fotos" id="dlgFotos" closedby="any" aria-labelledby="dlgFotosTitulo">
+  <div class="modal-topo"><h3 id="dlgFotosTitulo">Fotos</h3><button type="button" id="fecharFotos" aria-label="Fechar">✕</button></div>
+  <div class="modal-fotos-grid" id="dlgFotosGrid"></div>
+</dialog>
+
+<script src="assets/js/robo-sim.js"></script>
+
+<script>
+(function () {
+  var raiz = document.documentElement, btn = document.getElementById('btnTema'), txt = document.getElementById('btnTemaTexto');
+  function syncTema() {
+    var escuro = raiz.getAttribute('data-tema') === 'escuro';
+    btn.setAttribute('aria-pressed', String(escuro));
+    txt.textContent = escuro ? 'Tema claro' : 'Tema escuro';
+  }
+  btn.addEventListener('click', function () {
+    var escuro = raiz.getAttribute('data-tema') !== 'escuro';
+    if (escuro) raiz.setAttribute('data-tema', 'escuro'); else raiz.removeAttribute('data-tema');
+    try { localStorage.setItem('robostorm_tema', escuro ? 'escuro' : 'claro'); } catch (e) {}
+    syncTema();
+  });
+  syncTema();
+
+  var SVG_TRACK = '<svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><path d="M35 135 C 70 30, 140 30, 160 90 S 250 150, 285 45" stroke="currentColor" stroke-opacity=".35" stroke-width="11" stroke-linecap="round"/><path d="M35 135 C 70 30, 140 30, 160 90 S 250 150, 285 45" stroke="#FF5A1F" stroke-width="2.5" stroke-dasharray="6 6" class="anim sl-dash"/><g class="anim sl-bot"><rect x="-11" y="-8" width="22" height="16" fill="#60A5FA" stroke="#FFFFFF" stroke-width="2"/><circle cx="9" cy="0" r="3.5" fill="#FF5A1F"/></g></svg>';
+  var SVG_DOHYO = '<svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><circle cx="160" cy="90" r="64" stroke="currentColor" stroke-opacity=".45" stroke-width="8"/><circle cx="160" cy="90" r="56" stroke="#FF5A1F" stroke-width="2" stroke-dasharray="4 4" class="anim sm-ring"/><g class="anim sm-esq"><rect x="122" y="77" width="18" height="26" fill="#FB923C"/><line x1="142" y1="78" x2="142" y2="102" stroke="#FFFFFF" stroke-width="3"/></g><g class="anim sm-dir"><rect x="180" y="77" width="18" height="26" fill="#94A3B8"/><line x1="178" y1="78" x2="178" y2="102" stroke="#FFFFFF" stroke-width="3"/></g></svg>';
+  var SVG_RESCUE = '<svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><rect x="36" y="28" width="248" height="124" stroke="currentColor" stroke-opacity=".45" stroke-width="3"/><path d="M36 90 H130 V48 H210 V130 H284" stroke="currentColor" stroke-opacity=".55" stroke-width="6"/><circle cx="248" cy="56" r="10" stroke="#FF5A1F" stroke-width="2" class="anim rg-pulse"/><circle cx="248" cy="56" r="8" fill="#FF5A1F"/><circle cx="0" cy="0" r="7" fill="#34D399" stroke="#FFFFFF" stroke-width="2" class="anim rg-bot"/></svg>';
+  var SVG_SOCCER = '<svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><rect x="34" y="26" width="252" height="128" stroke="currentColor" stroke-opacity=".45" stroke-width="3"/><line x1="160" y1="26" x2="160" y2="154" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><circle cx="160" cy="90" r="24" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><path d="M266 64 H292 V116 H266" stroke="currentColor" stroke-width="3"/><g class="anim ft-bot"><rect x="74" y="76" width="34" height="28" fill="#22D3EE" stroke="#FFFFFF" stroke-width="2"/><path d="M108 74 Q118 90 108 106" stroke="#FF5A1F" stroke-width="3"/></g><circle cx="162" cy="90" r="9" fill="#FF5A1F" stroke="#FFFFFF" stroke-width="1.5" class="anim ft-ball"/></svg>';
+  var SVG_TUG = '<svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><line x1="160" y1="34" x2="160" y2="146" stroke="currentColor" stroke-opacity=".28" stroke-width="2" stroke-dasharray="4 4"/><g class="anim cg-grupo"><line x1="46" y1="90" x2="274" y2="90" stroke="#FF5A1F" stroke-width="4" stroke-dasharray="6 4" class="anim cg-rope"/><rect x="64" y="64" width="60" height="52" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="3.5"/><rect x="196" y="64" width="60" height="52" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="3.5"/><circle cx="160" cy="90" r="9" fill="#FF5A1F" stroke="#FFFFFF" stroke-width="2"/></g></svg>';
+  var SVG_PARTS = '<svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><g class="anim dv-gear"><circle cx="115" cy="90" r="34" stroke="currentColor" stroke-width="5" stroke-dasharray="14 6"/><circle cx="115" cy="90" r="13" stroke="#FF5A1F" stroke-width="3"/></g><rect x="182" y="54" width="76" height="72" stroke="currentColor" stroke-width="4"/><line x1="184" y1="90" x2="256" y2="90" stroke="#FF5A1F" stroke-width="3" class="anim dv-scan"/></svg>';
+
+  function makeDefaultCodigoForRobot(catId, robo) {
+    var nomeArq = (robo && robo.arquivoCodigo) ? robo.arquivoCodigo : 'robo_autonomo.ino';
+    if (catId === 'segue-linha') {
+      return {
+        versao: 'Versão 1',
+        arquivo: nomeArq,
+        comentario: 'Segue-Linha com 5 sensores IR (A0–A4) · Ponte H L298N (IN1..IN4). Edite velocidades ou ganho e veja ao vivo.',
+        codigo: [
+          '// SEGUE-LINHA AUTONOMO (5 SENSORES IR)',
+          'const int IN1 = 5;',
+          'const int IN2 = 6;',
+          'const int IN3 = 9;',
+          'const int IN4 = 10;',
+          '',
+          'int velocidadeBase = 165;',
+          'int ganhoCurva = 95;',
+          'int limite = 500;',
+          '',
+          'void setup() {',
+          '  Serial.begin(9600);',
+          '  pinMode(IN1, OUTPUT);',
+          '  pinMode(IN2, OUTPUT);',
+          '  pinMode(IN3, OUTPUT);',
+          '  pinMode(IN4, OUTPUT);',
+          '}',
+          '',
+          'void mover(int velE, int velD) {',
+          '  velE = constrain(velE, -255, 255);',
+          '  velD = constrain(velD, -255, 255);',
+          '  if (velE >= 0) { analogWrite(IN1, velE); digitalWrite(IN2, LOW); }',
+          '  else { digitalWrite(IN1, LOW); analogWrite(IN2, -velE); }',
+          '  if (velD >= 0) { analogWrite(IN3, velD); digitalWrite(IN4, LOW); }',
+          '  else { digitalWrite(IN3, LOW); analogWrite(IN4, -velD); }',
+          '}',
+          '',
+          'void loop() {',
+          '  int pesos[5] = { -2, -1, 0, 1, 2 };',
+          '  int soma = 0;',
+          '  int ativos = 0;',
+          '  for (int i = 0; i < 5; i++) {',
+          '    int v = analogRead(A0 + i);',
+          '    if (v > limite) {',
+          '      soma += pesos[i];',
+          '      ativos++;',
+          '    }',
+          '  }',
+          '  int erro = ativos > 0 ? (soma * 10) / ativos : 0;',
+          '  int ajuste = (erro * ganhoCurva) / 10;',
+          '  Serial.print("Erro linha: ");',
+          '  Serial.println(erro);',
+          '  mover(velocidadeBase + ajuste, velocidadeBase - ajuste);',
+          '}'
+        ].join('\n')
+      };
+    }
+    if (catId === 'sumo-3kg') {
+      return {
+        versao: 'Versão 1',
+        arquivo: nomeArq,
+        comentario: 'Sumô 3kg · 3 sensores IR de borda (A0–A2) + Ultrassom para atacar o rival dentro do dohyō.',
+        codigo: [
+          '// SUMO 3KG - BUSCA E DESVIO DE BORDA',
+          'const int IN1 = 5;',
+          'const int IN2 = 6;',
+          'const int IN3 = 9;',
+          'const int IN4 = 10;',
+          'const int TRIG = 11;',
+          'const int ECHO = 12;',
+          '',
+          'int limite = 450;',
+          'int velBusca = 135;',
+          'int velAtaque = 235;',
+          '',
+          'void setup() {',
+          '  Serial.begin(9600);',
+          '  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);',
+          '  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);',
+          '  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);',
+          '}',
+          '',
+          'void frente(int v) {',
+          '  analogWrite(IN1, v); digitalWrite(IN2, LOW);',
+          '  analogWrite(IN3, v); digitalWrite(IN4, LOW);',
+          '}',
+          '',
+          'void re(int v) {',
+          '  digitalWrite(IN1, LOW); analogWrite(IN2, v);',
+          '  digitalWrite(IN3, LOW); analogWrite(IN4, v);',
+          '}',
+          '',
+          'void girar(int v) {',
+          '  analogWrite(IN1, v); digitalWrite(IN2, LOW);',
+          '  digitalWrite(IN3, LOW); analogWrite(IN4, v);',
+          '}',
+          '',
+          'void loop() {',
+          '  bool bordaE = analogRead(A0) < limite;',
+          '  bool bordaC = analogRead(A1) < limite;',
+          '  bool bordaD = analogRead(A2) < limite;',
+          '  int distCm = pulseIn(ECHO, HIGH) / 58;',
+          '  Serial.print("Dist(cm): "); Serial.println(distCm);',
+          '  if (bordaE || bordaC || bordaD) {',
+          '    re(190); delay(240);',
+          '    girar(180); delay(260);',
+          '  } else if (distCm > 0 && distCm < 65) {',
+          '    frente(velAtaque);',
+          '  } else {',
+          '    girar(velBusca);',
+          '  }',
+          '}'
+        ].join('\n')
+      };
+    }
+    if (catId === 'resgate') {
+      return {
+        versao: 'Versão 1',
+        arquivo: nomeArq,
+        comentario: 'Resgate · Segue faixa preta com 3 sensores IR (A0–A2) e desvia de obstáculos via ultrassom.',
+        codigo: [
+          '// RESGATE - LINHA + DESVIO DE OBSTACULO',
+          'const int IN1 = 5;',
+          'const int IN2 = 6;',
+          'const int IN3 = 9;',
+          'const int IN4 = 10;',
+          'const int ECHO = 12;',
+          '',
+          'int limite = 500;',
+          'int velocidade = 145;',
+          '',
+          'void setup() {',
+          '  Serial.begin(9600);',
+          '  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);',
+          '  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);',
+          '}',
+          '',
+          'void mover(int e, int d) {',
+          '  if (e >= 0) { analogWrite(IN1, e); digitalWrite(IN2, LOW); }',
+          '  else { digitalWrite(IN1, LOW); analogWrite(IN2, -e); }',
+          '  if (d >= 0) { analogWrite(IN3, d); digitalWrite(IN4, LOW); }',
+          '  else { digitalWrite(IN3, LOW); analogWrite(IN4, -d); }',
+          '}',
+          '',
+          'void loop() {',
+          '  int dist = pulseIn(ECHO, HIGH) / 58;',
+          '  bool pretoE = analogRead(A0) > limite;',
+          '  bool pretoC = analogRead(A1) > limite;',
+          '  bool pretoD = analogRead(A2) > limite;',
+          '  Serial.print("Dist: "); Serial.print(dist);',
+          '  Serial.print(" | IR: "); Serial.print(pretoE); Serial.print(pretoC); Serial.println(pretoD);',
+          '  if (dist > 0 && dist < 18) {',
+          '    mover(150, -150); delay(320);',
+          '    mover(150, 150); delay(350);',
+          '    mover(-150, 150); delay(300);',
+          '  } else if (pretoE && !pretoD) {',
+          '    mover(70, velocidade);',
+          '  } else if (pretoD && !pretoE) {',
+          '    mover(velocidade, 70);',
+          '  } else {',
+          '    mover(velocidade, velocidade);',
+          '  }',
+          '}'
+        ].join('\n')
+      };
+    }
+    return {
+      versao: 'Versão 1',
+      arquivo: nomeArq,
+      comentario: 'Código padrão editável (3 sensores IR A0–A2 + Ponte H L298N). Altere e veja o modelo reagir ao vivo.',
+      codigo: [
+        '// ROBO AUTONOMO GENERICO - DESVIO DE BRANCO',
+        'const int IN1 = 5;',
+        'const int IN2 = 6;',
+        'const int IN3 = 9;',
+        'const int IN4 = 10;',
+        'int limite = 450;',
+        'int velocidade = 160;',
+        '',
+        'void setup() {',
+        '  Serial.begin(9600);',
+        '  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);',
+        '  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);',
+        '}',
+        '',
+        'void frente() { analogWrite(IN1, velocidade); digitalWrite(IN2, LOW); analogWrite(IN3, velocidade); digitalWrite(IN4, LOW); }',
+        'void re() { digitalWrite(IN1, LOW); analogWrite(IN2, velocidade); digitalWrite(IN3, LOW); analogWrite(IN4, velocidade); }',
+        'void virarDireita() { analogWrite(IN1, velocidade); digitalWrite(IN2, LOW); digitalWrite(IN3, LOW); analogWrite(IN4, velocidade); }',
+        'void virarEsquerda() { digitalWrite(IN1, LOW); analogWrite(IN2, velocidade); analogWrite(IN3, velocidade); digitalWrite(IN4, LOW); }',
+        '',
+        'void loop() {',
+        '  bool e = analogRead(A0) < limite;',
+        '  bool c = analogRead(A1) < limite;',
+        '  bool d = analogRead(A2) < limite;',
+        '  Serial.print("IR: "); Serial.print(e); Serial.print(c); Serial.println(d);',
+        '  if (e || c) { re(); delay(180); virarDireita(); delay(240); }',
+        '  else if (d) { re(); delay(180); virarEsquerda(); delay(240); }',
+        '  else { frente(); }',
+        '}'
+      ].join('\n')
+    };
+  }
+
+  function ensureRobotCodigos(catId, robo) {
+    if (!robo || robo.semCodigo) return;
+    if (!Array.isArray(robo.codigos) || !robo.codigos.length) {
+      var defCod = makeDefaultCodigoForRobot(catId, robo);
+      defCod.codigoOriginal = defCod.codigo;
+      robo.codigos = [defCod];
+    } else {
+      robo.codigos.forEach(function (cv) {
+        if (typeof cv.codigo !== 'string') cv.codigo = makeDefaultCodigoForRobot(catId, robo).codigo;
+        if (typeof cv.codigoOriginal !== 'string') cv.codigoOriginal = cv.codigo;
+      });
+    }
+  }
+
+  var DEFAULT_DATA = [
+    {
+      id: 'segue-linha', num: '01', sigla: 'Sl', classe: 'cat-sl', nome: 'Segue-Linha',
+      codigo: 'RS-SL-01', peso: '500 g', resumo: 'Pista preta/branca · PID · Sensores IR', fotoSvg: SVG_TRACK,
+      extra: { Pista: 'Linha 19 mm', Sensores: 'Array 8x–16x IR' },
+      robos: [
+        {
+          nome: 'StormLine V1', codigo: 'ROB-SL-01', peso: '420 g', stl: 'chassi_stormline_v1.stl', arquivoCodigo: 'pid_follow_v1.ino',
+          info: 'ESP32 · Motores N20 1000 RPM · LiPo 2S 450 mAh',
+          codigos: [makeDefaultCodigoForRobot('segue-linha', { arquivoCodigo: 'pid_follow_v1.ino' })]
+        },
+        {
+          nome: 'VoltTracer', codigo: 'ROB-SL-02', peso: '465 g', stl: 'chassi_volttracer.stl', arquivoCodigo: 'ctrl_turbina.ino',
+          info: 'STM32F4 · Turbina EDF · Array 8 sensores',
+          codigos: [
+            {
+              versao: 'Versão 1 (8 sensores)',
+              arquivo: 'ctrl_turbina.ino',
+              comentario: 'Array de 8 sensores IR (A0–A7) em alta velocidade · Ajuste velocidadeBase ou Kp ao vivo.',
+              codigo: [
+                '// VOLTTRACER - 8 SENSORES IR',
+                'const int IN1 = 5;',
+                'const int IN2 = 6;',
+                'const int IN3 = 9;',
+                'const int IN4 = 10;',
+                'int velocidadeBase = 195;',
+                'int kp = 38;',
+                'int limite = 500;',
+                '',
+                'void setup() {',
+                '  Serial.begin(9600);',
+                '  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);',
+                '  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);',
+                '}',
+                '',
+                'void mover(int e, int d) {',
+                '  e = constrain(e, -255, 255);',
+                '  d = constrain(d, -255, 255);',
+                '  if (e >= 0) { analogWrite(IN1, e); digitalWrite(IN2, LOW); } else { digitalWrite(IN1, LOW); analogWrite(IN2, -e); }',
+                '  if (d >= 0) { analogWrite(IN3, d); digitalWrite(IN4, LOW); } else { digitalWrite(IN3, LOW); analogWrite(IN4, -d); }',
+                '}',
+                '',
+                'void loop() {',
+                '  int soma = 0;',
+                '  int cont = 0;',
+                '  for (int i = 0; i < 8; i++) {',
+                '    if (analogRead(A0 + i) > limite) {',
+                '      soma += (i * 2 - 7);',
+                '      cont++;',
+                '    }',
+                '  }',
+                '  int erro = cont > 0 ? soma / cont : 0;',
+                '  int corr = erro * kp;',
+                '  Serial.print("Erro8: "); Serial.println(erro);',
+                '  mover(velocidadeBase + corr, velocidadeBase - corr);',
+                '}'
+              ].join('\n')
+            }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sumo-3kg', num: '02', sigla: 'Sm', classe: 'cat-sm', nome: 'Sumô 3kg',
+      codigo: 'RS-SM-02', peso: '3000 g', resumo: 'Dohyō 154 cm · Autônomo · Lâmina frontal', fotoSvg: SVG_DOHYO,
+      extra: { Dimensões: '20 × 20 cm', Tração: '4WD / Alta aderência' },
+      robos: [
+        {
+          nome: 'TitanStorm', codigo: 'ROB-SM-01', peso: '2960 g', stl: 'lamina_titanstorm.stl', arquivoCodigo: 'sumo_tatico.ino',
+          info: 'Arduino Mega · 4x ToF VL53L0X · Rampa aço 1020',
+          codigos: [makeDefaultCodigoForRobot('sumo-3kg', { arquivoCodigo: 'sumo_tatico.ino' })]
+        }
+      ]
+    },
+    {
+      id: 'resgate', num: '03', sigla: 'Rg', classe: 'cat-rg', nome: 'Resgate',
+      codigo: 'RS-RG-03', peso: '2500 g', resumo: 'Arena com obstáculos, rampa e vítimas', fotoSvg: SVG_RESCUE,
+      extra: { Garra: 'Servo 2 eixos', Visão: 'Câmera / RGB' },
+      robos: [
+        {
+          nome: 'RescueBot Alpha', codigo: 'ROB-RG-01', peso: '2180 g', stl: 'garra_rescue_alpha.stl', arquivoCodigo: 'rescue_main.ino',
+          info: 'Raspberry Pi 4 + Pico · Ultrassom + IR · Esteiras',
+          codigos: [makeDefaultCodigoForRobot('resgate', { arquivoCodigo: 'rescue_main.ino' })]
+        }
+      ]
+    },
+    {
+      id: 'futebol', num: '04', sigla: 'Ft', classe: 'cat-ft', nome: 'Futebol',
+      codigo: 'RS-FT-04', peso: '500 g', resumo: 'Futebol de robôs · Chassi 3D (Base + Tampa) · 2WD motores TT',
+      fotoSvg: SVG_SOCCER,
+      extra: { Tração: '2WD Motores TT', Chassi: 'Impressão 3D (Base + Tampa)' },
+      robos: [
+        {
+          nome: 'RoboStorm Futebol V1',
+          codigo: 'ROB-FT-01',
+          peso: '380 g',
+          stl: 'obj_1_Base_(1).stl + obj_2_Tapa_(1).stl',
+          stlFiles: [
+            { label: 'Base (Chassi)', file: 'obj_1_Base_(1).stl', url: 'assets/stl/obj_1_Base_(1).stl', color: '#38BDF8' },
+            { label: 'Tampa', file: 'obj_2_Tapa_(1).stl', url: 'assets/stl/obj_2_Tapa_(1).stl', color: '#FF5A1F' }
+          ],
+          fotos: [
+            { label: 'Robô montado', file: 'futebol-robo-montado.jpg', url: 'assets/img/futebol-robo-montado.jpg' },
+            { label: 'Chassis impressos', file: 'futebol-chassis.jpg', url: 'assets/img/futebol-chassis.jpg' }
+          ],
+          arquivoCodigo: 'futebol_v1_afmotor.ino',
+          codigos: [
+            {
+              versao: 'Versão 1',
+              arquivo: 'futebol_v1_afmotor.ino',
+              url: 'assets/code/futebol_v1_afmotor.ino',
+              comentario: 'Shield L293D (AFMotor.h) · 3 sensores IR (A0–A2) · Limite 400 · Velocidade 150. Trata cada combinação individual dos 3 sensores.',
+              codigo: [
+                '#include <AFMotor.h>',
+                '',
+                '// ==================== MOTORES ====================',
+                '',
+                'AF_DCMotor motorE(1);',
+                'AF_DCMotor motorD(3);',
+                '',
+                '// ==================== SENSORES ====================',
+                '',
+                '#define SENSOR_E A0',
+                '#define SENSOR_C A1',
+                '#define SENSOR_D A2',
+                '',
+                'int limite = 400;',
+                '',
+                '// ==================== VELOCIDADES ====================',
+                '',
+                'int velocidade = 150;',
+                'int velocidadeRe = 150;',
+                'int velocidadeCurva = 150;',
+                '',
+                '// ==================== SETUP ====================',
+                '',
+                'void setup() {',
+                '',
+                '  Serial.begin(9600);',
+                '',
+                '  motorE.setSpeed(velocidade);',
+                '  motorD.setSpeed(velocidade);',
+                '',
+                '}',
+                '',
+                '// ==================== MOVIMENTOS ====================',
+                '',
+                'void frente() {',
+                '',
+                '  motorE.setSpeed(velocidade);',
+                '  motorD.setSpeed(velocidade);',
+                '',
+                '  motorE.run(FORWARD);',
+                '  motorD.run(FORWARD);',
+                '}',
+                '',
+                'void re() {',
+                '',
+                '  motorE.setSpeed(velocidadeRe);',
+                '  motorD.setSpeed(velocidadeRe);',
+                '',
+                '  motorE.run(BACKWARD);',
+                '  motorD.run(BACKWARD);',
+                '}',
+                '',
+                'void virarDireita() {',
+                '',
+                '  motorE.setSpeed(velocidadeCurva);',
+                '  motorD.setSpeed(velocidadeCurva);',
+                '',
+                '  motorE.run(FORWARD);',
+                '  motorD.run(BACKWARD);',
+                '}',
+                '',
+                'void virarEsquerda() {',
+                '',
+                '  motorE.setSpeed(velocidadeCurva);',
+                '  motorD.setSpeed(velocidadeCurva);',
+                '',
+                '  motorE.run(BACKWARD);',
+                '  motorD.run(FORWARD);',
+                '}',
+                '',
+                'void parar() {',
+                '',
+                '  motorE.run(RELEASE);',
+                '  motorD.run(RELEASE);',
+                '}',
+                '',
+                '// ==================== LOOP ====================',
+                '',
+                'void loop() {',
+                '',
+                '  int E = analogRead(SENSOR_E);',
+                '  int C = analogRead(SENSOR_C);',
+                '  int D = analogRead(SENSOR_D);',
+                '',
+                '  bool brancoE = E < limite;',
+                '  bool brancoC = C < limite;',
+                '  bool brancoD = D < limite;',
+                '',
+                '  // ==================== VISUALIZAÇÃO IR ====================',
+                '',
+                '  Serial.print("ESQUERDO: ");',
+                '  Serial.print(E);',
+                '  Serial.print(brancoE ? " BRANCO" : " PRETO");',
+                '',
+                '  Serial.print(" | CENTRO: ");',
+                '  Serial.print(C);',
+                '  Serial.print(brancoC ? " BRANCO" : " PRETO");',
+                '',
+                '  Serial.print(" | DIREITO: ");',
+                '  Serial.print(D);',
+                '  Serial.println(brancoD ? " BRANCO" : " PRETO");',
+                '',
+                '  // BRANCO NOS TRÊS SENSORES',
+                '  if (brancoE && brancoC && brancoD) {',
+                '',
+                '    re();',
+                '    delay(250);',
+                '',
+                '  }',
+                '',
+                '  // ESQUERDA + CENTRO NO BRANCO',
+                '  else if (brancoE && brancoC) {',
+                '',
+                '    virarDireita();',
+                '    delay(250);',
+                '',
+                '  }',
+                '',
+                '  // CENTRO + DIREITA NO BRANCO',
+                '  else if (brancoC && brancoD) {',
+                '',
+                '    virarEsquerda();',
+                '    delay(250);',
+                '',
+                '  }',
+                '',
+                '  // SOMENTE CENTRO NO BRANCO',
+                '  else if (brancoC) {',
+                '',
+                '    re();',
+                '    delay(250);',
+                '',
+                '  }',
+                '',
+                '  // SOMENTE ESQUERDA NO BRANCO',
+                '  else if (brancoE) {',
+                '',
+                '    re();',
+                '    delay(200);',
+                '',
+                '    virarDireita();',
+                '    delay(250);',
+                '',
+                '  }',
+                '',
+                '  // SOMENTE DIREITA NO BRANCO',
+                '  else if (brancoD) {',
+                '',
+                '    re();',
+                '    delay(200);',
+                '',
+                '    virarEsquerda();',
+                '    delay(250);',
+                '',
+                '  }',
+                '',
+                '  // TODOS NO PRETO',
+                '  else {',
+                '',
+                '    frente();',
+                '',
+                '  }',
+                '}'
+              ].join('\n')
+            },
+            {
+              versao: 'Versão 2',
+              arquivo: 'futebol_v2_l298n_8sensores.ino',
+              url: 'assets/code/futebol_v2_l298n_8sensores.ino',
+              comentario: 'Arduino Nano + Mini L298N (pinos D5/D6/D9/D10) · 8 sensores IR (A0–A7) em 2 grupos (Esquerda/Direita) · Limite 500 · Velocidade 180.',
+              codigo: [
+                '/*',
+                '  ROBO AUTONOMO - DESVIO DE BRANCO',
+                '  ARDUINO NANO + MINI L298N',
+                '',
+                '  SENSORES:',
+                '  D1 = A0',
+                '  D2 = A1',
+                '  D3 = A2',
+                '  D4 = A3',
+                '  D5 = A4',
+                '  D6 = A5',
+                '  D7 = A6',
+                '  D8 = A7',
+                '',
+                '  MOTORES:',
+                '  IN1 = D5',
+                '  IN2 = D6',
+                '  IN3 = D9',
+                '  IN4 = D10',
+                '*/',
+                '',
+                '// ==================== MOTORES ====================',
+                '',
+                'const int IN1 = 5;',
+                'const int IN2 = 6;',
+                'const int IN3 = 9;',
+                'const int IN4 = 10;',
+                '',
+                '// ==================== SENSORES ====================',
+                '',
+                'const int sensores[8] = {',
+                '  A0, A1, A2, A3,',
+                '  A4, A5, A6, A7',
+                '};',
+                '',
+                'int limite = 500;',
+                '',
+                '// ==================== VELOCIDADES ====================',
+                '',
+                'int velocidade = 180;',
+                'int velocidadeRe = 180;',
+                'int velocidadeCurva = 180;',
+                '',
+                '// ==================== TEMPOS ====================',
+                '',
+                'int tempoRe = 200;',
+                'int tempoCurva = 250;',
+                '',
+                '// ==================== SETUP ====================',
+                '',
+                'void setup() {',
+                '',
+                '  Serial.begin(9600);',
+                '',
+                '  pinMode(IN1, OUTPUT);',
+                '  pinMode(IN2, OUTPUT);',
+                '  pinMode(IN3, OUTPUT);',
+                '  pinMode(IN4, OUTPUT);',
+                '',
+                '  parar();',
+                '',
+                '}',
+                '',
+                '// ==================== MOVIMENTOS ====================',
+                '',
+                'void frente() {',
+                '',
+                '  analogWrite(IN1, velocidade);',
+                '  digitalWrite(IN2, LOW);',
+                '',
+                '  analogWrite(IN3, velocidade);',
+                '  digitalWrite(IN4, LOW);',
+                '}',
+                '',
+                'void re() {',
+                '',
+                '  digitalWrite(IN1, LOW);',
+                '  analogWrite(IN2, velocidadeRe);',
+                '',
+                '  digitalWrite(IN3, LOW);',
+                '  analogWrite(IN4, velocidadeRe);',
+                '}',
+                '',
+                'void virarDireita() {',
+                '',
+                '  analogWrite(IN1, velocidadeCurva);',
+                '  digitalWrite(IN2, LOW);',
+                '',
+                '  digitalWrite(IN3, LOW);',
+                '  analogWrite(IN4, velocidadeCurva);',
+                '}',
+                '',
+                'void virarEsquerda() {',
+                '',
+                '  digitalWrite(IN1, LOW);',
+                '  analogWrite(IN2, velocidadeCurva);',
+                '',
+                '  analogWrite(IN3, velocidadeCurva);',
+                '  digitalWrite(IN4, LOW);',
+                '}',
+                '',
+                'void parar() {',
+                '',
+                '  digitalWrite(IN1, LOW);',
+                '  digitalWrite(IN2, LOW);',
+                '',
+                '  digitalWrite(IN3, LOW);',
+                '  digitalWrite(IN4, LOW);',
+                '}',
+                '',
+                '// ==================== LOOP ====================',
+                '',
+                'void loop() {',
+                '',
+                '  bool branco[8];',
+                '',
+                '  // LER OS 8 SENSORES',
+                '',
+                '  for (int i = 0; i < 8; i++) {',
+                '',
+                '    int valor = analogRead(sensores[i]);',
+                '',
+                '    branco[i] = valor < limite;',
+                '',
+                '    Serial.print("D");',
+                '    Serial.print(i + 1);',
+                '    Serial.print(": ");',
+                '    Serial.print(valor);',
+                '    Serial.print(branco[i] ? " BRANCO | " : " PRETO | ");',
+                '  }',
+                '',
+                '  Serial.println();',
+                '',
+                '  // ==================== GRUPOS ====================',
+                '',
+                '  bool brancoEsquerda =',
+                '    branco[0] || branco[1] ||',
+                '    branco[2] || branco[3];',
+                '',
+                '  bool brancoDireita =',
+                '    branco[4] || branco[5] ||',
+                '    branco[6] || branco[7];',
+                '',
+                '  // ==================== OS DOIS LADOS BRANCOS ====================',
+                '',
+                '  if (brancoEsquerda && brancoDireita) {',
+                '',
+                '    re();',
+                '    delay(tempoRe);',
+                '',
+                '    parar();',
+                '',
+                '  }',
+                '',
+                '  // ==================== LADO ESQUERDO BRANCO ====================',
+                '',
+                '  else if (brancoEsquerda) {',
+                '',
+                '    re();',
+                '    delay(tempoRe);',
+                '',
+                '    virarDireita();',
+                '    delay(tempoCurva);',
+                '',
+                '  }',
+                '',
+                '  // ==================== LADO DIREITO BRANCO ====================',
+                '',
+                '  else if (brancoDireita) {',
+                '',
+                '    re();',
+                '    delay(tempoRe);',
+                '',
+                '    virarEsquerda();',
+                '    delay(tempoCurva);',
+                '',
+                '  }',
+                '',
+                '  // ==================== TODOS NO PRETO ====================',
+                '',
+                '  else {',
+                '',
+                '    frente();',
+                '',
+                '  }',
+                '}'
+              ].join('\n')
+            }
+          ],
+          info: 'Chassi impresso em 3D (Base + Tampa) · 2x motores TT amarelos · Rodas 65 mm · Eletrônica embarcada na cavidade frontal'
+        }
+      ]
+    },
+    {
+      id: 'cabo-de-guerra', num: '05', sigla: 'Cg', classe: 'cat-ex', nome: 'Cabo de Guerra',
+      codigo: 'RS-CG-05', peso: '3000 g', resumo: 'Tração e torque · 1º lugar TJR Regional · 2º lugar MRC Nacional',
+      fotoSvg: SVG_TUG,
+      extra: { Conquistas: '1º TJR · 2º MRC', Foco: 'Torque e aderência' },
+      robos: [
+        {
+          nome: 'Molde do pneu do cabo de guerra',
+          codigo: 'PEC-CG-01',
+          peso: 'Peça 3D',
+          semCodigo: true,
+          stl: 'Stunning_Stantia-Rottis_(3).stl',
+          stlFiles: [
+            { label: 'Molde do pneu', file: 'Stunning_Stantia-Rottis_(3).stl', url: 'assets/stl/Stunning_Stantia-Rottis_(3).stl', color: '#A78BFA' }
+          ],
+          info: 'Molde impresso em 3D para confecção dos pneus de alta aderência do robô de Cabo de Guerra.'
+        }
+      ]
+    },
+    {
+      id: 'diversos', num: '06', sigla: 'Dv', classe: 'cat-sl', nome: 'Diversos',
+      codigo: 'RS-DV-06', peso: 'Peças 3D', resumo: 'Peças estruturais, suportes, hélices e cubos de roda em 3D',
+      fotoSvg: SVG_PARTS,
+      extra: { Acervo: '5 peças STL', Formato: 'Impressão 3D (.stl)' },
+      robos: [
+        {
+          nome: 'Tubo',
+          codigo: 'PEC-DV-01',
+          peso: 'Peça 3D',
+          semCodigo: true,
+          stl: 'tubo_(1).stl',
+          stlFiles: [
+            { label: 'Tubo', file: 'tubo_(1).stl', url: 'assets/stl/tubo_(1).stl', color: '#38BDF8' }
+          ],
+          info: 'Peça tubular impressa em 3D para montagem estrutural e passagem de componentes.'
+        },
+        {
+          nome: 'Suporte',
+          codigo: 'PEC-DV-02',
+          peso: 'Peça 3D',
+          semCodigo: true,
+          stl: 'suporte_(1).stl',
+          stlFiles: [
+            { label: 'Suporte', file: 'suporte_(1).stl', url: 'assets/stl/suporte_(1).stl', color: '#FB923C' }
+          ],
+          info: 'Suporte estrutural em 3D para fixação de sensores, motores ou eletrônica.'
+        },
+        {
+          nome: 'Fabulous Habbi-Kieran',
+          codigo: 'PEC-DV-03',
+          peso: 'Peça 3D',
+          semCodigo: true,
+          stl: 'Fabulous_Habbi-Kieran_(1)_(1).stl',
+          stlFiles: [
+            { label: 'Fabulous Habbi-Kieran', file: 'Fabulous_Habbi-Kieran_(1)_(1).stl', url: 'assets/stl/Fabulous_Habbi-Kieran_(1)_(1).stl', color: '#34D399' }
+          ],
+          info: 'Componente mecânico em 3D (Fabulous_Habbi-Kieran_(1)_(1).stl).'
+        },
+        {
+          nome: 'Hélice',
+          codigo: 'PEC-DV-04',
+          peso: 'Peça 3D',
+          semCodigo: true,
+          stl: 'helice_(1).stl',
+          stlFiles: [
+            { label: 'Hélice', file: 'helice_(1).stl', url: 'assets/stl/helice_(1).stl', color: '#F472B6' }
+          ],
+          info: 'Hélice em 3D para sistema de sucção ou ventilação/propulsão.'
+        },
+        {
+          nome: 'Cubo de Roda (Cabo de Guerra)',
+          codigo: 'PEC-DV-05',
+          peso: 'Peça 3D',
+          semCodigo: true,
+          stl: 'CuboDeRodaCaboDeGuerra_(1).stl',
+          stlFiles: [
+            { label: 'Cubo de Roda', file: 'CuboDeRodaCaboDeGuerra_(1).stl', url: 'assets/stl/CuboDeRodaCaboDeGuerra_(1).stl', color: '#A78BFA' }
+          ],
+          info: 'Cubo de roda reforçado em 3D para acoplamento de eixo do robô de Cabo de Guerra.'
+        }
+      ]
+    }
+  ];
+
+  function loadData() {
+    var seed = JSON.parse(JSON.stringify(DEFAULT_DATA));
+    seed.forEach(function (cat) {
+      if (Array.isArray(cat.robos)) {
+        cat.robos.forEach(function (r) { ensureRobotCodigos(cat.id, r); });
+      }
+    });
+    try {
+      var raw = localStorage.getItem('robostorm_portal_v1');
+      if (raw) {
+        var saved = JSON.parse(raw);
+        if (Array.isArray(saved)) {
+          var changed = false;
+          seed.forEach(function (def) {
+            var idx = saved.findIndex(function (x) { return x.id === def.id; });
+            if (idx === -1) {
+              saved.push(def);
+              changed = true;
+            } else {
+              if (def.fotoSvg && saved[idx].fotoSvg !== def.fotoSvg) {
+                saved[idx].fotoSvg = def.fotoSvg;
+                changed = true;
+              }
+              if (saved[idx].fotoImg && !def.fotoImg) {
+                delete saved[idx].fotoImg;
+                changed = true;
+              }
+              if (def.id === 'futebol') {
+                var oldCodigos = saved[idx] && saved[idx].robos && saved[idx].robos[0] && saved[idx].robos[0].codigos;
+                var fresh = JSON.parse(JSON.stringify(def));
+                if (Array.isArray(oldCodigos)) {
+                  oldCodigos.forEach(function (oldCv, ci) {
+                    if (fresh.robos[0].codigos[ci]) {
+                      if (typeof oldCv.comentario === 'string') fresh.robos[0].codigos[ci].comentario = oldCv.comentario;
+                      if (typeof oldCv.codigo === 'string') fresh.robos[0].codigos[ci].codigo = oldCv.codigo;
+                      if (oldCv.sensorOffsets && typeof oldCv.sensorOffsets === 'object') fresh.robos[0].codigos[ci].sensorOffsets = oldCv.sensorOffsets;
+                    } else if (oldCv && typeof oldCv.codigo === 'string') {
+                      fresh.robos[0].codigos.push(oldCv);
+                    }
+                  });
+                }
+                saved[idx] = fresh;
+                changed = true;
+              }
+            }
+          });
+          saved.forEach(function (cat) {
+            if (Array.isArray(cat.robos)) {
+              cat.robos.forEach(function (r) {
+                if (!r.semCodigo && (!Array.isArray(r.codigos) || !r.codigos.length)) changed = true;
+                ensureRobotCodigos(cat.id, r);
+              });
+            }
+          });
+          if (changed) saveData(saved);
+          return saved;
+        }
+      }
+    } catch (e) {}
+    return seed;
+  }
+  function saveData(d) {
+    try { localStorage.setItem('robostorm_portal_v1', JSON.stringify(d)); } catch (e) {}
+  }
+
+  var categorias = loadData();
+  var activeCatId = null;
+
+  function renderHub() {
+    document.getElementById('hubCount').textContent = categorias.length + (categorias.length === 1 ? ' categoria' : ' categorias');
+    var grid = document.getElementById('hubGrid');
+    var html = categorias.map(function (c) {
+      return '<article class="card ' + c.classe + '" data-cat-id="' + c.id + '">' +
+        '<div class="meta"><span>' + c.num + '</span><span>' + c.codigo + '</span></div>' +
+        '<div class="cabeca"><span class="simbolo">' + c.sigla + '</span><span class="icone" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16"/><path d="M9 9h6v6H9z"/></svg>' +
+        '</span></div>' +
+        '<div class="cat-foto">' + (c.fotoImg ? '<img src="' + c.fotoImg + '" alt="' + c.nome + '" loading="lazy">' : (c.fotoSvg || SVG_TRACK)) + '</div>' +
+        '<div class="titulo-linha"><h3>' + c.nome + '</h3>' +
+          '<button type="button" class="btn-detalhes" data-toggle="det-' + c.id + '" aria-expanded="false">Detalhes</button>' +
+        '</div>' +
+        '<div class="detalhes-painel" id="det-' + c.id + '" hidden><div class="detalhes-corpo">' +
+          '<p style="margin:0;font-size:13px;color:var(--tinta-2)">' + c.resumo + '</p>' +
+          '<dl class="specs-grid">' +
+            '<div><dt>Peso máx.</dt><dd>' + c.peso + '</dd></div>' +
+            '<div><dt>Código</dt><dd>' + c.codigo + '</dd></div>' +
+          '</dl>' +
+        '</div></div>' +
+        '<div class="rodape-card"><span>Peso máx.: ' + c.peso + ' · ' + c.robos.length + ' robô(s)</span><span class="seta-card">→</span></div>' +
+      '</article>';
+    }).join('');
+    html += '<button type="button" class="add-card" id="btnAddCat">' +
+      '<span class="meta"><span>+</span></span>' +
+      '<div><h3 class="add-card-title">Adicionar categoria</h3><p class="add-card-desc">Cadastre uma nova categoria de competição (ex.: Combate, Trekking) com peso e código.</p></div>' +
+      '<span class="add-card-badge">ROBOSTORM · NOVO</span>' +
+    '</button>';
+    grid.innerHTML = html;
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderCat(catId) {
+    var c = categorias.find(function (x) { return x.id === catId; });
+    if (!c) return;
+    if (window.disposeRobostorm3DViewers) window.disposeRobostorm3DViewers();
+    activeCatId = catId;
+    document.getElementById('hubView').hidden = true;
+    document.getElementById('catView').hidden = false;
+    document.getElementById('catTitulo').textContent = c.nome + ' (' + c.codigo + ')';
+    document.getElementById('catMeta').textContent = 'Peso máx.: ' + c.peso + ' · ' + c.robos.length + ' robô(s)';
+    var grid = document.getElementById('robosGrid');
+    grid.innerHTML = c.robos.map(function (r, idx) {
+      var hasStlFiles = Array.isArray(r.stlFiles) && r.stlFiles.length > 0;
+      var hasCodigos = Array.isArray(r.codigos) && r.codigos.length > 0;
+      var hasFotos = Array.isArray(r.fotos) && r.fotos.length > 0;
+
+      var capaHtml = hasStlFiles
+        ? '<div class="robo-3d-wrap" data-stl-viewer=\'' + JSON.stringify(r.stlFiles).replace(/'/g, '&#39;') + '\'' + (hasFotos ? ' data-fallback-img="' + escHtml(r.fotos[0].url) + '"' : '') + '>' +
+            '<canvas class="robo-3d-canvas"></canvas>' +
+            '<div class="robo-3d-bar"' + (r.stlFiles.length <= 1 ? ' hidden' : '') + '>' +
+              '<button type="button" class="robo-3d-btn ativo" data-stl-mode="all">Conjunto</button>' +
+              r.stlFiles.map(function (f, fi) {
+                return '<button type="button" class="robo-3d-btn" data-stl-mode="' + fi + '">' + escHtml(f.label.split(' ')[0]) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<span class="robo-3d-hint">3D · Arraste para girar</span>' +
+            '<div class="robo-3d-status">Carregando modelo 3D...</div>' +
+          '</div>'
+        : '<div class="cat-foto"><svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><rect x="95" y="45" width="130" height="80" stroke="currentColor" stroke-width="3"/><circle cx="115" cy="135" r="14" stroke="currentColor" stroke-width="3"/><circle cx="205" cy="135" r="14" stroke="currentColor" stroke-width="3"/><text x="160" y="90" text-anchor="middle" fill="currentColor" font-size="13" font-family="monospace">' + escHtml(r.nome) + '</text></svg></div>';
+
+      var stlPopHtml = '<div class="robo-acao-wrap">' +
+        '<button type="button" class="robo-acao-btn" data-pop-btn="stl" title="Ver arquivos STL">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>' +
+          '<span>STL (' + (hasStlFiles ? r.stlFiles.length : 1) + ')</span>' +
+        '</button>' +
+        '<div class="robo-pop">' +
+          '<p class="pop-titulo">Arquivos 3D (.stl)</p>' +
+          '<div class="pop-lista">' +
+            (hasStlFiles
+              ? r.stlFiles.map(function (f) {
+                  return '<a class="pop-item" href="' + escHtml(f.url) + '" download="' + escHtml(f.file) + '" title="Baixar ' + escHtml(f.file) + '">' +
+                    '<span class="pop-item-nome">' + escHtml(f.label) + '</span><span class="pop-tag">↓ STL</span></a>';
+                }).join('')
+              : '<div class="pop-item"><span class="pop-item-nome">' + escHtml(r.stl) + '</span></div>') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+      var codePopHtml = (hasCodigos || r.arquivoCodigo)
+        ? '<div class="robo-acao-wrap">' +
+            '<button type="button" class="robo-acao-btn" data-open-code data-robo-idx="' + idx + '" data-ver-idx="0" title="Abrir versões de código">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>' +
+              '<span>Código (' + (hasCodigos ? r.codigos.length : 1) + ')</span>' +
+            '</button>' +
+            '<div class="robo-pop">' +
+              '<p class="pop-titulo">Versões de Código</p>' +
+              '<div class="pop-lista">' +
+                (hasCodigos
+                  ? r.codigos.map(function (cv, vi) {
+                      return '<button type="button" class="pop-ver-item" data-open-code data-robo-idx="' + idx + '" data-ver-idx="' + vi + '">' +
+                        '<span class="pop-ver-topo"><span>' + escHtml(cv.versao) + '</span><span class="pop-ver-arq">' + escHtml(cv.arquivo) + '</span></span>' +
+                        '<span class="pop-ver-desc" data-pop-comment="' + idx + '-' + vi + '">' + escHtml(cv.comentario || 'Sem comentário') + '</span>' +
+                      '</button>';
+                    }).join('')
+                  : '<div class="pop-item"><span class="pop-item-nome">' + escHtml(r.arquivoCodigo) + '</span></div>') +
+              '</div>' +
+              (hasCodigos ? '<p class="pop-hint">Clique em uma versão para abrir e editar</p>' : '') +
+            '</div>' +
+          '</div>'
+        : '';
+
+      var fotosPopHtml = hasFotos
+        ? '<div class="robo-acao-wrap">' +
+            '<button type="button" class="robo-acao-btn" data-open-fotos data-robo-idx="' + idx + '" title="Ver fotos para download">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="m21 15-5-5L5 20"/></svg>' +
+              '<span>Fotos (' + r.fotos.length + ')</span>' +
+            '</button>' +
+            '<div class="robo-pop">' +
+              '<p class="pop-titulo">Galeria de Fotos</p>' +
+              '<div class="pop-thumbs">' +
+                r.fotos.map(function (ft) {
+                  return '<button type="button" class="pop-thumb" data-open-fotos data-robo-idx="' + idx + '" title="' + escHtml(ft.label) + '"><img src="' + escHtml(ft.url) + '" alt="' + escHtml(ft.label) + '" loading="lazy"></button>';
+                }).join('') +
+              '</div>' +
+              '<p class="pop-hint">Clique para ampliar e baixar</p>' +
+            '</div>' +
+          '</div>'
+        : '';
+
+      return '<article class="card robo-card ' + c.classe + '" data-robo-idx="' + idx + '">' +
+        '<div class="meta"><span>' + String(idx + 1).padStart(2, '0') + '</span><span>' + escHtml(r.codigo) + '</span></div>' +
+        capaHtml +
+        '<div class="titulo-linha"><h3>' + escHtml(r.nome) + '</h3><span class="mono" style="font-size:12px">' + escHtml(r.peso) + '</span></div>' +
+        '<p class="robo-notas" title="' + escHtml(r.info || '') + '">' + escHtml(r.info || '') + '</p>' +
+        '<div class="robo-acoes">' + stlPopHtml + codePopHtml + fotosPopHtml + '</div>' +
+      '</article>';
+    }).join('');
+    if (window.initRobostorm3DViewers) window.initRobostorm3DViewers();
+  }
+
+  var modalCodeState = { roboIdx: 0, verIdx: 0 };
+  var dlgCodigo = document.getElementById('dlgCodigo');
+  var dlgFotos = document.getElementById('dlgFotos');
+  var dlgCodigoEditor = document.getElementById('dlgCodigoEditor');
+  var simStatusEl = document.getElementById('simStatus');
+  var simSerialEl = document.getElementById('simSerial');
+  var simManobraEl = document.getElementById('simManobra');
+  var simMotorEEl = document.getElementById('simMotorE');
+  var simMotorDEl = document.getElementById('simMotorD');
+  var simUltraEl = document.getElementById('simUltra');
+  var simSensoresEl = document.getElementById('simSensores');
+  var simPresetEl = document.getElementById('simPreset');
+  var simPausarEl = document.getElementById('simPausar');
+  var simAutoEl = document.getElementById('simAutoAplicar');
+  var simVelEl = document.getElementById('simVel');
+  var simXrayInfoEl = document.getElementById('simXrayInfo');
+  var XRAY_DEFAULT_HINT = 'Arraste os sensores A0–A7 no raio-X para mudar onde leem na arena.';
+
+  function defaultPresetForCategory(catId) {
+    if (catId === 'segue-linha') return 'segue-linha';
+    if (catId === 'sumo-3kg') return 'sumo';
+    if (catId === 'resgate') return 'resgate';
+    return 'futebol';
+  }
+
+  var simInstance = window.RoboStormSimulator ? new window.RoboStormSimulator({
+    canvas: document.getElementById('simCanvas'),
+    xrayCanvas: document.getElementById('simXrayCanvas'),
+    onStatus: function (st) {
+      simStatusEl.textContent = st.message;
+      simStatusEl.classList.toggle('erro', !st.ok);
+    },
+    onSensorLayoutChange: function (offsets, isDefault) {
+      var cur = currentCodeObj();
+      if (cur.cv) {
+        cur.cv.sensorOffsets = isDefault ? null : offsets;
+        saveData(categorias);
+      }
+    },
+    onXrayHover: function (info) {
+      if (!info) {
+        simXrayInfoEl.textContent = XRAY_DEFAULT_HINT;
+        return;
+      }
+      var fStr = (info.fwd >= 0 ? '+' : '') + Math.round(info.fwd);
+      var lStr = (info.lat >= 0 ? '+' : '') + Math.round(info.lat);
+      simXrayInfoEl.textContent = 'A' + info.pin + ' · Frente ' + fStr + ' · Lat ' + lStr + ' · IR ' + info.value;
+    },
+    onSerial: function (txt) {
+      var atBottom = simSerialEl.scrollTop + simSerialEl.clientHeight >= simSerialEl.scrollHeight - 16;
+      simSerialEl.textContent = txt || '(aguardando Serial.print...)';
+      if (atBottom) simSerialEl.scrollTop = simSerialEl.scrollHeight;
+    },
+    onTelemetry: function (t) {
+      simManobraEl.textContent = t.maneuver;
+      simMotorEEl.textContent = 'Motor E: ' + Math.round(t.leftPower * 100) + '%';
+      simMotorDEl.textContent = 'Motor D: ' + Math.round(t.rightPower * 100) + '%';
+      if (t.hasUltrasonic) {
+        simUltraEl.hidden = false;
+        simUltraEl.textContent = 'Dist: ' + t.distanceCm + ' cm';
+      } else {
+        simUltraEl.hidden = true;
+      }
+      if (t.sensors.length === 0) {
+        simSensoresEl.innerHTML = '<span class="sim-sensor-chip">Nenhum sensor IR ativo</span>';
+      } else {
+        simSensoresEl.innerHTML = t.sensors.map(function (s) {
+          var isWhite = s.value < 500;
+          return '<span class="sim-sensor-chip' + (isWhite ? ' branco' : '') + '">A' + s.pin + ': ' + s.value + '</span>';
+        }).join('');
+      }
+    }
+  }) : null;
+
+  function currentCodeObj() {
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    var r = c && c.robos[modalCodeState.roboIdx];
+    var cv = r && r.codigos && r.codigos[modalCodeState.verIdx];
+    return { c: c, r: r, cv: cv };
+  }
+
+  function renderCodigoModal(roboIdx, verIdx, preservePose) {
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    var r = c && c.robos[roboIdx];
+    if (!r) return;
+    ensureRobotCodigos(c.id, r);
+    var cv = r.codigos[verIdx] || r.codigos[0];
+    if (!cv) return;
+    modalCodeState.roboIdx = roboIdx;
+    modalCodeState.verIdx = verIdx;
+    document.getElementById('dlgCodigoTitulo').textContent = r.nome + ' · ' + cv.versao + ' (' + cv.arquivo + ')';
+    document.getElementById('dlgCodigoTabs').innerHTML = r.codigos.map(function (v, vi) {
+      return '<button type="button" class="robo-ver-btn' + (vi === verIdx ? ' ativo' : '') + '" data-modal-ver="' + vi + '">' + escHtml(v.versao) + '</button>';
+    }).join('');
+    document.getElementById('dlgCodigoComentario').value = cv.comentario || '';
+    dlgCodigoEditor.value = cv.codigo || '';
+    refreshComentadoView();
+    var btnRest = document.getElementById('simRestaurar');
+    btnRest.hidden = !cv.codigoOriginal;
+
+    var preset = defaultPresetForCategory(c.id);
+    simPresetEl.value = preset;
+    simXrayInfoEl.textContent = XRAY_DEFAULT_HINT;
+    if (simInstance) {
+      simInstance.setPaused(false);
+      simPausarEl.textContent = 'Pausar';
+      simPausarEl.classList.add('ativo');
+      simInstance.setSensorOffsets(cv.sensorOffsets || {});
+      simInstance.loadAndRun(dlgCodigoEditor.value, { preset: preset, preservePose: Boolean(preservePose) });
+    }
+  }
+
+  function renderFotosModal(roboIdx) {
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    var r = c && c.robos[roboIdx];
+    if (!r || !Array.isArray(r.fotos) || !r.fotos.length) return;
+    document.getElementById('dlgFotosTitulo').textContent = r.nome + ' · Fotos (' + r.fotos.length + ')';
+    document.getElementById('dlgFotosGrid').innerHTML = r.fotos.map(function (ft) {
+      return '<div class="modal-foto-card">' +
+        '<a class="modal-foto-img" href="' + escHtml(ft.url) + '" target="_blank" rel="noopener"><img src="' + escHtml(ft.url) + '" alt="' + escHtml(ft.label) + '"></a>' +
+        '<div class="modal-foto-rodape"><span>' + escHtml(ft.label) + '</span><a href="' + escHtml(ft.url) + '" download="' + escHtml(ft.file) + '">↓ Baixar JPG</a></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  var robosGrid = document.getElementById('robosGrid');
+  robosGrid.addEventListener('click', function (e) {
+    var popBtn = e.target.closest('[data-pop-btn]');
+    if (popBtn) {
+      var wrap = popBtn.closest('.robo-acao-wrap');
+      document.querySelectorAll('.robo-acao-wrap.aberto').forEach(function (w) { if (w !== wrap) w.classList.remove('aberto'); });
+      if (wrap) wrap.classList.toggle('aberto');
+      return;
+    }
+    var codeBtn = e.target.closest('[data-open-code]');
+    if (codeBtn) {
+      var rIdx = Number(codeBtn.getAttribute('data-robo-idx'));
+      var vIdx = Number(codeBtn.getAttribute('data-ver-idx') || 0);
+      var c = categorias.find(function (x) { return x.id === activeCatId; });
+      var r = c && c.robos[rIdx];
+      if (!r) return;
+      ensureRobotCodigos(c.id, r);
+      dlgCodigo.showModal();
+      renderCodigoModal(rIdx, vIdx, false);
+      return;
+    }
+    var fotoBtn = e.target.closest('[data-open-fotos]');
+    if (fotoBtn) {
+      renderFotosModal(Number(fotoBtn.getAttribute('data-robo-idx')));
+      dlgFotos.showModal();
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.robo-acao-wrap')) {
+      document.querySelectorAll('.robo-acao-wrap.aberto').forEach(function (w) { w.classList.remove('aberto'); });
+    }
+  });
+
+  document.getElementById('dlgCodigoTabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-modal-ver]');
+    if (b) renderCodigoModal(modalCodeState.roboIdx, Number(b.getAttribute('data-modal-ver')), false);
+  });
+
+  document.getElementById('dlgNovaVersao').addEventListener('click', function () {
+    var cur = currentCodeObj();
+    if (!cur.r || !cur.cv) return;
+    var num = cur.r.codigos.length + 1;
+    var baseName = (cur.cv.arquivo || 'codigo.ino').replace(/\.ino$/i, '');
+    cur.r.codigos.push({
+      versao: 'Versão ' + num,
+      arquivo: baseName + '_v' + num + '.ino',
+      comentario: 'Cópia editável de ' + cur.cv.versao,
+      codigo: dlgCodigoEditor.value,
+      codigoOriginal: dlgCodigoEditor.value
+    });
+    saveData(categorias);
+    renderCat(activeCatId);
+    renderCodigoModal(modalCodeState.roboIdx, cur.r.codigos.length - 1, true);
+  });
+
+  document.getElementById('dlgCodigoComentario').addEventListener('input', function (e) {
+    var cur = currentCodeObj();
+    if (!cur.cv) return;
+    cur.cv.comentario = e.target.value;
+    saveData(categorias);
+    var preview = document.querySelector('[data-pop-comment="' + modalCodeState.roboIdx + '-' + modalCodeState.verIdx + '"]');
+    if (preview) preview.textContent = cur.cv.comentario || 'Sem comentário';
+  });
+
+  var simEditorPane = document.getElementById('simEditorPane');
+  var simComentadoPane = document.getElementById('simComentadoPane');
+  var dlgCodigoComentado = document.getElementById('dlgCodigoComentado');
+
+  function refreshComentadoView() {
+    if (window.RoboStormTranspiler && window.RoboStormTranspiler.generateCommentedArduino) {
+      dlgCodigoComentado.value = window.RoboStormTranspiler.generateCommentedArduino(dlgCodigoEditor.value);
+    } else {
+      dlgCodigoComentado.value = dlgCodigoEditor.value;
+    }
+  }
+
+  function setCodeTab(tabName) {
+    document.querySelectorAll('[data-code-tab]').forEach(function (btn) {
+      var active = btn.getAttribute('data-code-tab') === tabName;
+      btn.classList.toggle('ativo', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    var isComentado = tabName === 'comentado';
+    simEditorPane.hidden = isComentado;
+    simComentadoPane.hidden = !isComentado;
+    if (isComentado) refreshComentadoView();
+  }
+
+  document.querySelectorAll('[data-code-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setCodeTab(btn.getAttribute('data-code-tab'));
+    });
+  });
+
+  document.getElementById('simCopiarComentado').addEventListener('click', function () {
+    var btn = this;
+    refreshComentadoView();
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(dlgCodigoComentado.value).then(function () {
+        btn.textContent = 'Copiado!';
+        setTimeout(function () { btn.textContent = 'Copiar comentado'; }, 1400);
+      }).catch(function () {});
+    }
+  });
+
+  document.getElementById('simUsarComentado').addEventListener('click', function () {
+    refreshComentadoView();
+    dlgCodigoEditor.value = dlgCodigoComentado.value;
+    var cur = currentCodeObj();
+    if (cur.cv) {
+      cur.cv.codigo = dlgCodigoEditor.value;
+      saveData(categorias);
+    }
+    setCodeTab('editor');
+    clearTimeout(editorTimer);
+    if (simInstance) simInstance.applyCode(dlgCodigoEditor.value);
+  });
+
+  var editorTimer = 0;
+  dlgCodigoEditor.addEventListener('input', function () {
+    var cur = currentCodeObj();
+    if (cur.cv) {
+      cur.cv.codigo = dlgCodigoEditor.value;
+      saveData(categorias);
+    }
+    if (!simComentadoPane.hidden) refreshComentadoView();
+    if (simAutoEl.checked && simInstance) {
+      clearTimeout(editorTimer);
+      editorTimer = setTimeout(function () {
+        simInstance.applyCode(dlgCodigoEditor.value);
+      }, 420);
+    }
+  });
+
+  dlgCodigoEditor.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      var start = this.selectionStart;
+      var end = this.selectionEnd;
+      this.value = this.value.substring(0, start) + '  ' + this.value.substring(end);
+      this.selectionStart = this.selectionEnd = start + 2;
+      this.dispatchEvent(new Event('input'));
+    }
+  });
+
+  document.getElementById('simAplicar').addEventListener('click', function () {
+    clearTimeout(editorTimer);
+    if (simInstance) simInstance.applyCode(dlgCodigoEditor.value);
+  });
+
+  document.getElementById('simRestaurar').addEventListener('click', function () {
+    var cur = currentCodeObj();
+    if (!cur.cv || !cur.cv.codigoOriginal) return;
+    cur.cv.codigo = cur.cv.codigoOriginal;
+    dlgCodigoEditor.value = cur.cv.codigoOriginal;
+    saveData(categorias);
+    if (simInstance) simInstance.loadAndRun(dlgCodigoEditor.value, { preservePose: false });
+  });
+
+  simPausarEl.addEventListener('click', function () {
+    if (!simInstance) return;
+    var paused = simInstance.togglePause();
+    simPausarEl.textContent = paused ? 'Retomar' : 'Pausar';
+    simPausarEl.classList.toggle('ativo', !paused);
+  });
+
+  document.getElementById('simResetRobo').addEventListener('click', function () {
+    if (simInstance) simInstance.resetRobot();
+  });
+
+  document.getElementById('simGirar').addEventListener('click', function () {
+    if (simInstance) simInstance.rotateRobot(45);
+  });
+
+  simPresetEl.addEventListener('change', function () {
+    if (simInstance) simInstance.setPreset(this.value);
+  });
+
+  simVelEl.addEventListener('change', function () {
+    if (simInstance) simInstance.setSpeed(Number(this.value));
+  });
+
+  document.getElementById('simTools').addEventListener('click', function (e) {
+    var btnTool = e.target.closest('[data-sim-tool]');
+    if (!btnTool || !simInstance) return;
+    document.querySelectorAll('[data-sim-tool]').forEach(function (b) { b.classList.toggle('ativo', b === btnTool); });
+    simInstance.setTool(btnTool.getAttribute('data-sim-tool'));
+  });
+
+  document.getElementById('simResetArena').addEventListener('click', function () {
+    if (simInstance) simInstance.resetArena(simPresetEl.value);
+  });
+
+  document.getElementById('simLimparSerial').addEventListener('click', function () {
+    if (simInstance) simInstance.clearSerial();
+  });
+
+  document.getElementById('simXrayPresets').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-xray-preset]');
+    if (btn && simInstance) {
+      simInstance.applySensorLayout(btn.getAttribute('data-xray-preset'));
+    }
+  });
+
+  document.getElementById('simXrayReset').addEventListener('click', function () {
+    if (simInstance) simInstance.applySensorLayout('linha');
+  });
+
+  document.getElementById('fecharCodigo').addEventListener('click', function () { dlgCodigo.close(); });
+  document.getElementById('fecharFotos').addEventListener('click', function () { dlgFotos.close(); });
+  dlgCodigo.addEventListener('close', function () {
+    clearTimeout(editorTimer);
+    if (simInstance) simInstance.stop();
+  });
+
+  // Fallback para light-dismiss em navegadores sem suporte a dialog[closedby="any"]
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    var isOutsideDialog = function (e, dlg) {
+      var rect = dlg.getBoundingClientRect();
+      return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+    };
+    [dlgCodigo, dlgFotos].forEach(function (dlg) {
+      var pressedOut = false;
+      dlg.addEventListener('pointerdown', function (e) { pressedOut = isOutsideDialog(e, dlg); });
+      dlg.addEventListener('pointerup', function (e) { if (pressedOut && isOutsideDialog(e, dlg)) dlg.close(); });
+    });
+  }
+
+  document.getElementById('dlgCodigoBaixar').addEventListener('click', function () {
+    var cur = currentCodeObj();
+    var nome = (cur.cv && cur.cv.arquivo) ? cur.cv.arquivo : 'robo_codigo.ino';
+    var blob = new Blob([dlgCodigoEditor.value], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = nome;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+  });
+
+  document.getElementById('dlgCodigoCopiar').addEventListener('click', function () {
+    var btnCop = document.getElementById('dlgCodigoCopiar');
+    var txtCod = dlgCodigoEditor.value;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(txtCod).then(function () {
+        btnCop.textContent = 'Copiado!';
+        setTimeout(function () { btnCop.textContent = 'Copiar código'; }, 1400);
+      }).catch(function () {});
+    }
+  });
+
+  document.getElementById('hubGrid').addEventListener('click', function (e) {
+    var tog = e.target.closest('[data-toggle]');
+    if (tog) {
+      e.stopPropagation();
+      var p = document.getElementById(tog.getAttribute('data-toggle'));
+      var open = p.hasAttribute('hidden');
+      if (open) p.removeAttribute('hidden'); else p.setAttribute('hidden', '');
+      tog.setAttribute('aria-expanded', String(open));
+      return;
+    }
+    if (e.target.closest('.detalhes-painel')) return;
+    if (e.target.closest('#btnAddCat')) { document.getElementById('dlgCat').showModal(); return; }
+    var card = e.target.closest('.card[data-cat-id]');
+    if (card) renderCat(card.getAttribute('data-cat-id'));
+  });
+
+  document.getElementById('btnVoltar').addEventListener('click', function () {
+    if (window.disposeRobostorm3DViewers) window.disposeRobostorm3DViewers();
+    document.getElementById('catView').hidden = true;
+    document.getElementById('hubView').hidden = false;
+    renderHub();
+  });
+
+  var dlgCat = document.getElementById('dlgCat'), dlgRobo = document.getElementById('dlgRobo');
+  document.getElementById('fecharCat').addEventListener('click', function () { dlgCat.close(); });
+  document.getElementById('btnAddRobo').addEventListener('click', function () { dlgRobo.showModal(); });
+  document.getElementById('fecharRobo').addEventListener('click', function () { dlgRobo.close(); });
+
+  document.getElementById('formCat').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(e.target);
+    categorias.push({
+      id: 'cat-' + Date.now(), num: String(categorias.length + 1).padStart(2, '0'),
+      sigla: fd.get('sigla'), classe: 'cat-ex', nome: fd.get('nome'),
+      codigo: fd.get('codigo'), peso: fd.get('peso'), resumo: fd.get('resumo'),
+      fotoSvg: SVG_TRACK, robos: []
+    });
+    saveData(categorias);
+    dlgCat.close();
+    e.target.reset();
+    renderHub();
+  });
+
+  document.getElementById('formRobo').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    if (!c) return;
+    var fd = new FormData(e.target);
+    var novoRobo = {
+      nome: fd.get('nome'), codigo: fd.get('codigo'), peso: fd.get('peso'),
+      stl: fd.get('stl'), arquivoCodigo: fd.get('arquivoCodigo'), info: fd.get('info')
+    };
+    ensureRobotCodigos(c.id, novoRobo);
+    c.robos.push(novoRobo);
+    saveData(categorias);
+    dlgRobo.close();
+    e.target.reset();
+    renderCat(activeCatId);
+  });
+
+  renderHub();
+})();
+</script>
+<script src="assets/stl/futebol-stl-data.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const activeViewers = [];
+
+window.disposeRobostorm3DViewers = function () {
+  while (activeViewers.length) {
+    const v = activeViewers.pop();
+    v.dispose();
+  }
+};
+
+window.initRobostorm3DViewers = function () {
+  window.disposeRobostorm3DViewers();
+  const containers = document.querySelectorAll('.robo-3d-wrap[data-stl-viewer]');
+  const loader = new STLLoader();
+
+  containers.forEach((wrap) => {
+    const canvas = wrap.querySelector('.robo-3d-canvas');
+    const status = wrap.querySelector('.robo-3d-status');
+    const buttons = wrap.querySelectorAll('[data-stl-mode]');
+    let files = [];
+    try {
+      files = JSON.parse(wrap.getAttribute('data-stl-viewer') || '[]');
+    } catch (e) {
+      status.textContent = 'Erro ao ler dados 3D';
+      return;
+    }
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, 16 / 10, 0.1, 2000);
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.6;
+    controls.enablePan = false;
+
+    const stopRotate = () => { controls.autoRotate = false; };
+    canvas.addEventListener('pointerdown', stopRotate, { once: true });
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.95));
+    const dir1 = new THREE.DirectionalLight(0xffffff, 1.25);
+    dir1.position.set(120, 180, 140);
+    scene.add(dir1);
+    const dir2 = new THREE.DirectionalLight(0xbae6fd, 0.75);
+    dir2.position.set(-120, 40, -100);
+    scene.add(dir2);
+
+    const group = new THREE.Group();
+    group.rotation.x = -Math.PI / 2;
+    scene.add(group);
+
+    const meshes = [];
+    let disposed = false;
+    let rafId = 0;
+
+    function fitCameraToVisible() {
+      group.position.set(0, 0, 0);
+      group.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      let hasVisible = false;
+      meshes.forEach((m) => {
+        if (m.visible) {
+          box.expandByObject(m);
+          hasVisible = true;
+        }
+      });
+      if (!hasVisible || box.isEmpty()) return;
+
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(size);
+
+      group.position.sub(center);
+      const radius = Math.max(size.length() * 0.5, 10);
+      const dist = radius * 2.2;
+      camera.position.set(dist * 0.78, dist * 0.58, dist * 0.78);
+      camera.near = Math.max(0.1, dist * 0.01);
+      camera.far = dist * 20;
+      camera.updateProjectionMatrix();
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    function resize() {
+      const w = wrap.clientWidth || 320;
+      const h = wrap.clientHeight || 200;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(wrap);
+    resize();
+
+    function decodeBase64ToBuffer(b64) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    function addMesh(geometry, f, idx) {
+      geometry.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(f.color || (idx === 0 ? '#38BDF8' : '#FF5A1F')),
+        roughness: 0.42,
+        metalness: 0.14
+      });
+      const mesh = new THREE.Mesh(geometry, mat);
+      meshes[idx] = mesh;
+      group.add(mesh);
+      return mesh;
+    }
+
+    Promise.all(
+      files.map((f, idx) =>
+        new Promise((resolve, reject) => {
+          const bundled = window.ROBOSTORM_STL_DATA && window.ROBOSTORM_STL_DATA[f.url];
+          if (bundled) {
+            try {
+              const geometry = loader.parse(decodeBase64ToBuffer(bundled));
+              resolve(addMesh(geometry, f, idx));
+              return;
+            } catch (e) {}
+          }
+          loader.load(
+            f.url,
+            (geometry) => resolve(addMesh(geometry, f, idx)),
+            undefined,
+            reject
+          );
+        })
+      )
+    )
+      .then(() => {
+        if (disposed) return;
+        status.hidden = true;
+        status.style.display = 'none';
+        fitCameraToVisible();
+      })
+      .catch(() => {
+        if (disposed) return;
+        const fallbackImg = wrap.getAttribute('data-fallback-img');
+        if (fallbackImg) {
+          status.innerHTML = '<img src="' + fallbackImg + '" alt="Prévia do robô" style="width:100%;height:100%;object-fit:cover">';
+          status.style.padding = '0';
+          status.style.pointerEvents = 'auto';
+        } else {
+          status.textContent = 'Não foi possível carregar os arquivos .stl.';
+        }
+      });
+
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mode = btn.getAttribute('data-stl-mode');
+        buttons.forEach((b) => b.classList.toggle('ativo', b === btn));
+        meshes.forEach((m, idx) => {
+          if (!m) return;
+          m.visible = mode === 'all' || String(idx) === mode;
+        });
+        fitCameraToVisible();
+      });
+    });
+
+    function animate() {
+      if (disposed) return;
+      rafId = requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    activeViewers.push({
+      dispose() {
+        disposed = true;
+        cancelAnimationFrame(rafId);
+        ro.disconnect();
+        controls.dispose();
+        meshes.forEach((m) => {
+          if (m) {
+            m.geometry.dispose();
+            m.material.dispose();
+          }
+        });
+        renderer.dispose();
+      }
+    });
+  });
+};
+</script>
+</body>
+</html>
