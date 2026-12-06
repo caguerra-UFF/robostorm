@@ -295,6 +295,16 @@ dialog.modal::backdrop{background:rgba(8,16,28,.65)}
 .camp-lista li{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--tinta-2)}
 .camp-pos{min-width:34px;padding:2px 6px;text-align:center;background:var(--sup-2);border:1px solid var(--linha);font:600 11.5px var(--mono);color:var(--rs-accent)}
 @media(max-width:720px){.camp-grade{grid-template-columns:1fr}}
+/* Documentos */
+.doc-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.doc-item{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--sup-2);border:1px solid var(--linha);border-radius:8px;color:var(--tinta);text-decoration:none;transition:border-color .15s}
+.doc-item:hover{border-color:var(--rs-accent)}
+.doc-ico{flex:0 0 auto;width:34px;height:40px;display:grid;place-items:center;border-radius:4px;background:var(--sup);border:1px solid var(--linha);font:700 9.5px var(--mono);color:var(--rs-accent)}
+.doc-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.doc-txt b{font:600 13.5px var(--disp);color:var(--tinta)}
+.doc-txt small{font:500 11px var(--mono);color:var(--fraca)}
+.doc-abrir{margin-left:auto;font:500 11.5px var(--mono);color:var(--fraca);white-space:nowrap}
+.doc-item:hover .doc-abrir{color:var(--rs-accent)}
 /* Cards de categoria: painel do robo */
 .grade .card{background:linear-gradient(180deg,var(--tint),var(--sup));border:1px solid var(--linha);border-radius:12px;overflow:hidden}
 .grade .card .cat-foto{border-radius:8px}
@@ -380,6 +390,28 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             <ul class="camp-lista">
               <li><span class="camp-pos">1º</span><span class="medalha ouro" aria-hidden="true"></span><span>Seguidor de linha</span></li>
               <li><span class="camp-pos">3º</span><span class="medalha bronze" aria-hidden="true"></span><span>Seguidor de linha</span></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+
+      <!-- Competições e outros documentos -->
+      <div class="premios-secao" id="documentos">
+        <div class="secao-cabecalho">
+          <h2 class="secao-titulo">Competições e outros documentos</h2>
+        </div>
+        <div class="camp-grade">
+          <article class="camp-card">
+            <div class="camp-topo"><h3>TJR 2020</h3><span class="camp-sub">Torneio Juvenil de Robótica</span></div>
+            <ul class="doc-lista">
+              <li><a class="doc-item" href="assets/docs/tjr2020_corrida_carros_autonomos.pdf" target="_blank" rel="noopener"><span class="doc-ico">PDF</span><span class="doc-txt"><b>Corrida de Carros Autônomos</b><small>Caderno do desafio · 43 págs · 2,1 MB</small></span><span class="doc-abrir">Abrir ↗</span></a></li>
+            </ul>
+          </article>
+          <article class="camp-card">
+            <div class="camp-topo"><h3>Outros documentos</h3><span class="camp-sub">Corrida de Carros Autônomos · 2020</span></div>
+            <ul class="doc-lista">
+              <li><a class="doc-item" href="assets/docs/tjr2020_manual_arbitragem_corrida.pdf" target="_blank" rel="noopener"><span class="doc-ico">PDF</span><span class="doc-txt"><b>Manual de Arbitragem</b><small>14 págs · 1,3 MB</small></span><span class="doc-abrir">Abrir ↗</span></a></li>
+              <li><a class="doc-item" href="assets/docs/tjr2020_ficha_arbitro_corrida.pdf" target="_blank" rel="noopener"><span class="doc-ico">PDF</span><span class="doc-txt"><b>Ficha de Anotação de Árbitro</b><small>1 pág · 350 KB</small></span><span class="doc-abrir">Abrir ↗</span></a></li>
             </ul>
           </article>
         </div>
