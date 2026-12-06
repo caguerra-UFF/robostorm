@@ -67,6 +67,14 @@ header.topo p{margin:0;color:#CBD5E1;font-size:14px}
 .topo-logos{display:flex;align-items:center;gap:14px;background:#fff;padding:8px 14px;box-shadow:0 6px 22px rgba(0,0,0,.3)}
 .topo-logos img{height:56px;width:auto;display:block}
 .topo-logos i{width:1.5px;height:44px;background:#cbd5e1}
+/* Cabeçalho no mesmo padrão da página de vídeos */
+header.topo .caixa{padding-top:10px;padding-bottom:10.3px}
+.topo-marca{display:flex;align-items:center;gap:22px}
+.topo-logo{width:116px;height:116px;box-sizing:border-box;padding:12px;background:#fff;border-radius:12px;object-fit:contain;box-shadow:0 8px 28px rgba(0,0,0,.5);display:block}
+header.topo h1{font:800 clamp(26px,2.5vw,34px)/1 var(--disp);margin:4px 0 0}
+.topo-univ{display:flex;align-items:center;background:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 22px rgba(0,0,0,.4)}
+.topo-univ img{height:84px;width:auto;display:block}
+@media(max-width:620px){.topo-logo{width:84px;height:84px}.topo-univ img{height:60px}}
 .topo-badge{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);padding:8px 14px;font:600 12px var(--mono);color:#E2E8F0}
 
 main{padding:24px 0 40px}
@@ -332,11 +340,14 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 
 <header class="topo">
   <div class="caixa">
-    <div>
-      <div class="eyebrow">Equipe de Robótica</div>
-      <h1>RoboStorm</h1>
+    <div class="topo-marca">
+      <img class="topo-logo" src="assets/img/logo_robostorm.png" alt="RoboStorm">
+      <div>
+        <div class="eyebrow">Equipe de Robótica</div>
+        <h1>RoboStorm</h1>
+      </div>
     </div>
-    <div class="topo-logos"><img src="assets/img/logo_robostorm.png" alt="RoboStorm"><i></i><img src="assets/img/logo_ufci_rj.png" alt="UFCI RJ"></div>
+    <div class="topo-univ"><img src="assets/img/logo_ufci_rj.png" alt="UFCI RJ"></div>
   </div>
 </header>
 
