@@ -13,6 +13,77 @@
     return v < lo ? lo : (v > hi ? hi : v);
   }
 
+  // ==================== 0. CATÁLOGOS DE HARDWARE & ENERGIA ====================
+
+  var SENSORS_LIST = [
+    { id: 'tcrt5000', nome: 'IR TCRT5000 (Linha/Borda)', curto: 'IR', ma: 15, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#0EA5E9' },
+    { id: 'qtr1a', nome: 'IR QTR-1A Alta Resp.', curto: 'QTR', ma: 17, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#38BDF8' },
+    { id: 'hcsr04', nome: 'Ultrassom HC-SR04', curto: 'US', ma: 15, kind: 'dist', maxCm: 165, coneRad: 0.22, modes: ['pulse', 'analog', 'digital'], defaultMode: 'pulse', hasAngle: true, color: '#22D3EE' },
+    { id: 'vl53l0x', nome: 'Laser ToF VL53L0X', curto: 'ToF', ma: 19, kind: 'dist', maxCm: 200, coneRad: 0.06, modes: ['analog', 'digital', 'pulse'], defaultMode: 'analog', hasAngle: true, color: '#A855F7' },
+    { id: 'e18d80', nome: 'IR Obstáculo E18-D80NK', curto: 'OBS', ma: 25, kind: 'prox', triggerCm: 35, coneRad: 0.10, modes: ['digital', 'analog'], defaultMode: 'digital', hasAngle: true, color: '#F59E0B' },
+    { id: 'bumper', nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981' }
+  ];
+
+  var MOTORS_LIST = [
+    { id: 'tt200', nome: 'TT Amarelo 1:48 (200 RPM · 160mA)', speedPx: 142, pushForce: 1.0, stallMa: 160, idleMa: 15 },
+    { id: 'n20_1000', nome: 'N20 Metal (1000 RPM · 240mA)', speedPx: 215, pushForce: 0.85, stallMa: 240, idleMa: 20 },
+    { id: 'jga25_sumo', nome: 'JGA25 Alto Torque (Sumô · 650mA)', speedPx: 165, pushForce: 2.4, stallMa: 650, idleMa: 35 },
+    { id: 'coreless_pro', nome: 'Coreless Turbo (1500 RPM · 420mA)', speedPx: 255, pushForce: 1.25, stallMa: 420, idleMa: 25 }
+  ];
+
+  var DRIVES_LIST = [
+    { id: '2wd-traseira', nome: '2WD Traseira', axleFwd: -10, motorCount: 2, pushMult: 1.0 },
+    { id: '2wd-dianteira', nome: '2WD Dianteira', axleFwd: 10, motorCount: 2, pushMult: 1.0 },
+    { id: '4wd', nome: '4WD (4 Rodas)', axleFwd: 0, motorCount: 4, pushMult: 1.65 }
+  ];
+
+  var BATTERIES_LIST = [
+    { id: 'lipo_2s_450', nome: 'LiPo 2S 450 mAh (7.4V)', mah: 450, volts: 7.4 },
+    { id: 'lipo_3s_850', nome: 'LiPo 3S 850 mAh (11.1V)', mah: 850, volts: 11.1 },
+    { id: 'liion_2s_2200', nome: '2x 18650 2200 mAh (7.4V)', mah: 2200, volts: 7.4 },
+    { id: 'lipo_3s_2200', nome: 'LiPo 3S 2200 mAh (11.1V)', mah: 2200, volts: 11.1 },
+    { id: 'aa_4x_1500', nome: '4x Pilhas AA 1500 mAh (6V)', mah: 1500, volts: 6.0 }
+  ];
+
+  var PINS_LIST = [
+    'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7',
+    'D2', 'D3', 'D4', 'D7', 'D8', 'D11', 'D12', 'D13'
+  ];
+
+  function indexById(arr) {
+    var map = {};
+    arr.forEach(function (it) { map[it.id] = it; });
+    return map;
+  }
+
+  var SENSORS_BY_ID = indexById(SENSORS_LIST);
+  var MOTORS_BY_ID = indexById(MOTORS_LIST);
+  var DRIVES_BY_ID = indexById(DRIVES_LIST);
+  var BATTERIES_BY_ID = indexById(BATTERIES_LIST);
+
+  var uidSeq = 1;
+  function nextUid() {
+    return 's' + (uidSeq++);
+  }
+
+  function normalizePinLabel(pinArg, preferAnalog) {
+    if (pinArg === undefined || pinArg === null || pinArg === false) return null;
+    if (typeof pinArg === 'string') {
+      var up = pinArg.trim().toUpperCase();
+      if (/^A[0-7]$/.test(up)) return up;
+      if (/^D([0-9]|1[0-3])$/.test(up)) return up;
+      var asNum = Number(up);
+      if (!isNaN(asNum)) pinArg = asNum;
+      else return null;
+    }
+    var n = Number(pinArg);
+    if (isNaN(n)) return null;
+    if (n >= 14 && n <= 21) return 'A' + (n - 14);
+    if (preferAnalog && n >= 0 && n <= 7) return 'A' + n;
+    if (n >= 0 && n <= 13) return 'D' + n;
+    return null;
+  }
+
   // ==================== 1. TRANSPILER ARDUINO -> JS ASYNC ====================
 
   var C_TYPES_RE = '(?:unsigned\\s+)?(?:void|int|float|double|bool|boolean|long|byte|char|short|String|uint8_t|uint16_t|int16_t|uint32_t|int32_t|size_t)';
@@ -26,14 +97,12 @@
       var ch = source[i];
       var next = i + 1 < n ? source[i + 1] : '';
 
-      // Line comment
       if (ch === '/' && next === '/') {
         i += 2;
         while (i < n && source[i] !== '\n') i++;
         continue;
       }
 
-      // Block comment (preserve newlines for readable error line numbers)
       if (ch === '/' && next === '*') {
         i += 2;
         while (i < n && !(source[i] === '*' && source[i + 1] === '/')) {
@@ -44,7 +113,6 @@
         continue;
       }
 
-      // String or char literal
       if (ch === '"' || ch === "'") {
         var quote = ch;
         var lit = ch;
@@ -82,7 +150,6 @@
     var masked = stripCommentsAndMaskStrings(rawSource).code;
     var pinSet = {};
 
-    // 1. Check if sensores[...] array exists and whether a for-loop bounds how many items are read
     var arrMatch = masked.match(/\bsensores\s*\[\s*[^\]]*\]\s*=\s*\{([\s\S]*?)\}\s*;/);
     var loopArrMatch = masked.match(/for\s*\([^;]*;\s*[A-Za-z_]\w*\s*<\s*(\d+)\s*;[^)]*\)\s*\{[\s\S]*?\banalogRead\s*\(\s*sensores\s*\[/);
     var maskedForPins = masked;
@@ -97,11 +164,9 @@
       for (var ai = 0; ai < limitCount; ai++) {
         pinSet[arrPins[ai]] = true;
       }
-      // Remove the array initializer from general scan so unused trailing entries don't count
       maskedForPins = masked.replace(arrMatch[0], '');
     }
 
-    // 2. Scan remaining code for explicit A0..A7 tokens
     var analogMatches = maskedForPins.match(/\bA([0-7])\b/g);
     if (analogMatches) {
       analogMatches.forEach(function (tok) {
@@ -109,7 +174,6 @@
       });
     }
 
-    // 3. Scan for loops using analogRead(A0 + i)
     var loopOffsetRe = /for\s*\([^;]*;\s*[A-Za-z_]\w*\s*<\s*(\d+)\s*;[^)]*\)\s*\{[\s\S]*?\banalogRead\s*\(\s*A0\s*\+/g;
     var lm;
     while ((lm = loopOffsetRe.exec(masked)) !== null) {
@@ -119,6 +183,8 @@
 
     var sensorPins = Object.keys(pinSet).map(Number).sort(function (a, b) { return a - b; });
     var hasUltrasonic = /\bpulseIn\b|\bTRIG\b|\bECHO\b/i.test(masked);
+    var echoMatch = masked.match(/\b(?:ECHO|echoPin)\s*=\s*(D?\d+)/);
+    var echoPinLabel = echoMatch ? normalizePinLabel(echoMatch[1], false) : 'D12';
     var driver = /\bAF_DCMotor\b/.test(masked)
       ? 'AFMotor (Shield L293D)'
       : (/\bIN1\b/.test(masked) ? 'Ponte H (L298N)' : 'Genérico');
@@ -127,14 +193,15 @@
       sensorPins: sensorPins,
       sensorCount: sensorPins.length,
       hasUltrasonic: hasUltrasonic,
+      echoPinLabel: echoPinLabel || 'D12',
       driver: driver
     };
   }
 
-  function formatSensorSummary(pins) {
-    if (!pins || !pins.length) return 'Nenhum sensor IR ativo';
-    return pins.length + (pins.length === 1 ? ' sensor IR (' : ' sensores IR (') +
-      pins.map(function (p) { return 'A' + p; }).join(', ') + ')';
+  function formatSensorsSummary(sensors) {
+    if (!sensors || !sensors.length) return 'Nenhum sensor ativo';
+    return sensors.length + (sensors.length === 1 ? ' sensor (' : ' sensores (') +
+      sensors.map(function (s) { return s.pin; }).join(', ') + ')';
   }
 
   function formatRuntimeError(err) {
@@ -154,7 +221,7 @@
     }
     if (/^#\s*include\s*<AFMotor\.h>/.test(trimmed)) return 'Importa a biblioteca da Shield de motores L293D (AFMotor)';
     if (/^#\s*include/.test(trimmed)) return 'Importa biblioteca externa do Arduino';
-    var defSensor = trimmed.match(/^#\s*define\s+([A-Za-z_]\w*)\s+(A[0-7]|\d+)/);
+    var defSensor = trimmed.match(/^#\s*define\s+([A-Za-z_]\w*)\s+((?:A[0-7])|(?:D\d+)|\d+)/);
     if (defSensor) return 'Define o pino ' + defSensor[2] + ' com o apelido ' + defSensor[1];
     if (/^#\s*define\s+/.test(trimmed)) return 'Define constante de pré-processador';
     var afMatch = trimmed.match(/^AF_DCMotor\s+([A-Za-z_]\w*)\s*\(\s*(\d+)\s*\)/);
@@ -164,7 +231,7 @@
     }
     if (/^const\s+int\s+IN[1-4]\b/.test(trimmed)) return 'Define pino de saída digital/PWM para a ponte H L298N';
     if (/^const\s+int\s+(TRIG|ECHO|trigPin|echoPin)\b/i.test(trimmed)) return 'Define pino do sensor ultrassônico de distância';
-    if (/sensores\s*\[/.test(trimmed)) return 'Vetor com os pinos analógicos dos sensores IR usados';
+    if (/sensores\s*\[/.test(trimmed)) return 'Vetor com os pinos dos sensores usados';
     if (/\blimite\s*=/.test(trimmed)) return 'Limiar IR: valores abaixo distinguem branco, acima distinguem preto';
     if (/\bvelocidadeBase\s*=/.test(trimmed)) return 'Velocidade base dos motores em linha reta (0 a 255)';
     if (/\b(ganhoCurva|kp)\s*=/.test(trimmed)) return 'Ganho proporcional usado para corrigir a direção na curva';
@@ -177,11 +244,11 @@
     if (/\btempoCurva\s*=/.test(trimmed)) return 'Duração da manobra de curva em milissegundos';
     if (/^void\s+setup\s*\(/.test(trimmed)) return 'Configuração inicial executada uma única vez ao ligar';
     if (/^void\s+loop\s*\(/.test(trimmed)) return 'Ciclo principal repetido continuamente pelo Arduino';
-    if (/^void\s+frente\s*\(/.test(trimmed)) return 'Função de movimento: acelera os dois motores para frente';
-    if (/^void\s+re\s*\(/.test(trimmed)) return 'Função de movimento: inverte os dois motores para dar ré';
-    if (/^void\s+virarDireita\s*\(/.test(trimmed)) return 'Função de movimento: gira o robô no eixo para a direita';
-    if (/^void\s+virarEsquerda\s*\(/.test(trimmed)) return 'Função de movimento: gira o robô no eixo para a esquerda';
-    if (/^void\s+parar\s*\(/.test(trimmed)) return 'Função de movimento: desliga os dois motores (parada)';
+    if (/^void\s+frente\s*\(/.test(trimmed)) return 'Função de movimento: acelera os motores para frente';
+    if (/^void\s+re\s*\(/.test(trimmed)) return 'Função de movimento: inverte os motores para dar ré';
+    if (/^void\s+virarDireita\s*\(/.test(trimmed)) return 'Função de movimento: gira o robô para a direita';
+    if (/^void\s+virarEsquerda\s*\(/.test(trimmed)) return 'Função de movimento: gira o robô para a esquerda';
+    if (/^void\s+parar\s*\(/.test(trimmed)) return 'Função de movimento: desliga os motores (parada)';
     if (/^void\s+mover\s*\(/.test(trimmed)) return 'Função auxiliar: aplica velocidades independentes (esquerda/direita)';
     if (/^void\s+girar\s*\(/.test(trimmed)) return 'Função de movimento: gira o robô no próprio eixo';
     if (/Serial\.begin\s*\(/.test(trimmed)) return 'Inicia a comunicação serial com o computador (9600 bps)';
@@ -191,13 +258,14 @@
     if (/\.run\s*\(\s*FORWARD/.test(trimmed)) return 'Aciona o motor para girar para frente';
     if (/\.run\s*\(\s*BACKWARD/.test(trimmed)) return 'Aciona o motor para girar para trás (ré)';
     if (/\.run\s*\(\s*RELEASE/.test(trimmed)) return 'Libera/desliga o motor selecionado';
-    if (/analogRead\s*\(/.test(trimmed) && /<\s*limite/.test(trimmed)) return 'Lê o sensor IR e verifica se detectou piso branco (< limite)';
-    if (/analogRead\s*\(/.test(trimmed) && />\s*limite/.test(trimmed)) return 'Lê o sensor IR e verifica se detectou faixa preta (> limite)';
-    if (/analogRead\s*\(/.test(trimmed)) return 'Lê o valor analógico do sensor IR (0 a 1023)';
-    if (/pulseIn\s*\(/.test(trimmed)) return 'Mede o eco do ultrassom e calcula a distância em centímetros';
+    if (/analogRead\s*\(/.test(trimmed) && /<\s*limite/.test(trimmed)) return 'Lê o sensor na porta analógica e verifica piso branco (< limite)';
+    if (/analogRead\s*\(/.test(trimmed) && />\s*limite/.test(trimmed)) return 'Lê o sensor na porta analógica e verifica faixa preta (> limite)';
+    if (/analogRead\s*\(/.test(trimmed)) return 'Lê valor analógico do sensor (0 a 1023)';
+    if (/digitalRead\s*\(/.test(trimmed)) return 'Lê estado digital da porta (HIGH = 1 ou LOW = 0)';
+    if (/pulseIn\s*\(/.test(trimmed)) return 'Mede o pulso do sensor de distância e converte para centímetros';
     if (/analogWrite\s*\(/.test(trimmed)) return 'Envia sinal PWM para controlar a velocidade do motor';
-    if (/digitalWrite\s*\(/.test(trimmed)) return 'Define o pino da ponte H como ligado (HIGH) ou desligado (LOW)';
-    if (/constrain\s*\(/.test(trimmed)) return 'Limita o valor dentro da faixa segura do PWM (-255 a 255)';
+    if (/digitalWrite\s*\(/.test(trimmed)) return 'Define o pino digital como ligado (HIGH) ou desligado (LOW)';
+    if (/constrain\s*\(/.test(trimmed)) return 'Limita o valor dentro da faixa segura (-255 a 255)';
     if (/bool\s+branco/.test(trimmed) && /<\s*limite/.test(trimmed)) return 'Verdadeiro quando o sensor está sobre a faixa branca';
     if (/bool\s+brancoEsquerda/.test(trimmed)) return 'Verdadeiro se qualquer sensor do grupo esquerdo ver branco';
     if (/bool\s+brancoDireita/.test(trimmed)) return 'Verdadeiro se qualquer sensor do grupo direito ver branco';
@@ -226,7 +294,6 @@
         if (!/\*\//.test(trimmed)) inBlockComment = true;
         return line;
       }
-      // Keep lines that already have an inline or full-line comment untouched
       if (/^\/\//.test(trimmed) || /\/\/(?![^"]*"[^"]*$)/.test(line)) {
         return line;
       }
@@ -255,26 +322,23 @@
     var masked = stripCommentsAndMaskStrings(source);
     var code = masked.code;
 
-    // Normalize line endings
     code = code.replace(/\r\n?/g, '\n');
-
-    // Strip #include lines
     code = code.replace(/^[ \t]*#\s*include[^\n]*/gm, '');
 
-    // Convert #define NAME VALUE -> const NAME = VALUE;
+    // Note: ignore #define D1..D8 ONLY when they collide with Arduino D-pin constants?
+    // Wait: futebol_v2 only mentions D1=A0 inside /* block comment */, which is already stripped!
+    // Still, allow user #define D1 A0 to override cleanly by destructuring only non-redefined D pins,
+    // or putting D0..D13 on global/outer scope via with/let fallback. Even simpler: declare D0..D13 with `let` before user code only if user didn't declare them!
     code = code.replace(/^[ \t]*#\s*define[ \t]+([A-Za-z_]\w*)[ \t]+([^\n]+)/gm, function (_, name, val) {
       var cleanVal = val.trim().replace(/;+$/, '');
       return 'const ' + name + ' = ' + cleanVal + ';';
     });
-    // Strip bare #define / #ifdef / #endif / #ifndef
     code = code.replace(/^[ \t]*#\s*(?:define|ifdef|ifndef|endif|if|else|elif|pragma)[^\n]*/gm, '');
 
-    // Convert AF_DCMotor name(ch);
     code = code.replace(/\bAF_DCMotor\s+([A-Za-z_]\w*)\s*\(\s*([^)]+)\s*\)\s*;/g, function (_, name, ch) {
       return 'const ' + name + ' = __hw.createAFMotor(' + ch.trim() + ', "' + name + '");';
     });
 
-    // Collect user-defined function names
     var fnNames = [];
     var fnDeclRe = new RegExp('(^|[\\n;{}])([ \\t]*)(?:static\\s+)?' + C_TYPES_RE + '\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)\\s*\\{', 'g');
     var m;
@@ -283,46 +347,34 @@
       if (fnNames.indexOf(fnName) === -1) fnNames.push(fnName);
     }
 
-    // Replace function declarations with async function
     code = code.replace(fnDeclRe, function (_, prefix, indent, name, params) {
       return prefix + indent + 'async function ' + name + '(' + cleanParamList(params) + ') {';
     });
 
-    // Convert initialized arrays: [const] TYPE name[N] = { ... };
     var initArrRe = new RegExp('(const\\s+)?(?:static\\s+)?' + C_TYPES_RE + '\\s+([A-Za-z_]\\w*)\\s*\\[\\s*[^\\]]*\\]\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;', 'g');
     code = code.replace(initArrRe, function (_, isConst, name, items) {
       return (isConst ? 'const ' : 'let ') + name + ' = [' + items + '];';
     });
 
-    // Convert uninitialized arrays: TYPE name[N];
     var uninitArrRe = new RegExp('(?:static\\s+)?(' + C_TYPES_RE + ')\\s+([A-Za-z_]\\w*)\\s*\\[\\s*([^\\]]+)\\s*\\]\\s*;', 'g');
     code = code.replace(uninitArrRe, function (_, typeStr, name, lenExpr) {
       var fillVal = /\bbool(?:ean)?\b/.test(typeStr) ? 'false' : '0';
       return 'let ' + name + ' = new Array(' + lenExpr.trim() + ').fill(' + fillVal + ');';
     });
 
-    // Strip static keyword before declarations
     code = code.replace(/\bstatic\s+(?=(?:const\s+)?(?:unsigned\s+)?(?:int|float|double|bool|boolean|long|byte|char|short|String|uint8_t|uint16_t|int16_t)\b)/g, '');
-
-    // Convert const TYPE -> const
     code = code.replace(new RegExp('\\bconst\\s+' + C_TYPES_RE + '\\s+(?=[A-Za-z_]\\w*)', 'g'), 'const ');
-
-    // Convert TYPE var -> let var (covers global, local, and for-loop init)
     code = code.replace(new RegExp('\\b' + C_TYPES_RE + '\\s+(?=[A-Za-z_]\\w*)', 'g'), 'let ');
 
-    // Convert numeric suffixes like 1000UL, 100L, 3.14f
     code = code.replace(/\b(\d+)[uUlL]+\b/g, '$1');
     code = code.replace(/\b(\d+\.\d+|\d+\.)[fF]\b/g, '$1');
 
-    // Convert C casts
     code = code.replace(/\(\s*(?:unsigned\s+)?(?:int|long|byte|short|uint8_t|uint16_t|int16_t)\s*\)/g, 'Math.trunc');
     code = code.replace(/\(\s*(?:float|double)\s*\)/g, 'Number');
 
-    // Replace delay() and delayMicroseconds()
     code = code.replace(/\bdelay\s*\(/g, 'await __hw.delay(');
     code = code.replace(/\bdelayMicroseconds\s*\(/g, 'await __hw.delayMicroseconds(');
 
-    // Replace calls to user functions with await fn(
     fnNames.forEach(function (name) {
       if (name === 'setup' || name === 'loop') return;
       var callRe = new RegExp('(^|[^.\\w$])(' + name + ')\\s*\\(', 'g');
@@ -335,21 +387,26 @@
       });
     });
 
-    // Inject loop guard into while/for/do blocks
     code = code.replace(/\b(while|for)\s*\((?:[^()]|\([^()]*\))*\)\s*\{/g, function (match) {
       return match + ' await __hw.guard(); ';
     });
     code = code.replace(/\bdo\s*\{/g, 'do { await __hw.guard(); ');
 
-    // Restore strings
+    var dPinDefs = [];
+    for (var dp = 0; dp <= 13; dp++) {
+      var dName = 'D' + dp;
+      var userDefines = new RegExp('\\b(?:const|let|var|function)\\s+' + dName + '\\b').test(code);
+      if (!userDefines) dPinDefs.push(dName + ' = ' + dp);
+    }
+
     code = restoreStrings(code, masked.strings);
 
-    // Wrap with Arduino runtime bindings and export setup/loop/pins
     var runtimeHeader =
       'const { HIGH, LOW, INPUT, OUTPUT, INPUT_PULLUP, FORWARD, BACKWARD, BRAKE, RELEASE, ' +
       'A0, A1, A2, A3, A4, A5, A6, A7, LED_BUILTIN, PI, ' +
       'Serial, pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, ' +
-      'millis, micros, constrain, map, abs, min, max, sq, sqrt, pow, sin, cos, tan, random, randomSeed } = __hw;\n';
+      'millis, micros, constrain, map, abs, min, max, sq, sqrt, pow, sin, cos, tan, random, randomSeed } = __hw;\n' +
+      (dPinDefs.length ? 'const ' + dPinDefs.join(', ') + ';\n' : '');
 
     var exportFooter =
       '\nreturn {\n' +
@@ -386,12 +443,11 @@
     }
   }
 
-  // ==================== 2. ARENAS & SIMULADOR 2D ====================
+  // ==================== 2. ARENAS & SIMULADOR 2D MULTI-ROBÔ ====================
 
   var ARENA_W = 520;
   var ARENA_H = 340;
   var WHEELBASE = 34;
-  var MAX_WHEEL_SPEED = 148;
   var XRAY_W = 260;
   var XRAY_H = 340;
   var XRAY_CX = 130;
@@ -432,7 +488,6 @@
     } else if (preset === 'resgate') {
       ctx.fillStyle = '#f3f6fb';
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-      // Black border at outer edges and curved rescue track
       ctx.strokeStyle = '#11161f';
       ctx.lineWidth = 14;
       ctx.lineJoin = 'round';
@@ -445,17 +500,14 @@
       ctx.lineTo(395, 240);
       ctx.lineTo(395, 95);
       ctx.stroke();
-      // Rescue dark zone
       ctx.fillStyle = '#171c26';
       ctx.fillRect(352, 46, 98, 72);
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       ctx.strokeRect(356, 50, 90, 64);
     } else {
-      // 'futebol' default: black field with white perimeter line + center markings
       ctx.fillStyle = '#11151d';
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-      // White boundary ring inside arena
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 28;
       ctx.strokeRect(14, 14, ARENA_W - 28, ARENA_H - 28);
@@ -464,22 +516,26 @@
     ctx.restore();
   }
 
-  function initialPoseForPreset(preset) {
+  function initialPoseForPreset(preset, roboIdx, twoRobots) {
     if (preset === 'segue-linha') {
+      if (roboIdx === 1) return { x: 265, y: 264, theta: Math.PI };
       return { x: 185, y: 76, theta: 0 };
     }
     if (preset === 'sumo') {
-      return { x: 190, y: ARENA_H / 2 + 12, theta: -0.18 };
+      if (roboIdx === 1) return { x: 326, y: ARENA_H / 2 - 10, theta: Math.PI - 0.15 };
+      return { x: 192, y: ARENA_H / 2 + 12, theta: -0.15 };
     }
     if (preset === 'resgate') {
+      if (roboIdx === 1) return { x: 220, y: 150, theta: Math.PI / 2 };
       return { x: 64, y: 245, theta: -Math.PI / 2 };
     }
-    // futebol
-    return { x: ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
+    if (roboIdx === 1) return { x: ARENA_W / 2 + 80, y: ARENA_H / 2 - 20, theta: Math.PI - 0.42 };
+    return { x: twoRobots ? ARENA_W / 2 - 80 : ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
   }
 
-  function initialObstaclesForPreset(preset) {
+  function initialObstaclesForPreset(preset, twoRobots) {
     if (preset === 'sumo') {
+      if (twoRobots) return [];
       return [{ x: 328, y: ARENA_H / 2, w: 38, h: 38, movable: true, label: 'Rival' }];
     }
     if (preset === 'resgate') {
@@ -491,6 +547,182 @@
     return [];
   }
 
+  function defaultLayoutOffset(index, count, mode) {
+    var cnt = count || 1;
+    var idx = clamp(index, 0, cnt - 1);
+
+    if (mode === 'v') {
+      var vSpan = cnt <= 3 ? 28 : 38;
+      var vt = cnt === 1 ? 0 : (idx / (cnt - 1)) - 0.5;
+      return { fwd: Math.round((26 - Math.abs(vt) * 22) * 10) / 10, lat: Math.round(vt * vSpan * 10) / 10 };
+    }
+
+    if (mode === 'perimetro') {
+      if (cnt === 1) return { fwd: 22, lat: 0 };
+      if (cnt === 2) return idx === 0 ? { fwd: 22, lat: -15 } : { fwd: 22, lat: 15 };
+      if (cnt === 3) {
+        if (idx === 0) return { fwd: 22, lat: -16 };
+        if (idx === 1) return { fwd: -20, lat: 0 };
+        return { fwd: 22, lat: 16 };
+      }
+      var ringSlots = [
+        { fwd: 23, lat: -18 },
+        { fwd: 24, lat: -7 },
+        { fwd: 24, lat: 7 },
+        { fwd: 23, lat: 18 },
+        { fwd: 2, lat: -21 },
+        { fwd: 2, lat: 21 },
+        { fwd: -20, lat: -14 },
+        { fwd: -20, lat: 14 }
+      ];
+      var chosen = ringSlots[idx % ringSlots.length];
+      return { fwd: chosen.fwd, lat: chosen.lat };
+    }
+
+    var span = cnt <= 3 ? 24 : 34;
+    var t = cnt === 1 ? 0 : (idx / (cnt - 1)) - 0.5;
+    return { fwd: 22, lat: Math.round(t * span * 10) / 10 };
+  }
+
+  function buildSensorsFromMeta(meta, legacyOffsets) {
+    var list = [];
+    var pins = (meta && meta.sensorPins) ? meta.sensorPins : [];
+    for (var i = 0; i < pins.length; i++) {
+      var p = pins[i];
+      var savedOff = legacyOffsets && legacyOffsets[p];
+      var defOff = defaultLayoutOffset(i, pins.length, 'linha');
+      list.push({
+        uid: nextUid(),
+        typeId: 'tcrt5000',
+        pin: 'A' + p,
+        mode: 'analog',
+        fwd: savedOff && typeof savedOff.fwd === 'number' ? clamp(savedOff.fwd, -28, 32) : defOff.fwd,
+        lat: savedOff && typeof savedOff.lat === 'number' ? clamp(savedOff.lat, -28, 28) : defOff.lat,
+        angleDeg: 0,
+        lastAnalog: 900,
+        lastDigital: 1,
+        lastCm: 120,
+        badgeText: '900'
+      });
+    }
+    if (meta && meta.hasUltrasonic) {
+      list.push({
+        uid: nextUid(),
+        typeId: 'hcsr04',
+        pin: meta.echoPinLabel || 'D12',
+        mode: 'pulse',
+        fwd: 24,
+        lat: 0,
+        angleDeg: 0,
+        lastAnalog: 500,
+        lastDigital: 0,
+        lastCm: 120,
+        badgeText: '120cm'
+      });
+    }
+    return list;
+  }
+
+  function cloneSensorItem(s) {
+    var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+    return {
+      uid: s.uid || nextUid(),
+      typeId: spec.id,
+      pin: normalizePinLabel(s.pin, spec.kind === 'ir') || (spec.kind === 'ir' ? 'A0' : 'D12'),
+      mode: spec.modes.indexOf(s.mode) !== -1 ? s.mode : spec.defaultMode,
+      fwd: typeof s.fwd === 'number' ? clamp(s.fwd, -28, 32) : 22,
+      lat: typeof s.lat === 'number' ? clamp(s.lat, -28, 28) : 0,
+      angleDeg: typeof s.angleDeg === 'number' ? s.angleDeg : 0,
+      lastAnalog: 900,
+      lastDigital: 0,
+      lastCm: 120,
+      badgeText: '--'
+    };
+  }
+
+  function createRobotInstance(idx, accentColor, shortTag) {
+    return {
+      idx: idx,
+      shortTag: shortTag,
+      accentColor: accentColor,
+      enabled: idx === 0,
+      x: ARENA_W / 2,
+      y: ARENA_H / 2,
+      theta: -0.4,
+      leftPower: 0,
+      rightPower: 0,
+      maneuver: 'PARADO',
+      trail: [],
+
+      driveId: '2wd-traseira',
+      motorId: 'tt200',
+      batteryId: 'lipo_3s_850',
+      usedMah: 0,
+
+      sensors: [],
+      sensorsCustomized: false,
+      legacyOffsets: {},
+
+      energy: {
+        baseMa: 45,
+        sensorsMa: 0,
+        motorsMa: 0,
+        totalMa: 45,
+        mah: 850,
+        volts: 11.1,
+        usedMah: 0,
+        chargePct: 100,
+        autonomyMin: 999
+      },
+
+      code: '',
+      meta: { sensorPins: [], sensorCount: 0, hasUltrasonic: false, driver: 'Genérico' },
+      status: { ok: true, message: 'Pronto para simular.' },
+      runId: 0,
+      running: false,
+      simClockMs: 0,
+      pendingTimers: [],
+      serialLines: [],
+      serialCurr: '',
+      serialDirty: false,
+
+      // Backward-compat properties synced from sensors
+      sensorPins: [],
+      sensorOffsets: {},
+      sensorValues: {},
+      hasUltrasonic: false,
+      lastDistanceCm: 120
+    };
+  }
+
+  function syncLegacyFields(r) {
+    var irPins = [];
+    var vals = {};
+    var offs = {};
+    var hasDist = false;
+    var minDist = 165;
+    r.sensors.forEach(function (s) {
+      var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+      if (/^A([0-7])$/.test(s.pin)) {
+        var pNum = Number(s.pin.slice(1));
+        if (irPins.indexOf(pNum) === -1) irPins.push(pNum);
+        vals[pNum] = s.lastAnalog;
+        offs[pNum] = { fwd: s.fwd, lat: s.lat };
+      }
+      if (spec.kind === 'dist') {
+        hasDist = true;
+        if (s.lastCm < minDist) minDist = s.lastCm;
+      }
+    });
+    irPins.sort(function (a, b) { return a - b; });
+    r.sensorPins = irPins;
+    r.sensorCount = irPins.length;
+    r.sensorValues = vals;
+    r.sensorOffsets = offs;
+    r.hasUltrasonic = hasDist;
+    r.lastDistanceCm = minDist;
+  }
+
   function RoboStormSimulator(opts) {
     this.canvas = opts.canvas;
     this.ctx = this.canvas.getContext('2d');
@@ -500,7 +732,9 @@
     this.onSerial = opts.onSerial || function () {};
     this.onStatus = opts.onStatus || function () {};
     this.onSensorLayoutChange = opts.onSensorLayoutChange || function () {};
+    this.onHardwareChange = opts.onHardwareChange || function () {};
     this.onXrayHover = opts.onXrayHover || function () {};
+    this.onRobotSelect = opts.onRobotSelect || function () {};
 
     this.arenaCanvas = document.createElement('canvas');
     this.arenaCanvas.width = ARENA_W;
@@ -513,49 +747,53 @@
     this.tool = 'arrastar';
     this.simSpeed = 1;
     this.paused = false;
-    this.active = false;
-    this.runId = 0;
 
-    this.robot = {
-      x: ARENA_W / 2,
-      y: ARENA_H / 2,
-      theta: -0.4,
-      leftPower: 0,
-      rightPower: 0,
-      sensorPins: [0, 1, 2],
-      sensorOffsets: {},
-      sensorCount: 3,
-      sensorValues: { 0: 900, 1: 900, 2: 900 },
-      hasUltrasonic: false,
-      lastDistanceCm: 120,
-      maneuver: 'PARADO',
-      trail: []
-    };
+    this.robots = [
+      createRobotInstance(0, '#38BDF8', 'R1'),
+      createRobotInstance(1, '#FB923C', 'R2')
+    ];
+    this.selectedRobotIdx = 0;
+    this.robot = this.robots[0];
 
     this.obstacles = [];
     this.dragTarget = null;
     this.painting = false;
     this.lastPaintPt = null;
-    this.xrayDragPin = null;
-    this.xrayHoverPin = null;
+    this.xrayDragUid = null;
+    this.xrayHoverUid = null;
 
-    this.simClockMs = 0;
-    this.pendingTimers = [];
-    this.serialLines = [];
-    this.serialCurr = '';
-    this.serialDirty = false;
     this.lastSerialFlush = 0;
     this.lastTelemetryFlush = 0;
-
     this.rafId = 0;
     this.lastFrameTs = 0;
-    this.currentCode = '';
-    this.meta = { sensorCount: 3, hasUltrasonic: false, driver: 'Genérico' };
 
     this._bindPointer();
     if (this.xrayCanvas) this._bindXrayPointer();
     this.resetArena('futebol');
   }
+
+  RoboStormSimulator.prototype._targetRobot = function (idx) {
+    var i = (idx === 0 || idx === 1) ? idx : this.selectedRobotIdx;
+    return this.robots[i];
+  };
+
+  RoboStormSimulator.prototype._anyRunning = function () {
+    return this.robots[0].running || (this.robots[1].enabled && this.robots[1].running);
+  };
+
+  RoboStormSimulator.prototype._ensureLoop = function () {
+    if (!this.rafId && this._anyRunning()) {
+      this.lastFrameTs = performance.now();
+      this._tick(this.lastFrameTs);
+    }
+  };
+
+  RoboStormSimulator.prototype._rejectRobotTimers = function (r) {
+    while (r.pendingTimers.length) {
+      var t = r.pendingTimers.pop();
+      t.reject(createAbortError());
+    }
+  };
 
   RoboStormSimulator.prototype._bindPointer = function () {
     var self = this;
@@ -579,7 +817,6 @@
         return;
       }
 
-      // Check obstacles first
       for (var i = self.obstacles.length - 1; i >= 0; i--) {
         var ob = self.obstacles[i];
         if (Math.abs(pt.x - ob.x) <= ob.w * 0.65 && Math.abs(pt.y - ob.y) <= ob.h * 0.65) {
@@ -589,11 +826,15 @@
         }
       }
 
-      // Check robot
-      var distR = Math.hypot(pt.x - self.robot.x, pt.y - self.robot.y);
-      if (distR <= 34) {
-        self.dragTarget = { kind: 'robot', dx: pt.x - self.robot.x, dy: pt.y - self.robot.y };
-        canvas.setPointerCapture(ev.pointerId);
+      for (var ri = self.robots.length - 1; ri >= 0; ri--) {
+        var rb = self.robots[ri];
+        if (!rb.enabled) continue;
+        var distR = Math.hypot(pt.x - rb.x, pt.y - rb.y);
+        if (distR <= 32) {
+          self.dragTarget = { kind: 'robot', roboIdx: ri, dx: pt.x - rb.x, dy: pt.y - rb.y };
+          canvas.setPointerCapture(ev.pointerId);
+          return;
+        }
       }
     });
 
@@ -606,14 +847,20 @@
       }
       if (!self.dragTarget) return;
       if (self.dragTarget.kind === 'robot') {
-        self.robot.x = clamp(pt.x - self.dragTarget.dx, 22, ARENA_W - 22);
-        self.robot.y = clamp(pt.y - self.dragTarget.dy, 22, ARENA_H - 22);
-        self.robot.trail = [];
+        var rb = self.robots[self.dragTarget.roboIdx];
+        if (rb) {
+          rb.x = clamp(pt.x - self.dragTarget.dx, 22, ARENA_W - 22);
+          rb.y = clamp(pt.y - self.dragTarget.dy, 22, ARENA_H - 22);
+          rb.trail = [];
+          self._refreshAllRobotSensors(rb);
+          if (self.paused || !self._anyRunning()) self._drawFrame();
+        }
       } else if (self.dragTarget.kind === 'obstacle') {
         var ob = self.obstacles[self.dragTarget.index];
         if (ob) {
           ob.x = clamp(pt.x - self.dragTarget.dx, 20, ARENA_W - 20);
           ob.y = clamp(pt.y - self.dragTarget.dy, 20, ARENA_H - 20);
+          if (self.paused || !self._anyRunning()) self._drawFrame();
         }
       }
     });
@@ -635,6 +882,7 @@
     this.arenaCtx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
     this.arenaCtx.fill();
     this.arenaDirty = true;
+    if (this.paused || !this._anyRunning()) this._drawFrame();
   };
 
   RoboStormSimulator.prototype._paintSegment = function (a, b, color) {
@@ -646,6 +894,7 @@
     this.arenaCtx.lineTo(b.x, b.y);
     this.arenaCtx.stroke();
     this.arenaDirty = true;
+    if (this.paused || !this._anyRunning()) this._drawFrame();
   };
 
   RoboStormSimulator.prototype._refreshArenaPixels = function () {
@@ -665,80 +914,403 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   };
 
-  RoboStormSimulator.prototype._defaultOffsetForPin = function (pin, pins, mode) {
-    var list = Array.isArray(pins) ? pins : (this.robot.sensorPins || []);
-    var count = list.length || 1;
-    var idx = list.indexOf(pin);
-    if (idx === -1) idx = 0;
-
-    if (mode === 'v') {
-      var vSpan = count <= 3 ? 28 : 38;
-      var vt = count === 1 ? 0 : (idx / (count - 1)) - 0.5;
-      return {
-        fwd: 26 - Math.abs(vt) * 22,
-        lat: vt * vSpan
-      };
-    }
-
-    if (mode === 'perimetro') {
-      if (count === 1) return { fwd: 22, lat: 0 };
-      if (count === 2) return idx === 0 ? { fwd: 22, lat: -15 } : { fwd: 22, lat: 15 };
-      if (count === 3) {
-        if (idx === 0) return { fwd: 22, lat: -16 };
-        if (idx === 1) return { fwd: -20, lat: 0 };
-        return { fwd: 22, lat: 16 };
-      }
-      // 4+ sensors distributed across front corners, flanks, and rear corners
-      var ringSlots = [
-        { fwd: 23, lat: -18 },
-        { fwd: 24, lat: -7 },
-        { fwd: 24, lat: 7 },
-        { fwd: 23, lat: 18 },
-        { fwd: 2, lat: -21 },
-        { fwd: 2, lat: 21 },
-        { fwd: -20, lat: -14 },
-        { fwd: -20, lat: 14 }
-      ];
-      if (count <= 8) {
-        var chosen = ringSlots[idx % ringSlots.length];
-        return { fwd: chosen.fwd, lat: chosen.lat };
-      }
-    }
-
-    var span = count <= 3 ? 24 : 34;
-    var t = count === 1 ? 0 : (idx / (count - 1)) - 0.5;
-    return { fwd: 22, lat: t * span };
+  RoboStormSimulator.prototype._sensorWorldPos = function (r, s) {
+    var cos = Math.cos(r.theta);
+    var sin = Math.sin(r.theta);
+    return {
+      x: r.x + cos * s.fwd - sin * s.lat,
+      y: r.y + sin * s.fwd + cos * s.lat,
+      rayTheta: r.theta + ((s.angleDeg || 0) * Math.PI) / 180
+    };
   };
 
-  RoboStormSimulator.prototype._getLocalSensorOffset = function (pin, pins) {
-    var custom = this.robot.sensorOffsets && this.robot.sensorOffsets[pin];
-    if (custom && typeof custom.fwd === 'number' && typeof custom.lat === 'number') {
-      return {
-        fwd: clamp(custom.fwd, -28, 32),
-        lat: clamp(custom.lat, -28, 28)
-      };
+  RoboStormSimulator.prototype._raycastDistanceCm = function (r, startX, startY, rayTheta, maxCm) {
+    var cos = Math.cos(rayTheta);
+    var sin = Math.sin(rayTheta);
+    var maxDistPx = (maxCm || 165) / 0.45;
+    var hitDistPx = maxDistPx;
+    var other = this.robots[r.idx === 0 ? 1 : 0];
+
+    for (var d = 4; d <= maxDistPx; d += 3.5) {
+      var rx = startX + cos * d;
+      var ry = startY + sin * d;
+      if (rx <= 4 || rx >= ARENA_W - 4 || ry <= 4 || ry >= ARENA_H - 4) {
+        hitDistPx = d;
+        break;
+      }
+      var hit = false;
+      for (var i = 0; i < this.obstacles.length; i++) {
+        var ob = this.obstacles[i];
+        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit && other && other.enabled) {
+        if (Math.hypot(rx - other.x, ry - other.y) <= 19) {
+          hit = true;
+        }
+      }
+      if (hit) {
+        hitDistPx = d;
+        break;
+      }
     }
-    return this._defaultOffsetForPin(pin, pins, 'linha');
+    return Math.max(2, Math.round(hitDistPx * 0.45));
   };
 
+  RoboStormSimulator.prototype._evaluateSensor = function (r, s) {
+    var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+    var wp = this._sensorWorldPos(r, s);
+
+    if (spec.kind === 'ir') {
+      var lum = this._sampleFloorLuminance(wp.x, wp.y);
+      var jitter = (Math.random() - 0.5) * (s.typeId === 'qtr1a' ? 8 : 14);
+      var rawAnalog = Math.round(clamp(910 - lum * 790 + jitter, 25, 1000));
+      var dig = rawAnalog < 500 ? 0 : 1; // 0 = branco, 1 = preto
+      if (s.mode === 'digital') {
+        s.lastDigital = dig;
+        s.lastAnalog = dig ? 1023 : 0;
+        s.badgeText = dig ? 'HIGH(P)' : 'LOW(B)';
+      } else {
+        s.lastAnalog = rawAnalog;
+        s.lastDigital = dig;
+        s.badgeText = String(rawAnalog);
+      }
+      return s;
+    }
+
+    if (spec.kind === 'dist') {
+      var cm = this._raycastDistanceCm(r, wp.x, wp.y, wp.rayTheta, spec.maxCm || 165);
+      s.lastCm = cm;
+      s.lastAnalog = Math.round(clamp(cm * 5, 0, 1023));
+      s.lastDigital = cm <= 30 ? 1 : 0;
+      s.badgeText = cm + 'cm';
+      return s;
+    }
+
+    if (spec.kind === 'prox') {
+      var pCm = this._raycastDistanceCm(r, wp.x, wp.y, wp.rayTheta, (spec.triggerCm || 35) + 15);
+      var det = pCm <= (spec.triggerCm || 35);
+      s.lastCm = pCm;
+      s.lastDigital = det ? 1 : 0;
+      s.lastAnalog = det ? 1023 : 0;
+      s.badgeText = det ? 'DETEC' : 'LIVRE';
+      return s;
+    }
+
+    // 'touch' bumper
+    var other = this.robots[r.idx === 0 ? 1 : 0];
+    var touched = (wp.x <= 10 || wp.x >= ARENA_W - 10 || wp.y <= 10 || wp.y >= ARENA_H - 10);
+    if (!touched) {
+      for (var i = 0; i < this.obstacles.length; i++) {
+        var ob = this.obstacles[i];
+        if (Math.abs(wp.x - ob.x) <= ob.w * 0.55 + 4 && Math.abs(wp.y - ob.y) <= ob.h * 0.55 + 4) {
+          touched = true;
+          break;
+        }
+      }
+    }
+    if (!touched && other && other.enabled && Math.hypot(wp.x - other.x, wp.y - other.y) <= 22) {
+      touched = true;
+    }
+    s.lastDigital = touched ? 1 : 0;
+    s.lastAnalog = touched ? 1023 : 0;
+    s.badgeText = touched ? 'ATIVO' : 'ABERTO';
+    return s;
+  };
+
+  RoboStormSimulator.prototype._refreshAllRobotSensors = function (r) {
+    for (var i = 0; i < r.sensors.length; i++) {
+      this._evaluateSensor(r, r.sensors[i]);
+    }
+    syncLegacyFields(r);
+    this._recomputeEnergy(r, 0);
+  };
+
+  RoboStormSimulator.prototype._recomputeEnergy = function (r, dtSim) {
+    var drive = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
+    var motor = MOTORS_BY_ID[r.motorId] || MOTORS_LIST[0];
+    var bat = BATTERIES_BY_ID[r.batteryId] || BATTERIES_LIST[1];
+
+    var sensorsMa = 0;
+    for (var i = 0; i < r.sensors.length; i++) {
+      var sp = SENSORS_BY_ID[r.sensors[i].typeId];
+      sensorsMa += sp ? sp.ma : 15;
+    }
+
+    var avgPwr = (Math.abs(r.leftPower) + Math.abs(r.rightPower)) * 0.5;
+    var motorsMa = Math.round(drive.motorCount * (avgPwr * motor.stallMa + (avgPwr > 0.03 ? motor.idleMa : 0)));
+    var baseMa = 45;
+    var totalMa = baseMa + sensorsMa + motorsMa;
+
+    if (dtSim > 0) {
+      r.usedMah = Math.min(bat.mah, r.usedMah + totalMa * (dtSim / 3600));
+    }
+
+    var remMah = Math.max(0, bat.mah - r.usedMah);
+    var chargePct = bat.mah > 0 ? (remMah / bat.mah) * 100 : 0;
+    var autonomyMin = (remMah / Math.max(totalMa, 1)) * 60;
+
+    r.energy = {
+      baseMa: baseMa,
+      sensorsMa: sensorsMa,
+      motorsMa: motorsMa,
+      totalMa: totalMa,
+      mah: bat.mah,
+      volts: bat.volts,
+      usedMah: r.usedMah,
+      chargePct: Math.round(chargePct * 10) / 10,
+      autonomyMin: Math.round(autonomyMin * 10) / 10
+    };
+  };
+
+  // Backward-compatibility helper used by unit tests
   RoboStormSimulator.prototype._getSensorWorldPositions = function (pinsOverride) {
-    var pins = Array.isArray(pinsOverride) ? pinsOverride : (this.robot.sensorPins || []);
-    var count = pins.length;
-    if (count === 0) return [];
-    var positions = [];
-    var cos = Math.cos(this.robot.theta);
-    var sin = Math.sin(this.robot.theta);
-    for (var i = 0; i < count; i++) {
-      var pin = pins[i];
-      var loc = this._getLocalSensorOffset(pin, pins);
-      var sx = this.robot.x + cos * loc.fwd - sin * loc.lat;
-      var sy = this.robot.y + sin * loc.fwd + cos * loc.lat;
-      positions.push({ pin: pin, x: sx, y: sy, fwd: loc.fwd, lat: loc.lat });
+    var r = this.robots[this.selectedRobotIdx];
+    if (Array.isArray(pinsOverride)) {
+      var cos = Math.cos(r.theta);
+      var sin = Math.sin(r.theta);
+      return pinsOverride.map(function (p, idx) {
+        var found = null;
+        for (var i = 0; i < r.sensors.length; i++) {
+          if (r.sensors[i].pin === 'A' + p) { found = r.sensors[i]; break; }
+        }
+        var fwd = found ? found.fwd : (r.legacyOffsets[p] ? r.legacyOffsets[p].fwd : 22);
+        var lat = found ? found.lat : (r.legacyOffsets[p] ? r.legacyOffsets[p].lat : defaultLayoutOffset(idx, pinsOverride.length, 'linha').lat);
+        return {
+          pin: p,
+          x: r.x + cos * fwd - sin * lat,
+          y: r.y + sin * fwd + cos * lat,
+          fwd: fwd,
+          lat: lat
+        };
+      });
     }
-    return positions;
+    return r.sensors.map(function (s) {
+      var wp = this._sensorWorldPos(r, s);
+      return { pin: s.pin, uid: s.uid, x: wp.x, y: wp.y, fwd: s.fwd, lat: s.lat };
+    }, this);
+  };
+
+  // ==================== HARDWARE & MULTI-ROBÔ PUBLIC API ====================
+
+  RoboStormSimulator.prototype.selectRobot = function (idx) {
+    var target = idx === 1 && this.robots[1].enabled ? 1 : 0;
+    this.selectedRobotIdx = target;
+    this.robot = this.robots[target];
+    this.xrayDragUid = null;
+    this.xrayHoverUid = null;
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+    this.onRobotSelect(target);
+  };
+
+  RoboStormSimulator.prototype.isSecondRobotEnabled = function () {
+    return Boolean(this.robots[1].enabled);
+  };
+
+  RoboStormSimulator.prototype.setSecondRobotEnabled = function (enabled, initialCode, hwDefaults) {
+    var r2 = this.robots[1];
+    if (!enabled) {
+      r2.enabled = false;
+      r2.running = false;
+      r2.runId++;
+      this._rejectRobotTimers(r2);
+      if (this.selectedRobotIdx === 1) {
+        this.selectedRobotIdx = 0;
+        this.robot = this.robots[0];
+      }
+      this.obstacles = initialObstaclesForPreset(this.preset, false);
+      this._emitSelectedRobotUI();
+      this._drawFrame();
+      return;
+    }
+
+    r2.enabled = true;
+    r2.usedMah = 0;
+    if (hwDefaults) {
+      if (hwDefaults.driveId && DRIVES_BY_ID[hwDefaults.driveId]) r2.driveId = hwDefaults.driveId;
+      if (hwDefaults.motorId && MOTORS_BY_ID[hwDefaults.motorId]) r2.motorId = hwDefaults.motorId;
+      if (hwDefaults.batteryId && BATTERIES_BY_ID[hwDefaults.batteryId]) r2.batteryId = hwDefaults.batteryId;
+    }
+    this.obstacles = initialObstaclesForPreset(this.preset, true);
+    var p0 = initialPoseForPreset(this.preset, 0, true);
+    var p1 = initialPoseForPreset(this.preset, 1, true);
+    this.robots[0].x = p0.x; this.robots[0].y = p0.y; this.robots[0].theta = p0.theta; this.robots[0].trail = [];
+    r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = [];
+
+    var codeToRun = typeof initialCode === 'string' && initialCode.trim() ? initialCode : (this.robots[0].code || '');
+    r2.sensorsCustomized = false;
+    this.applyCodeToRobot(1, codeToRun);
+    this._drawFrame();
+  };
+
+  RoboStormSimulator.prototype.getRobotState = function (idx) {
+    var r = this._targetRobot(idx);
+    var serialTxt = r.serialLines.join('\n') + (r.serialCurr ? (r.serialLines.length ? '\n' : '') + r.serialCurr : '');
+    return {
+      idx: r.idx,
+      enabled: r.enabled,
+      code: r.code,
+      status: r.status,
+      serialText: serialTxt,
+      hwConfig: this.getHardwareConfig(r.idx),
+      energy: r.energy
+    };
+  };
+
+  RoboStormSimulator.prototype.getHardwareConfig = function (idx) {
+    var r = this._targetRobot(idx);
+    return {
+      driveId: r.driveId,
+      motorId: r.motorId,
+      batteryId: r.batteryId,
+      sensorsCustomized: r.sensorsCustomized,
+      sensors: r.sensors.map(function (s) {
+        return {
+          uid: s.uid,
+          typeId: s.typeId,
+          pin: s.pin,
+          mode: s.mode,
+          fwd: Math.round(s.fwd * 10) / 10,
+          lat: Math.round(s.lat * 10) / 10,
+          angleDeg: s.angleDeg || 0
+        };
+      })
+    };
+  };
+
+  RoboStormSimulator.prototype.setHardwareConfig = function (cfg, idx, silent) {
+    var r = this._targetRobot(idx);
+    if (!cfg || typeof cfg !== 'object') return;
+    if (cfg.driveId && DRIVES_BY_ID[cfg.driveId]) r.driveId = cfg.driveId;
+    if (cfg.motorId && MOTORS_BY_ID[cfg.motorId]) r.motorId = cfg.motorId;
+    if (cfg.batteryId && BATTERIES_BY_ID[cfg.batteryId]) {
+      if (r.batteryId !== cfg.batteryId) r.usedMah = 0;
+      r.batteryId = cfg.batteryId;
+    }
+    if (Array.isArray(cfg.sensors)) {
+      r.sensors = cfg.sensors.map(cloneSensorItem);
+      r.sensorsCustomized = Boolean(cfg.sensorsCustomized);
+    }
+    this._refreshAllRobotSensors(r);
+    this._drawFrame();
+    if (!silent) {
+      this._notifyHwChanged(r);
+      this._emitSelectedRobotUI();
+    }
+  };
+
+  RoboStormSimulator.prototype.rechargeBattery = function (idx) {
+    var r = this._targetRobot(idx);
+    r.usedMah = 0;
+    this._recomputeEnergy(r, 0);
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+  };
+
+  RoboStormSimulator.prototype._pickNextFreePin = function (r, preferAnalog) {
+    var used = {};
+    r.sensors.forEach(function (s) { used[s.pin] = true; });
+    var order = preferAnalog
+      ? ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'D2', 'D3', 'D4', 'D7', 'D8', 'D11', 'D12', 'D13']
+      : ['D2', 'D3', 'D4', 'D7', 'D8', 'D11', 'D12', 'D13', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
+    for (var i = 0; i < order.length; i++) {
+      if (!used[order[i]]) return order[i];
+    }
+    return preferAnalog ? 'A0' : 'D2';
+  };
+
+  RoboStormSimulator.prototype.addSensor = function (typeId, idx) {
+    var r = this._targetRobot(idx);
+    var spec = SENSORS_BY_ID[typeId] || SENSORS_LIST[0];
+    var pin = this._pickNextFreePin(r, spec.defaultMode === 'analog');
+    var spread = (r.sensors.length % 5 - 2) * 7;
+    var item = cloneSensorItem({
+      uid: nextUid(),
+      typeId: spec.id,
+      pin: pin,
+      mode: spec.defaultMode,
+      fwd: spec.kind === 'touch' ? 25 : 22,
+      lat: clamp(spread, -24, 24),
+      angleDeg: 0
+    });
+    r.sensors.push(item);
+    r.sensorsCustomized = true;
+    this._refreshAllRobotSensors(r);
+    this._updateRobotStatusBanner(r);
+    this._notifyHwChanged(r);
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+    return item;
+  };
+
+  RoboStormSimulator.prototype.updateSensor = function (uid, patch, idx) {
+    var r = this._targetRobot(idx);
+    for (var i = 0; i < r.sensors.length; i++) {
+      var s = r.sensors[i];
+      if (s.uid === uid) {
+        if (patch.typeId && SENSORS_BY_ID[patch.typeId]) {
+          s.typeId = patch.typeId;
+          var sp = SENSORS_BY_ID[s.typeId];
+          if (sp.modes.indexOf(s.mode) === -1) s.mode = sp.defaultMode;
+        }
+        if (patch.pin !== undefined) {
+          var norm = normalizePinLabel(patch.pin, true);
+          if (norm) s.pin = norm;
+        }
+        if (patch.mode !== undefined) {
+          var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+          if (spec.modes.indexOf(patch.mode) !== -1) s.mode = patch.mode;
+        }
+        if (patch.angleDeg !== undefined) s.angleDeg = Number(patch.angleDeg) || 0;
+        if (typeof patch.fwd === 'number') s.fwd = clamp(patch.fwd, -28, 32);
+        if (typeof patch.lat === 'number') s.lat = clamp(patch.lat, -28, 28);
+        r.sensorsCustomized = true;
+        break;
+      }
+    }
+    this._refreshAllRobotSensors(r);
+    this._updateRobotStatusBanner(r);
+    this._notifyHwChanged(r);
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+  };
+
+  RoboStormSimulator.prototype.removeSensor = function (uid, idx) {
+    var r = this._targetRobot(idx);
+    r.sensors = r.sensors.filter(function (s) { return s.uid !== uid; });
+    r.sensorsCustomized = true;
+    this._refreshAllRobotSensors(r);
+    this._updateRobotStatusBanner(r);
+    this._notifyHwChanged(r);
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+  };
+
+  RoboStormSimulator.prototype.syncSensorsFromCode = function (idx) {
+    var r = this._targetRobot(idx);
+    r.sensorsCustomized = false;
+    var meta = detectMetadata(r.code || '');
+    r.meta = meta;
+    r.sensors = buildSensorsFromMeta(meta, r.legacyOffsets);
+    this._refreshAllRobotSensors(r);
+    this._updateRobotStatusBanner(r);
+    this._notifyHwChanged(r);
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+  };
+
+  RoboStormSimulator.prototype._notifyHwChanged = function (r) {
+    this.onHardwareChange(this.getHardwareConfig(r.idx), r.idx);
+    if (r.idx === 0) {
+      this.onSensorLayoutChange(this.getSensorOffsets(), false);
+    }
   };
 
   RoboStormSimulator.prototype.setSensorOffsets = function (offsetsMap) {
+    var r = this.robots[this.selectedRobotIdx];
     var clean = {};
     if (offsetsMap && typeof offsetsMap === 'object') {
       Object.keys(offsetsMap).forEach(function (k) {
@@ -751,45 +1323,51 @@
         }
       });
     }
-    this.robot.sensorOffsets = clean;
-    var pins = this.robot.sensorPins || [];
-    for (var i = 0; i < pins.length; i++) {
-      this._readIRSensor(pins[i]);
+    r.legacyOffsets = clean;
+    if (!r.sensorsCustomized) {
+      r.sensors.forEach(function (s) {
+        var m = s.pin.match(/^A([0-7])$/);
+        if (m && clean[Number(m[1])]) {
+          s.fwd = clean[Number(m[1])].fwd;
+          s.lat = clean[Number(m[1])].lat;
+        }
+      });
     }
+    this._refreshAllRobotSensors(r);
     this._drawFrame();
   };
 
   RoboStormSimulator.prototype.getSensorOffsets = function () {
+    var r = this.robots[this.selectedRobotIdx];
     var out = {};
-    var pins = this.robot.sensorPins || [];
-    for (var i = 0; i < pins.length; i++) {
-      var pin = pins[i];
-      var loc = this._getLocalSensorOffset(pin, pins);
-      out[pin] = {
-        fwd: Math.round(loc.fwd * 10) / 10,
-        lat: Math.round(loc.lat * 10) / 10
-      };
-    }
+    r.sensors.forEach(function (s) {
+      var m = s.pin.match(/^A([0-7])$/);
+      if (m) {
+        out[Number(m[1])] = {
+          fwd: Math.round(s.fwd * 10) / 10,
+          lat: Math.round(s.lat * 10) / 10
+        };
+      }
+    });
     return out;
   };
 
   RoboStormSimulator.prototype.applySensorLayout = function (mode) {
-    var pins = this.robot.sensorPins || [];
-    if (mode === 'linha') {
-      this.robot.sensorOffsets = {};
-    } else {
-      var next = {};
-      for (var i = 0; i < pins.length; i++) {
-        next[pins[i]] = this._defaultOffsetForPin(pins[i], pins, mode);
-      }
-      this.robot.sensorOffsets = next;
+    var r = this.robots[this.selectedRobotIdx];
+    var count = r.sensors.length;
+    for (var i = 0; i < count; i++) {
+      var off = defaultLayoutOffset(i, count, mode);
+      r.sensors[i].fwd = off.fwd;
+      r.sensors[i].lat = off.lat;
+      if (mode === 'linha') r.sensors[i].angleDeg = 0;
     }
-    for (var s = 0; s < pins.length; s++) {
-      this._readIRSensor(pins[s]);
-    }
+    if (mode === 'linha') r.legacyOffsets = {};
+    this._refreshAllRobotSensors(r);
     this._drawFrame();
-    this.onSensorLayoutChange(this.getSensorOffsets(), mode === 'linha');
+    this._notifyHwChanged(r);
   };
+
+  // ==================== X-RAY POINTER ====================
 
   RoboStormSimulator.prototype._xrayToPoint = function (fwd, lat) {
     return {
@@ -817,37 +1395,36 @@
       };
     }
 
-    function hitTestPin(pt) {
-      var pins = self.robot.sensorPins || [];
-      var bestPin = null;
+    function hitTestSensor(pt) {
+      var r = self.robots[self.selectedRobotIdx];
+      var best = null;
       var bestDist = 17;
-      for (var i = 0; i < pins.length; i++) {
-        var pin = pins[i];
-        var loc = self._getLocalSensorOffset(pin, pins);
-        var pos = self._xrayToPoint(loc.fwd, loc.lat);
+      for (var i = 0; i < r.sensors.length; i++) {
+        var s = r.sensors[i];
+        var pos = self._xrayToPoint(s.fwd, s.lat);
         var d = Math.hypot(pt.x - pos.x, pt.y - pos.y);
         if (d <= bestDist) {
           bestDist = d;
-          bestPin = pin;
+          best = s;
         }
       }
-      return bestPin;
+      return best;
     }
 
     xCanvas.addEventListener('pointerdown', function (ev) {
       var pt = toLogicalXray(ev);
-      var hit = hitTestPin(pt);
-      if (hit === null) return;
-      self.xrayDragPin = hit;
-      self.xrayHoverPin = hit;
+      var hit = hitTestSensor(pt);
+      if (!hit) return;
+      self.xrayDragUid = hit.uid;
+      self.xrayHoverUid = hit.uid;
       xCanvas.style.cursor = 'grabbing';
       xCanvas.setPointerCapture(ev.pointerId);
-      var loc = self._getLocalSensorOffset(hit, self.robot.sensorPins);
       self.onXrayHover({
-        pin: hit,
-        fwd: loc.fwd,
-        lat: loc.lat,
-        value: self.robot.sensorValues[hit] !== undefined ? self.robot.sensorValues[hit] : 900,
+        pin: hit.pin,
+        typeId: hit.typeId,
+        fwd: hit.fwd,
+        lat: hit.lat,
+        value: hit.badgeText,
         dragging: true
       });
       self._drawXray();
@@ -855,32 +1432,46 @@
 
     xCanvas.addEventListener('pointermove', function (ev) {
       var pt = toLogicalXray(ev);
-      if (self.xrayDragPin !== null) {
+      var r = self.robots[self.selectedRobotIdx];
+      if (self.xrayDragUid !== null) {
         var loc = self._xrayFromPoint(pt.x, pt.y);
-        self.robot.sensorOffsets[self.xrayDragPin] = loc;
-        var val = self._readIRSensor(self.xrayDragPin);
-        self._drawFrame();
-        self.onXrayHover({
-          pin: self.xrayDragPin,
-          fwd: loc.fwd,
-          lat: loc.lat,
-          value: val,
-          dragging: true
-        });
+        var dragged = null;
+        for (var i = 0; i < r.sensors.length; i++) {
+          if (r.sensors[i].uid === self.xrayDragUid) {
+            dragged = r.sensors[i];
+            break;
+          }
+        }
+        if (dragged) {
+          dragged.fwd = Math.round(loc.fwd * 10) / 10;
+          dragged.lat = Math.round(loc.lat * 10) / 10;
+          self._evaluateSensor(r, dragged);
+          syncLegacyFields(r);
+          self._drawFrame();
+          self.onXrayHover({
+            pin: dragged.pin,
+            typeId: dragged.typeId,
+            fwd: dragged.fwd,
+            lat: dragged.lat,
+            value: dragged.badgeText,
+            dragging: true
+          });
+        }
         return;
       }
 
-      var hover = hitTestPin(pt);
-      if (hover !== self.xrayHoverPin) {
-        self.xrayHoverPin = hover;
-        xCanvas.style.cursor = hover !== null ? 'grab' : 'default';
-        if (hover !== null) {
-          var hLoc = self._getLocalSensorOffset(hover, self.robot.sensorPins);
+      var hover = hitTestSensor(pt);
+      var hoverUid = hover ? hover.uid : null;
+      if (hoverUid !== self.xrayHoverUid) {
+        self.xrayHoverUid = hoverUid;
+        xCanvas.style.cursor = hover ? 'grab' : 'default';
+        if (hover) {
           self.onXrayHover({
-            pin: hover,
-            fwd: hLoc.fwd,
-            lat: hLoc.lat,
-            value: self.robot.sensorValues[hover] !== undefined ? self.robot.sensorValues[hover] : 900,
+            pin: hover.pin,
+            typeId: hover.typeId,
+            fwd: hover.fwd,
+            lat: hover.lat,
+            value: hover.badgeText,
             dragging: false
           });
         } else {
@@ -891,10 +1482,11 @@
     });
 
     function endXrayPointer(ev) {
-      if (self.xrayDragPin !== null) {
-        self.xrayDragPin = null;
-        xCanvas.style.cursor = self.xrayHoverPin !== null ? 'grab' : 'default';
-        self.onSensorLayoutChange(self.getSensorOffsets(), false);
+      if (self.xrayDragUid !== null) {
+        var r = self.robots[self.selectedRobotIdx];
+        self.xrayDragUid = null;
+        xCanvas.style.cursor = self.xrayHoverUid !== null ? 'grab' : 'default';
+        self._notifyHwChanged(r);
         self.onXrayHover(null);
         self._drawXray();
       }
@@ -904,8 +1496,8 @@
     xCanvas.addEventListener('pointerup', endXrayPointer);
     xCanvas.addEventListener('pointercancel', endXrayPointer);
     xCanvas.addEventListener('pointerleave', function () {
-      if (self.xrayDragPin === null && self.xrayHoverPin !== null) {
-        self.xrayHoverPin = null;
+      if (self.xrayDragUid === null && self.xrayHoverUid !== null) {
+        self.xrayHoverUid = null;
         xCanvas.style.cursor = 'default';
         self.onXrayHover(null);
         self._drawXray();
@@ -913,83 +1505,39 @@
     });
   };
 
-  RoboStormSimulator.prototype._readIRSensor = function (pinIdx) {
-    var pins = this.robot.sensorPins || [];
-    if (pins.indexOf(pinIdx) === -1 && pinIdx >= 0 && pinIdx <= 7) {
-      pins = pins.concat([pinIdx]).sort(function (a, b) { return a - b; });
-      this.robot.sensorPins = pins;
-      this.robot.sensorCount = pins.length;
-    }
-    var positions = this._getSensorWorldPositions(pins);
-    var target = null;
-    for (var i = 0; i < positions.length; i++) {
-      if (positions[i].pin === pinIdx) { target = positions[i]; break; }
-    }
-    if (!target) return 1023;
-    var lum = this._sampleFloorLuminance(target.x, target.y);
-    var jitter = (Math.random() - 0.5) * 14;
-    var val = Math.round(clamp(910 - lum * 790 + jitter, 25, 1000));
-    this.robot.sensorValues[pinIdx] = val;
-    return val;
-  };
-
-  RoboStormSimulator.prototype._readUltrasonicCm = function () {
-    var cos = Math.cos(this.robot.theta);
-    var sin = Math.sin(this.robot.theta);
-    var noseX = this.robot.x + cos * 22;
-    var noseY = this.robot.y + sin * 22;
-    var maxDistPx = 300;
-    var hitDistPx = maxDistPx;
-
-    for (var d = 4; d <= maxDistPx; d += 4) {
-      var rx = noseX + cos * d;
-      var ry = noseY + sin * d;
-      if (rx <= 4 || rx >= ARENA_W - 4 || ry <= 4 || ry >= ARENA_H - 4) {
-        hitDistPx = d;
-        break;
-      }
-      var hitOb = false;
-      for (var i = 0; i < this.obstacles.length; i++) {
-        var ob = this.obstacles[i];
-        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) {
-          hitOb = true;
-          break;
-        }
-      }
-      if (hitOb) {
-        hitDistPx = d;
-        break;
-      }
-    }
-
-    var cm = Math.max(2, Math.round(hitDistPx * 0.45));
-    this.robot.lastDistanceCm = cm;
-    return cm;
-  };
+  // ==================== CONTROLES DE ARENA E EXECUÇÃO ====================
 
   RoboStormSimulator.prototype.resetArena = function (preset) {
     if (preset) this.preset = preset;
     drawArenaPreset(this.arenaCtx, this.preset);
     this.arenaDirty = true;
-    this.obstacles = initialObstaclesForPreset(this.preset);
+    var two = this.robots[1].enabled;
+    this.obstacles = initialObstaclesForPreset(this.preset, two);
     this.resetRobot();
   };
 
   RoboStormSimulator.prototype.resetRobot = function () {
-    var pose = initialPoseForPreset(this.preset);
-    this.robot.x = pose.x;
-    this.robot.y = pose.y;
-    this.robot.theta = pose.theta;
-    this.robot.leftPower = 0;
-    this.robot.rightPower = 0;
-    this.robot.maneuver = 'PARADO';
-    this.robot.trail = [];
-    this.obstacles = initialObstaclesForPreset(this.preset);
+    var two = this.robots[1].enabled;
+    for (var i = 0; i < this.robots.length; i++) {
+      var r = this.robots[i];
+      var pose = initialPoseForPreset(this.preset, i, two);
+      r.x = pose.x;
+      r.y = pose.y;
+      r.theta = pose.theta;
+      r.leftPower = 0;
+      r.rightPower = 0;
+      r.maneuver = 'PARADO';
+      r.trail = [];
+      this._refreshAllRobotSensors(r);
+    }
+    this.obstacles = initialObstaclesForPreset(this.preset, two);
     this._drawFrame();
   };
 
   RoboStormSimulator.prototype.rotateRobot = function (deg) {
-    this.robot.theta += (deg * Math.PI) / 180;
+    var r = this.robots[this.selectedRobotIdx];
+    r.theta += (deg * Math.PI) / 180;
+    this._refreshAllRobotSensors(r);
     this._drawFrame();
   };
 
@@ -1016,25 +1564,22 @@
   };
 
   RoboStormSimulator.prototype.clearSerial = function () {
-    this.serialLines = [];
-    this.serialCurr = '';
+    var r = this.robots[this.selectedRobotIdx];
+    r.serialLines = [];
+    r.serialCurr = '';
     this.onSerial('');
   };
 
   RoboStormSimulator.prototype.stop = function () {
-    this.active = false;
-    this.runId++;
-    this._rejectPendingTimers();
+    for (var i = 0; i < this.robots.length; i++) {
+      var r = this.robots[i];
+      r.running = false;
+      r.runId++;
+      this._rejectRobotTimers(r);
+    }
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
-    }
-  };
-
-  RoboStormSimulator.prototype._rejectPendingTimers = function () {
-    while (this.pendingTimers.length) {
-      var t = this.pendingTimers.pop();
-      t.reject(createAbortError());
     }
   };
 
@@ -1048,52 +1593,97 @@
     return this.applyCode(code);
   };
 
-  RoboStormSimulator.prototype._buildSensorTelemetry = function () {
-    var pins = this.robot.sensorPins || [];
-    var vals = this.robot.sensorValues || {};
-    return pins.map(function (p) {
-      return { pin: p, value: vals[p] !== undefined ? vals[p] : 900 };
+  RoboStormSimulator.prototype._buildSensorTelemetry = function (r) {
+    var target = r || this.robots[this.selectedRobotIdx];
+    return target.sensors.map(function (s) {
+      var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+      var isHighlight = false;
+      if (spec.kind === 'ir') isHighlight = s.lastAnalog < 500;
+      else if (spec.kind === 'dist') isHighlight = s.lastCm <= 30;
+      else isHighlight = s.lastDigital === 1;
+      return {
+        uid: s.uid,
+        pin: s.pin,
+        typeId: s.typeId,
+        curto: spec.curto,
+        ma: spec.ma,
+        mode: s.mode,
+        value: s.lastAnalog,
+        text: s.badgeText,
+        highlight: isHighlight
+      };
     });
   };
 
+  RoboStormSimulator.prototype._emitSelectedRobotUI = function () {
+    var r = this.robots[this.selectedRobotIdx];
+    this.onStatus({ ok: r.status.ok, message: r.status.message, meta: r.meta, roboIdx: r.idx });
+    var serialTxt = r.serialLines.join('\n') + (r.serialCurr ? (r.serialLines.length ? '\n' : '') + r.serialCurr : '');
+    this.onSerial(serialTxt);
+    this.onTelemetry({
+      roboIdx: r.idx,
+      secondEnabled: this.robots[1].enabled,
+      leftPower: r.leftPower,
+      rightPower: r.rightPower,
+      maneuver: this.paused ? 'PAUSADO' : r.maneuver,
+      sensors: this._buildSensorTelemetry(r),
+      hasUltrasonic: r.hasUltrasonic,
+      distanceCm: r.lastDistanceCm,
+      energy: r.energy
+    });
+  };
+
+  RoboStormSimulator.prototype._updateRobotStatusBanner = function (r) {
+    var prefix = this.robots[1].enabled ? ('[' + r.shortTag + '] ') : '';
+    var msg = prefix + 'Executando ao vivo · ' + r.meta.driver + ' · ' + formatSensorsSummary(r.sensors);
+    r.status = { ok: true, message: msg };
+    if (r.idx === this.selectedRobotIdx) {
+      this.onStatus({ ok: true, message: msg, meta: r.meta, roboIdx: r.idx });
+    }
+  };
+
   RoboStormSimulator.prototype.applyCode = function (code) {
-    this.currentCode = code;
-    this.runId++;
-    var myRunId = this.runId;
-    this._rejectPendingTimers();
-    this.robot.leftPower = 0;
-    this.robot.rightPower = 0;
+    return this.applyCodeToRobot(this.selectedRobotIdx, code);
+  };
+
+  RoboStormSimulator.prototype.applyCodeToRobot = function (roboIdx, code) {
+    var r = this.robots[roboIdx];
+    if (!r) return { ok: false, error: 'Robô inválido' };
+
+    r.code = code;
+    r.runId++;
+    var myRunId = r.runId;
+    this._rejectRobotTimers(r);
+    r.leftPower = 0;
+    r.rightPower = 0;
 
     var compiled = transpileArduino(code);
-    this.meta = compiled.meta;
-    this.robot.sensorPins = compiled.meta.sensorPins.slice();
-    this.robot.sensorCount = this.robot.sensorPins.length;
-    this.robot.hasUltrasonic = compiled.meta.hasUltrasonic;
-    var nextVals = {};
-    this.robot.sensorPins.forEach(function (p) { nextVals[p] = 900; });
-    this.robot.sensorValues = nextVals;
+    r.meta = compiled.meta;
+
+    if (!r.sensorsCustomized) {
+      r.sensors = buildSensorsFromMeta(compiled.meta, r.legacyOffsets);
+    }
+    this._refreshAllRobotSensors(r);
+
+    var prefix = this.robots[1].enabled ? ('[' + r.shortTag + '] ') : '';
 
     if (!compiled.ok) {
-      this.active = false;
-      this.robot.maneuver = 'ERRO SINTAXE';
+      r.running = false;
+      r.maneuver = 'ERRO SINTAXE';
+      r.status = { ok: false, message: prefix + 'Erro de sintaxe: ' + compiled.error };
       this._drawFrame();
-      this.onTelemetry({
-        leftPower: 0,
-        rightPower: 0,
-        maneuver: 'ERRO SINTAXE',
-        sensors: this._buildSensorTelemetry(),
-        hasUltrasonic: this.robot.hasUltrasonic,
-        distanceCm: this.robot.lastDistanceCm
-      });
-      this.onStatus({ ok: false, message: 'Erro de sintaxe: ' + compiled.error, meta: compiled.meta });
+      if (r.idx === this.selectedRobotIdx) {
+        this._emitSelectedRobotUI();
+        this.onHardwareChange(this.getHardwareConfig(r.idx), r.idx);
+      }
       return compiled;
     }
 
-    this.active = true;
-    this.simClockMs = 0;
-    this.serialLines = [];
-    this.serialCurr = '';
-    this.serialDirty = true;
+    r.running = true;
+    r.simClockMs = 0;
+    r.serialLines = [];
+    r.serialCurr = '';
+    r.serialDirty = true;
 
     var self = this;
     var pinState = {};
@@ -1101,53 +1691,77 @@
     var exportedPins = {};
     var outputOrder = [];
     var guardSteps = 0;
-    var everReadPins = {};
+    var everReadAnalogPins = {};
     var syncedAfterFirstLoop = false;
 
-    function syncRuntimeSensors() {
-      var runtimePins = Object.keys(everReadPins).map(Number).sort(function (a, b) { return a - b; });
-      var prev = self.robot.sensorPins;
-      var same = runtimePins.length === prev.length && runtimePins.every(function (p, i) { return p === prev[i]; });
+    function findSensorByPinLabel(pinLabel) {
+      if (!pinLabel) return null;
+      for (var i = 0; i < r.sensors.length; i++) {
+        if (r.sensors[i].pin === pinLabel) return r.sensors[i];
+      }
+      return null;
+    }
+
+    function syncAutoSensorsAfterLoop() {
+      if (r.sensorsCustomized) return;
+      var readNums = Object.keys(everReadAnalogPins).map(Number).sort(function (a, b) { return a - b; });
+      var currentIr = r.sensors.filter(function (s) { return /^A[0-7]$/.test(s.pin); });
+      var same = readNums.length === currentIr.length && readNums.every(function (p, idx) {
+        return currentIr[idx] && currentIr[idx].pin === 'A' + p;
+      });
       if (!same || !syncedAfterFirstLoop) {
         syncedAfterFirstLoop = true;
-        self.robot.sensorPins = runtimePins;
-        self.robot.sensorCount = runtimePins.length;
-        var pruned = {};
-        runtimePins.forEach(function (p) {
-          pruned[p] = self.robot.sensorValues[p] !== undefined ? self.robot.sensorValues[p] : 900;
+        var nonIr = r.sensors.filter(function (s) { return !/^A[0-7]$/.test(s.pin); });
+        var rebuiltIr = readNums.map(function (p, idx) {
+          var existing = findSensorByPinLabel('A' + p);
+          if (existing) return existing;
+          var defOff = r.legacyOffsets[p] || defaultLayoutOffset(idx, readNums.length, 'linha');
+          return cloneSensorItem({
+            uid: nextUid(),
+            typeId: 'tcrt5000',
+            pin: 'A' + p,
+            mode: 'analog',
+            fwd: defOff.fwd,
+            lat: defOff.lat,
+            angleDeg: 0
+          });
         });
-        self.robot.sensorValues = pruned;
-        self.onStatus({
-          ok: true,
-          message: 'Executando ao vivo · ' + compiled.meta.driver + ' · ' + formatSensorSummary(runtimePins),
-          meta: compiled.meta
-        });
+        r.sensors = rebuiltIr.concat(nonIr);
+        self._refreshAllRobotSensors(r);
+        self._updateRobotStatusBanner(r);
+        if (r.idx === self.selectedRobotIdx) {
+          self.onHardwareChange(self.getHardwareConfig(r.idx), r.idx);
+        }
       }
     }
 
     function ensureAlive() {
-      if (!self.active || myRunId !== self.runId) {
+      if (!r.running || !r.enabled || myRunId !== r.runId) {
         throw createAbortError();
       }
     }
 
     function computeWheelDrive() {
+      if (r.energy && r.energy.chargePct <= 0) {
+        r.leftPower = 0;
+        r.rightPower = 0;
+        r.maneuver = 'SEM BATERIA';
+        return;
+      }
+
       var afList = Object.keys(afMotors).map(function (k) { return afMotors[k]; });
       if (afList.length > 0) {
         var l = 0;
-        var r = 0;
+        var rt = 0;
         afList.forEach(function (m) {
           var dir = m.mode === 1 ? 1 : (m.mode === 2 ? -1 : 0);
           var pwr = dir * (clamp(m.speed, 0, 255) / 255);
-          if (m.ch === 1 || m.ch === 2 || /E|esq|left/i.test(m.name)) {
-            l = pwr;
-          } else {
-            r = pwr;
-          }
+          if (m.ch === 1 || m.ch === 2 || /E|esq|left/i.test(m.name)) l = pwr;
+          else rt = pwr;
         });
-        self.robot.leftPower = l;
-        self.robot.rightPower = r;
-        self._updateManeuverLabel();
+        r.leftPower = l;
+        r.rightPower = rt;
+        self._updateManeuverLabel(r);
         return;
       }
 
@@ -1164,22 +1778,22 @@
       var v3 = pinState[in3] || 0;
       var v4 = pinState[in4] || 0;
 
-      self.robot.leftPower = clamp(((v1 - v2) / 255) * ena, -1, 1);
-      self.robot.rightPower = clamp(((v3 - v4) / 255) * enb, -1, 1);
-      self._updateManeuverLabel();
+      r.leftPower = clamp(((v1 - v2) / 255) * ena, -1, 1);
+      r.rightPower = clamp(((v3 - v4) / 255) * enb, -1, 1);
+      self._updateManeuverLabel(r);
     }
 
     function pushSerial(text, newline) {
       var str = text === undefined ? '' : String(text);
-      self.serialCurr += str;
+      r.serialCurr += str;
       if (newline) {
-        self.serialLines.push(self.serialCurr);
-        self.serialCurr = '';
-        if (self.serialLines.length > 80) {
-          self.serialLines.splice(0, self.serialLines.length - 80);
+        r.serialLines.push(r.serialCurr);
+        r.serialCurr = '';
+        if (r.serialLines.length > 80) {
+          r.serialLines.splice(0, r.serialLines.length - 80);
         }
       }
-      self.serialDirty = true;
+      r.serialDirty = true;
     }
 
     var hw = {
@@ -1233,42 +1847,74 @@
       },
 
       analogRead: function (pin) {
-        if (pin === undefined || pin === null || pin === false) return 1023;
-        var idx = Number(pin);
-        if (isNaN(idx)) return 1023;
-        if (idx >= 14 && idx <= 21) idx -= 14;
-        if (idx < 0 || idx > 7) return 1023;
-        everReadPins[idx] = true;
-        return self._readIRSensor(idx);
+        var label = normalizePinLabel(pin, true);
+        if (!label) return 1023;
+        var aMatch = label.match(/^A([0-7])$/);
+        if (aMatch) everReadAnalogPins[Number(aMatch[1])] = true;
+
+        var sensor = findSensorByPinLabel(label);
+        if (!sensor && aMatch && !r.sensorsCustomized) {
+          var pIdx = Number(aMatch[1]);
+          sensor = cloneSensorItem({
+            uid: nextUid(),
+            typeId: 'tcrt5000',
+            pin: label,
+            mode: 'analog',
+            fwd: 22,
+            lat: defaultLayoutOffset(pIdx, Math.max(pIdx + 1, 3), 'linha').lat,
+            angleDeg: 0
+          });
+          r.sensors.push(sensor);
+        }
+        if (!sensor) return 1023;
+        self._evaluateSensor(r, sensor);
+        return sensor.lastAnalog;
       },
 
       digitalRead: function (pin) {
-        if (pin === undefined || pin === null) return 1;
-        var p = Number(pin);
-        if (isNaN(p)) return 1;
-        if (p >= 14 && p <= 21) {
-          var aIdx = p - 14;
-          everReadPins[aIdx] = true;
-          return self._readIRSensor(aIdx) < 500 ? 0 : 1;
+        var labelD = normalizePinLabel(pin, false);
+        var labelA = normalizePinLabel(pin, true);
+        var sensor = findSensorByPinLabel(labelD) || findSensorByPinLabel(labelA);
+        if (sensor) {
+          var aMatch = sensor.pin.match(/^A([0-7])$/);
+          if (aMatch) everReadAnalogPins[Number(aMatch[1])] = true;
+          self._evaluateSensor(r, sensor);
+          return sensor.lastDigital;
+        }
+        if (labelA && /^A([0-7])$/.test(labelA) && !r.sensorsCustomized) {
+          var idx = Number(labelA.slice(1));
+          everReadAnalogPins[idx] = true;
+          var newS = cloneSensorItem({ uid: nextUid(), typeId: 'tcrt5000', pin: labelA, mode: 'digital', fwd: 22, lat: 0, angleDeg: 0 });
+          r.sensors.push(newS);
+          self._evaluateSensor(r, newS);
+          return newS.lastDigital;
         }
         return pinState[pin] ? 1 : 0;
       },
 
-      pulseIn: function () {
-        var cm = self._readUltrasonicCm();
+      pulseIn: function (pin) {
+        var label = normalizePinLabel(pin, false);
+        var sensor = findSensorByPinLabel(label);
+        if (!sensor) {
+          for (var i = 0; i < r.sensors.length; i++) {
+            var sp = SENSORS_BY_ID[r.sensors[i].typeId];
+            if (sp && sp.kind === 'dist') { sensor = r.sensors[i]; break; }
+          }
+        }
+        if (sensor) {
+          self._evaluateSensor(r, sensor);
+          return Math.round(sensor.lastCm * 58);
+        }
+        var cm = self._raycastDistanceCm(r, r.x + Math.cos(r.theta) * 22, r.y + Math.sin(r.theta) * 22, r.theta, 165);
+        r.lastDistanceCm = cm;
         return Math.round(cm * 58);
       },
 
       delay: function (ms) {
         ensureAlive();
         var waitMs = Math.max(0, Number(ms) || 0);
-        if (waitMs === 0) {
-          return new Promise(function (resolve, reject) {
-            self.pendingTimers.push({ targetMs: self.simClockMs, resolve: resolve, reject: reject });
-          });
-        }
         return new Promise(function (resolve, reject) {
-          self.pendingTimers.push({ targetMs: self.simClockMs + waitMs, resolve: resolve, reject: reject });
+          r.pendingTimers.push({ targetMs: r.simClockMs + waitMs, resolve: resolve, reject: reject });
         });
       },
 
@@ -1289,13 +1935,8 @@
         return Promise.resolve();
       },
 
-      millis: function () {
-        return Math.floor(self.simClockMs);
-      },
-
-      micros: function () {
-        return Math.floor(self.simClockMs * 1000);
-      },
+      millis: function () { return Math.floor(r.simClockMs); },
+      micros: function () { return Math.floor(r.simClockMs * 1000); },
 
       Serial: {
         begin: function () {},
@@ -1328,22 +1969,21 @@
     try {
       program = compiled.factory(hw);
     } catch (err) {
-      this.active = false;
-      this.robot.leftPower = 0;
-      this.robot.rightPower = 0;
-      this.robot.maneuver = 'ERRO INICIALIZAÇÃO';
+      r.running = false;
+      r.leftPower = 0;
+      r.rightPower = 0;
+      r.maneuver = 'ERRO INICIALIZAÇÃO';
+      r.status = { ok: false, message: prefix + formatRuntimeError(err) };
       this._drawFrame();
-      this.onStatus({ ok: false, message: formatRuntimeError(err), meta: compiled.meta });
+      if (r.idx === this.selectedRobotIdx) this._emitSelectedRobotUI();
       return { ok: false, error: err.message || String(err), meta: compiled.meta };
     }
 
-    this.onStatus({
-      ok: true,
-      message: 'Executando ao vivo · ' + compiled.meta.driver + ' · ' + formatSensorSummary(this.robot.sensorPins),
-      meta: compiled.meta
-    });
+    this._updateRobotStatusBanner(r);
+    if (r.idx === this.selectedRobotIdx) {
+      this.onHardwareChange(this.getHardwareConfig(r.idx), r.idx);
+    }
 
-    // Launch sketch loop asynchronously
     (async function runSketch() {
       try {
         await program.setup();
@@ -1351,78 +1991,89 @@
           ensureAlive();
           guardSteps = 0;
           await program.loop();
-          syncRuntimeSensors();
-          // Yield at least one simulation tick (~25 ms) between loop iterations
+          syncAutoSensorsAfterLoop();
           await hw.delay(25);
         }
       } catch (err) {
         if (err && err.isRoboStormAbort) return;
-        self.active = false;
-        self.robot.leftPower = 0;
-        self.robot.rightPower = 0;
-        self.robot.maneuver = 'ERRO EXECUÇÃO';
+        r.running = false;
+        r.leftPower = 0;
+        r.rightPower = 0;
+        r.maneuver = 'ERRO EXECUÇÃO';
+        r.status = { ok: false, message: (self.robots[1].enabled ? '[' + r.shortTag + '] ' : '') + formatRuntimeError(err) };
         self._drawFrame();
-        self.onTelemetry({
-          leftPower: 0,
-          rightPower: 0,
-          maneuver: 'ERRO EXECUÇÃO',
-          sensors: self._buildSensorTelemetry(),
-          hasUltrasonic: self.robot.hasUltrasonic,
-          distanceCm: self.robot.lastDistanceCm
-        });
-        self.onStatus({ ok: false, message: formatRuntimeError(err), meta: compiled.meta });
+        if (r.idx === self.selectedRobotIdx) {
+          self._emitSelectedRobotUI();
+        }
       }
     })();
 
-    if (!this.rafId) {
-      this.lastFrameTs = performance.now();
-      this._tick(this.lastFrameTs);
-    }
-
+    this._ensureLoop();
     return { ok: true, meta: compiled.meta };
   };
 
-  RoboStormSimulator.prototype._updateManeuverLabel = function () {
-    var l = this.robot.leftPower;
-    var r = this.robot.rightPower;
+  RoboStormSimulator.prototype._updateManeuverLabel = function (r) {
+    var target = r || this.robots[this.selectedRobotIdx];
+    if (target.energy && target.energy.chargePct <= 0) {
+      target.maneuver = 'SEM BATERIA';
+      return;
+    }
+    var l = target.leftPower;
+    var rt = target.rightPower;
     var eps = 0.06;
-    if (Math.abs(l) < eps && Math.abs(r) < eps) {
-      this.robot.maneuver = 'PARADO';
-    } else if (l > eps && r > eps) {
-      if (Math.abs(l - r) < 0.12) this.robot.maneuver = 'FRENTE';
-      else this.robot.maneuver = l > r ? 'CURVA DIREITA' : 'CURVA ESQUERDA';
-    } else if (l < -eps && r < -eps) {
-      this.robot.maneuver = 'RÉ';
-    } else if (l > eps && r < -eps) {
-      this.robot.maneuver = 'GIRAR DIREITA';
-    } else if (l < -eps && r > eps) {
-      this.robot.maneuver = 'GIRAR ESQUERDA';
-    } else if (l > eps || r > eps) {
-      this.robot.maneuver = l > r ? 'DIREITA' : 'ESQUERDA';
+    if (Math.abs(l) < eps && Math.abs(rt) < eps) {
+      target.maneuver = 'PARADO';
+    } else if (l > eps && rt > eps) {
+      if (Math.abs(l - rt) < 0.12) target.maneuver = 'FRENTE';
+      else target.maneuver = l > rt ? 'CURVA DIREITA' : 'CURVA ESQUERDA';
+    } else if (l < -eps && rt < -eps) {
+      target.maneuver = 'RÉ';
+    } else if (l > eps && rt < -eps) {
+      target.maneuver = 'GIRAR DIREITA';
+    } else if (l < -eps && rt > eps) {
+      target.maneuver = 'GIRAR ESQUERDA';
+    } else if (l > eps || rt > eps) {
+      target.maneuver = l > rt ? 'DIREITA' : 'ESQUERDA';
     } else {
-      this.robot.maneuver = 'RÉ PARCIAL';
+      target.maneuver = 'RÉ PARCIAL';
     }
   };
 
-  RoboStormSimulator.prototype._stepPhysics = function (dtSim) {
-    var vL = this.robot.leftPower * MAX_WHEEL_SPEED;
-    var vR = this.robot.rightPower * MAX_WHEEL_SPEED;
+  RoboStormSimulator.prototype._stepSingleRobot = function (r, dtSim) {
+    if (!r.enabled) return;
+
+    this._recomputeEnergy(r, dtSim);
+    var depleted = r.energy.chargePct <= 0;
+    var effL = depleted ? 0 : r.leftPower;
+    var effR = depleted ? 0 : r.rightPower;
+    if (depleted) r.maneuver = 'SEM BATERIA';
+
+    var motor = MOTORS_BY_ID[r.motorId] || MOTORS_LIST[0];
+    var drive = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
+
+    var vL = effL * motor.speedPx;
+    var vR = effR * motor.speedPx;
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
 
-    if (!this.dragTarget || this.dragTarget.kind !== 'robot') {
-      this.robot.theta += omega * dtSim;
-      this.robot.x += Math.cos(this.robot.theta) * v * dtSim;
-      this.robot.y += Math.sin(this.robot.theta) * v * dtSim;
+    var isDragged = this.dragTarget && this.dragTarget.kind === 'robot' && this.dragTarget.roboIdx === r.idx;
+    if (!isDragged) {
+      // Cinemática limpa sem atrito em torno do eixo motriz (axleFwd)
+      var axleFwd = drive.axleFwd;
+      var ax = r.x + Math.cos(r.theta) * axleFwd;
+      var ay = r.y + Math.sin(r.theta) * axleFwd;
+      var nextTheta = r.theta + omega * dtSim;
+      var nextAx = ax + Math.cos(r.theta) * v * dtSim;
+      var nextAy = ay + Math.sin(r.theta) * v * dtSim;
 
-      this.robot.x = clamp(this.robot.x, 22, ARENA_W - 22);
-      this.robot.y = clamp(this.robot.y, 22, ARENA_H - 22);
+      r.theta = nextTheta;
+      r.x = clamp(nextAx - Math.cos(nextTheta) * axleFwd, 22, ARENA_W - 22);
+      r.y = clamp(nextAy - Math.sin(nextTheta) * axleFwd, 22, ARENA_H - 22);
 
-      // Push/collide with obstacles
       for (var i = 0; i < this.obstacles.length; i++) {
         var ob = this.obstacles[i];
-        var dx = this.robot.x - ob.x;
-        var dy = this.robot.y - ob.y;
+        var dx = r.x - ob.x;
+        var dy = r.y - ob.y;
         var minDist = 20 + ob.w * 0.45;
         var dist = Math.hypot(dx, dy) || 0.001;
         if (dist < minDist) {
@@ -1432,37 +2083,71 @@
           if (ob.movable) {
             ob.x = clamp(ob.x - nx * overlap * 0.75, 22, ARENA_W - 22);
             ob.y = clamp(ob.y - ny * overlap * 0.75, 22, ARENA_H - 22);
-            this.robot.x = clamp(this.robot.x + nx * overlap * 0.25, 22, ARENA_W - 22);
-            this.robot.y = clamp(this.robot.y + ny * overlap * 0.25, 22, ARENA_H - 22);
+            r.x = clamp(r.x + nx * overlap * 0.25, 22, ARENA_W - 22);
+            r.y = clamp(r.y + ny * overlap * 0.25, 22, ARENA_H - 22);
           } else {
-            this.robot.x += nx * overlap;
-            this.robot.y += ny * overlap;
+            r.x = clamp(r.x + nx * overlap, 22, ARENA_W - 22);
+            r.y = clamp(r.y + ny * overlap, 22, ARENA_H - 22);
           }
         }
       }
 
-      // Record breadcrumb trail
-      var trail = this.robot.trail;
+      var trail = r.trail;
       var last = trail[trail.length - 1];
-      if (!last || Math.hypot(this.robot.x - last.x, this.robot.y - last.y) > 4) {
-        trail.push({ x: this.robot.x, y: this.robot.y });
-        if (trail.length > 160) trail.shift();
+      if (!last || Math.hypot(r.x - last.x, r.y - last.y) > 4) {
+        trail.push({ x: r.x, y: r.y });
+        if (trail.length > 150) trail.shift();
+      }
+    }
+  };
+
+  RoboStormSimulator.prototype._stepPhysics = function (dtSim) {
+    this._stepSingleRobot(this.robots[0], dtSim);
+    if (this.robots[1].enabled) {
+      this._stepSingleRobot(this.robots[1], dtSim);
+
+      // Colisão direta Robô 1 vs Robô 2 (sem atrito, razão de força de empuxo)
+      var r0 = this.robots[0];
+      var r1 = this.robots[1];
+      var dx = r0.x - r1.x;
+      var dy = r0.y - r1.y;
+      var minDist = 37;
+      var dist = Math.hypot(dx, dy) || 0.001;
+      if (dist < minDist) {
+        var overlap = minDist - dist;
+        var nx = dx / dist;
+        var ny = dy / dist;
+        var m0 = MOTORS_BY_ID[r0.motorId] || MOTORS_LIST[0];
+        var d0 = DRIVES_BY_ID[r0.driveId] || DRIVES_LIST[0];
+        var m1 = MOTORS_BY_ID[r1.motorId] || MOTORS_LIST[0];
+        var d1 = DRIVES_BY_ID[r1.driveId] || DRIVES_LIST[0];
+
+        var p0 = m0.pushForce * d0.pushMult * (0.35 + (Math.abs(r0.leftPower) + Math.abs(r0.rightPower)) * 0.5);
+        var p1 = m1.pushForce * d1.pushMult * (0.35 + (Math.abs(r1.leftPower) + Math.abs(r1.rightPower)) * 0.5);
+        var sumP = p0 + p1 || 1;
+        var move0 = overlap * (p1 / sumP);
+        var move1 = overlap * (p0 / sumP);
+
+        r0.x = clamp(r0.x + nx * move0, 22, ARENA_W - 22);
+        r0.y = clamp(r0.y + ny * move0, 22, ARENA_H - 22);
+        r1.x = clamp(r1.x - nx * move1, 22, ARENA_W - 22);
+        r1.y = clamp(r1.y - ny * move1, 22, ARENA_H - 22);
       }
     }
 
-    // Keep sensors refreshed for live telemetry even if loop isn't reading all channels
-    var activePins = this.robot.sensorPins || [];
-    for (var s = 0; s < activePins.length; s++) {
-      this._readIRSensor(activePins[s]);
-    }
-    if (this.robot.hasUltrasonic) {
-      this._readUltrasonicCm();
+    for (var ri = 0; ri < this.robots.length; ri++) {
+      var rb = this.robots[ri];
+      if (!rb.enabled) continue;
+      for (var s = 0; s < rb.sensors.length; s++) {
+        this._evaluateSensor(rb, rb.sensors[s]);
+      }
+      syncLegacyFields(rb);
     }
   };
 
   RoboStormSimulator.prototype._tick = function (now) {
     var self = this;
-    if (!this.active) {
+    if (!this._anyRunning()) {
       this.rafId = 0;
       return;
     }
@@ -1472,20 +2157,20 @@
 
     if (!this.paused) {
       var dtSim = rawDt * this.simSpeed;
-      this.simClockMs += dtSim * 1000;
 
-      // Wake up pending Arduino delay() timers whose simClockMs elapsed
-      if (this.pendingTimers.length) {
-        var remaining = [];
-        for (var i = 0; i < this.pendingTimers.length; i++) {
-          var t = this.pendingTimers[i];
-          if (this.simClockMs >= t.targetMs) {
-            t.resolve();
-          } else {
-            remaining.push(t);
+      for (var ri = 0; ri < this.robots.length; ri++) {
+        var r = this.robots[ri];
+        if (!r.enabled || !r.running) continue;
+        r.simClockMs += dtSim * 1000;
+        if (r.pendingTimers.length) {
+          var rem = [];
+          for (var ti = 0; ti < r.pendingTimers.length; ti++) {
+            var t = r.pendingTimers[ti];
+            if (r.simClockMs >= t.targetMs) t.resolve();
+            else rem.push(t);
           }
+          r.pendingTimers = rem;
         }
-        this.pendingTimers = remaining;
       }
 
       this._stepPhysics(dtSim);
@@ -1493,26 +2178,167 @@
 
     this._drawFrame();
 
-    if (now - this.lastTelemetryFlush > 70) {
+    var sel = this.robots[this.selectedRobotIdx];
+    if (now - this.lastTelemetryFlush > 75) {
       this.lastTelemetryFlush = now;
       this.onTelemetry({
-        leftPower: this.robot.leftPower,
-        rightPower: this.robot.rightPower,
-        maneuver: this.paused ? 'PAUSADO' : this.robot.maneuver,
-        sensors: this._buildSensorTelemetry(),
-        hasUltrasonic: this.robot.hasUltrasonic,
-        distanceCm: this.robot.lastDistanceCm
+        roboIdx: sel.idx,
+        secondEnabled: this.robots[1].enabled,
+        leftPower: sel.leftPower,
+        rightPower: sel.rightPower,
+        maneuver: this.paused ? 'PAUSADO' : sel.maneuver,
+        sensors: this._buildSensorTelemetry(sel),
+        hasUltrasonic: sel.hasUltrasonic,
+        distanceCm: sel.lastDistanceCm,
+        energy: sel.energy
       });
     }
 
-    if (this.serialDirty && now - this.lastSerialFlush > 110) {
-      this.serialDirty = false;
+    if (sel.serialDirty && now - this.lastSerialFlush > 110) {
+      sel.serialDirty = false;
       this.lastSerialFlush = now;
-      var text = this.serialLines.join('\n') + (this.serialCurr ? (this.serialLines.length ? '\n' : '') + this.serialCurr : '');
+      var text = sel.serialLines.join('\n') + (sel.serialCurr ? (sel.serialLines.length ? '\n' : '') + sel.serialCurr : '');
       this.onSerial(text);
     }
 
     this.rafId = requestAnimationFrame(function (ts) { self._tick(ts); });
+  };
+
+  // ==================== DESENHO ARENA 2D & RAIO-X ====================
+
+  function wheelColor(p) {
+    if (p > 0.06) return '#10B981';
+    if (p < -0.06) return '#FF5A1F';
+    return '#64748B';
+  }
+
+  RoboStormSimulator.prototype._drawSingleRobotOnArena = function (ctx, r, isSelected, showTag) {
+    if (!r.enabled) return;
+
+    // 1. Directional sensor cones (US / ToF / OBS)
+    for (var si = 0; si < r.sensors.length; si++) {
+      var s = r.sensors[si];
+      var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+      if (spec.kind === 'dist' || spec.kind === 'prox') {
+        var wp = this._sensorWorldPos(r, s);
+        var distCm = spec.kind === 'dist' ? s.lastCm : Math.min(s.lastCm || 35, spec.triggerCm || 35);
+        var rayPx = Math.min(230, distCm / 0.45);
+        var spread = spec.coneRad || 0.14;
+        ctx.save();
+        ctx.translate(wp.x, wp.y);
+        ctx.rotate(wp.rayTheta);
+        ctx.fillStyle = spec.id === 'vl53l0x' ? 'rgba(168, 85, 247, 0.18)' : (spec.id === 'e18d80' ? 'rgba(245, 158, 11, 0.18)' : 'rgba(56, 189, 248, 0.14)');
+        ctx.strokeStyle = spec.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(rayPx, -rayPx * spread);
+        ctx.lineTo(rayPx, rayPx * spread);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Chassis & Wheels according to driveId
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.rotate(r.theta);
+
+    if (isSelected && showTag) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(-22, -24, 46, 48);
+      ctx.setLineDash([]);
+    }
+
+    var lClr = wheelColor(r.leftPower);
+    var rClr = wheelColor(r.rightPower);
+
+    if (r.driveId === '4wd') {
+      ctx.fillStyle = lClr;
+      ctx.fillRect(-16, -21, 13, 5.5);
+      ctx.fillRect(3, -21, 13, 5.5);
+      ctx.fillStyle = rClr;
+      ctx.fillRect(-16, 15.5, 13, 5.5);
+      ctx.fillRect(3, 15.5, 13, 5.5);
+    } else if (r.driveId === '2wd-dianteira') {
+      ctx.fillStyle = lClr;
+      ctx.fillRect(1, -21, 16, 6);
+      ctx.fillStyle = rClr;
+      ctx.fillRect(1, 15, 16, 6);
+      // Rear caster
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(-12, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // 2wd-traseira
+      ctx.fillStyle = lClr;
+      ctx.fillRect(-16, -21, 16, 6);
+      ctx.fillStyle = rClr;
+      ctx.fillRect(-16, 15, 16, 6);
+      // Front caster
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(12, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#0F1C2E';
+    ctx.strokeStyle = r.accentColor;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-16, -15, 34, 30);
+    ctx.strokeRect(-16, -15, 34, 30);
+
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(16, -18, 8, 36);
+
+    ctx.fillStyle = r.idx === 0 ? '#FF5A1F' : '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-2, -6.5);
+    ctx.lineTo(-2, 6.5);
+    ctx.closePath();
+    ctx.fill();
+
+    if (showTag) {
+      ctx.rotate(-r.theta);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(r.shortTag, 0, -26);
+    }
+
+    ctx.restore();
+
+    // 3. Sensor markers at exact world coordinates
+    for (var k = 0; k < r.sensors.length; k++) {
+      var sen = r.sensors[k];
+      var sSpec = SENSORS_BY_ID[sen.typeId] || SENSORS_LIST[0];
+      var pos = this._sensorWorldPos(r, sen);
+
+      if (Math.abs(sen.fwd - 22) > 4 || Math.abs(sen.lat) > 20) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(r.x, r.y);
+        ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
+      }
+
+      var activeLit = sSpec.kind === 'ir' ? (sen.lastAnalog < 500) : (sSpec.kind === 'dist' ? sen.lastCm <= 30 : sen.lastDigital === 1);
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = activeLit ? sSpec.color : '#0f172a';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = activeLit ? '#ffffff' : sSpec.color;
+      ctx.stroke();
+    }
   };
 
   RoboStormSimulator.prototype._drawFrame = function () {
@@ -1528,10 +2354,8 @@
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 1. Arena surface
     ctx.drawImage(this.arenaCanvas, 0, 0);
 
-    // 2. Subtle reference grid (visual only)
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
     ctx.lineWidth = 1;
     for (var gx = 40; gx < ARENA_W; gx += 40) {
@@ -1547,19 +2371,19 @@
       ctx.stroke();
     }
 
-    // 3. Breadcrumb trail
-    if (this.robot.trail.length > 1) {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    for (var ri = 0; ri < this.robots.length; ri++) {
+      var rb = this.robots[ri];
+      if (!rb.enabled || rb.trail.length < 2) continue;
+      ctx.strokeStyle = ri === 0 ? 'rgba(56, 189, 248, 0.42)' : 'rgba(251, 146, 60, 0.42)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(this.robot.trail[0].x, this.robot.trail[0].y);
-      for (var t = 1; t < this.robot.trail.length; t++) {
-        ctx.lineTo(this.robot.trail[t].x, this.robot.trail[t].y);
+      ctx.moveTo(rb.trail[0].x, rb.trail[0].y);
+      for (var t = 1; t < rb.trail.length; t++) {
+        ctx.lineTo(rb.trail[t].x, rb.trail[t].y);
       }
       ctx.stroke();
     }
 
-    // 4. Obstacles / Sumô rival
     for (var i = 0; i < this.obstacles.length; i++) {
       var ob = this.obstacles[i];
       ctx.save();
@@ -1577,86 +2401,10 @@
       ctx.restore();
     }
 
-    // 5. Ultrasonic cone if used by code
-    if (this.robot.hasUltrasonic) {
-      ctx.save();
-      ctx.translate(this.robot.x, this.robot.y);
-      ctx.rotate(this.robot.theta);
-      var rayPx = Math.min(240, this.robot.lastDistanceCm / 0.45);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(22 + rayPx, -rayPx * 0.22);
-      ctx.lineTo(22 + rayPx, rayPx * 0.22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 6. Robot chassis & wheels
-    ctx.save();
-    ctx.translate(this.robot.x, this.robot.y);
-    ctx.rotate(this.robot.theta);
-
-    function wheelColor(p) {
-      if (p > 0.06) return '#10B981';
-      if (p < -0.06) return '#FF5A1F';
-      return '#64748B';
-    }
-
-    // Left wheel (top in local coords because -y is robot's left when facing +x)
-    ctx.fillStyle = wheelColor(this.robot.leftPower);
-    ctx.fillRect(-13, -21, 22, 6);
-    // Right wheel (+y is robot's right)
-    ctx.fillStyle = wheelColor(this.robot.rightPower);
-    ctx.fillRect(-13, 15, 22, 6);
-
-    // Body
-    ctx.fillStyle = '#0F1C2E';
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-16, -15, 34, 30);
-    ctx.strokeRect(-16, -15, 34, 30);
-
-    // Front bumper / sensor bar
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(16, -18, 8, 36);
-
-    // Direction arrow
-    ctx.fillStyle = '#FF5A1F';
-    ctx.beginPath();
-    ctx.moveTo(11, 0);
-    ctx.lineTo(-3, -7);
-    ctx.lineTo(-3, 7);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-
-    // 7. IR Sensors at exact world reading positions
-    var sensorPositions = this._getSensorWorldPositions(this.robot.sensorPins);
-    for (var s = 0; s < sensorPositions.length; s++) {
-      var sp = sensorPositions[s];
-      var val = this.robot.sensorValues[sp.pin] !== undefined ? this.robot.sensorValues[sp.pin] : 900;
-      var isWhite = val < 500;
-      if (Math.abs(sp.fwd - 22) > 4 || Math.abs(sp.lat) > 20) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(this.robot.x, this.robot.y);
-        ctx.lineTo(sp.x, sp.y);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 3.6, 0, Math.PI * 2);
-      ctx.fillStyle = isWhite ? '#38BDF8' : '#0f172a';
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = isWhite ? '#ffffff' : '#94a3b8';
-      ctx.stroke();
+    var both = this.robots[1].enabled;
+    this._drawSingleRobotOnArena(ctx, this.robots[0], this.selectedRobotIdx === 0, both);
+    if (both) {
+      this._drawSingleRobotOnArena(ctx, this.robots[1], this.selectedRobotIdx === 1, true);
     }
 
     ctx.restore();
@@ -1666,6 +2414,7 @@
   RoboStormSimulator.prototype._drawXray = function () {
     if (!this.xrayCtx || !this.xrayCanvas) return;
     var ctx = this.xrayCtx;
+    var r = this.robots[this.selectedRobotIdx];
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var targetW = Math.round(XRAY_W * dpr);
     var targetH = Math.round(XRAY_H * dpr);
@@ -1677,187 +2426,217 @@
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 1. Blueprint background
     ctx.fillStyle = '#07111e';
     ctx.fillRect(0, 0, XRAY_W, XRAY_H);
 
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
     ctx.lineWidth = 1;
     for (var gx = 16; gx < XRAY_W; gx += 16) {
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, XRAY_H);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, XRAY_H); ctx.stroke();
     }
     for (var gy = 16; gy < XRAY_H; gy += 16) {
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(XRAY_W, gy);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(XRAY_W, gy); ctx.stroke();
     }
 
-    // Center crosshairs
+    var drive = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
+    var pivotY = XRAY_CY - drive.axleFwd * XRAY_SCALE;
+
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(XRAY_CX, 22);
     ctx.lineTo(XRAY_CX, XRAY_H - 18);
-    ctx.moveTo(16, XRAY_CY);
-    ctx.lineTo(XRAY_W - 16, XRAY_CY);
+    ctx.moveTo(16, pivotY);
+    ctx.lineTo(XRAY_W - 16, pivotY);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Orientation labels
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    ctx.fillStyle = r.accentColor;
     ctx.font = '700 9.5px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(this.robots[1].enabled ? ('ROBÔ ' + (r.idx + 1)) : 'RAIO-X', 8, 14);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
     ctx.textAlign = 'center';
     ctx.fillText('▲ FRENTE', XRAY_CX, 14);
-    ctx.fillText('▼ TRÁS', XRAY_CX, XRAY_H - 7);
-    ctx.textAlign = 'left';
-    ctx.fillText('ESQ', 8, XRAY_CY - 5);
-    ctx.textAlign = 'right';
-    ctx.fillText('DIR', XRAY_W - 8, XRAY_CY - 5);
+    ctx.fillText('▼ TRÁS (' + drive.nome.toUpperCase() + ')', XRAY_CX, XRAY_H - 7);
 
-    // 2. Chassis X-Ray silhouette (robot facing UP: -y = forward, +x = right)
     var s = XRAY_SCALE;
 
-    function wheelClr(p) {
-      if (p > 0.06) return '#10B981';
-      if (p < -0.06) return '#FF5A1F';
-      return '#475569';
-    }
-
-    function drawWheel(latCenter, power, label) {
-      var wx = XRAY_CX + latCenter * s - 11;
-      var wy = XRAY_CY - 12 * s;
+    function drawXrayWheel(latCenter, fwdCenter, hUnits, power, label) {
       var ww = 22;
-      var wh = 24 * s;
-      var clr = wheelClr(power);
-      ctx.fillStyle = 'rgba(15, 28, 46, 0.85)';
+      var wh = hUnits * s;
+      var wx = XRAY_CX + latCenter * s - ww / 2;
+      var wy = XRAY_CY - fwdCenter * s - wh / 2;
+      var clr = wheelColor(power);
+      ctx.fillStyle = 'rgba(15, 28, 46, 0.88)';
       ctx.strokeStyle = clr;
       ctx.lineWidth = 2;
       ctx.fillRect(wx, wy, ww, wh);
       ctx.strokeRect(wx, wy, ww, wh);
 
       ctx.fillStyle = clr;
-      ctx.font = '700 9px monospace';
+      ctx.font = '700 8.5px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       var arrow = power > 0.06 ? '▲' : (power < -0.06 ? '▼' : '·');
-      ctx.fillText(arrow, wx + ww / 2, wy + wh / 2 - 8);
-      ctx.fillText(label, wx + ww / 2, wy + wh / 2 + 7);
+      ctx.fillText(arrow, wx + ww / 2, wy + wh / 2 - 6);
+      ctx.fillText(label, wx + ww / 2, wy + wh / 2 + 6);
     }
 
-    drawWheel(-18, this.robot.leftPower, Math.round(this.robot.leftPower * 100) + '%');
-    drawWheel(18, this.robot.rightPower, Math.round(this.robot.rightPower * 100) + '%');
+    var pL = Math.round(r.leftPower * 100) + '%';
+    var pR = Math.round(r.rightPower * 100) + '%';
 
-    // Main translucent chassis
+    if (r.driveId === '4wd') {
+      drawXrayWheel(-18, 9.5, 13, r.leftPower, pL);
+      drawXrayWheel(-18, -9.5, 13, r.leftPower, pL);
+      drawXrayWheel(18, 9.5, 13, r.rightPower, pR);
+      drawXrayWheel(18, -9.5, 13, r.rightPower, pR);
+    } else if (r.driveId === '2wd-dianteira') {
+      drawXrayWheel(-18, 9.5, 16, r.leftPower, pL);
+      drawXrayWheel(18, 9.5, 16, r.rightPower, pR);
+      // Caster traseiro
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(XRAY_CX, XRAY_CY + 12 * s, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      drawXrayWheel(-18, -9.5, 16, r.leftPower, pL);
+      drawXrayWheel(18, -9.5, 16, r.rightPower, pR);
+      // Caster dianteiro
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(XRAY_CX, XRAY_CY - 12 * s, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Chassis
     var bodyX = XRAY_CX - 15 * s;
     var bodyY = XRAY_CY - 18 * s;
     var bodyW = 30 * s;
     var bodyH = 34 * s;
     ctx.fillStyle = 'rgba(15, 28, 46, 0.55)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.strokeStyle = r.accentColor;
     ctx.lineWidth = 1.6;
     ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
     ctx.strokeRect(bodyX, bodyY, bodyW, bodyH);
 
-    // Front bumper bar reference
+    // Front bumper bar
     ctx.fillStyle = 'rgba(30, 41, 59, 0.65)';
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
     ctx.lineWidth = 1;
     ctx.fillRect(XRAY_CX - 18 * s, XRAY_CY - 24 * s, 36 * s, 6 * s);
     ctx.strokeRect(XRAY_CX - 18 * s, XRAY_CY - 24 * s, 36 * s, 6 * s);
 
-    // Center Arduino MCU outline
+    // Battery & MCU blocks inside chassis
+    var bat = BATTERIES_BY_ID[r.batteryId] || BATTERIES_LIST[1];
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(XRAY_CX - 32, XRAY_CY + 16, 64, 24);
+    ctx.strokeRect(XRAY_CX - 32, XRAY_CY + 16, 64, 24);
+    ctx.fillStyle = '#6ee7b7';
+    ctx.font = '700 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bat.mah + 'mAh ' + r.energy.chargePct + '%', XRAY_CX, XRAY_CY + 28);
+
     ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
     ctx.lineWidth = 1.2;
-    ctx.fillRect(XRAY_CX - 28, XRAY_CY - 22, 56, 48);
-    ctx.strokeRect(XRAY_CX - 28, XRAY_CY - 22, 56, 48);
+    ctx.fillRect(XRAY_CX - 30, XRAY_CY - 26, 60, 38);
+    ctx.strokeRect(XRAY_CX - 30, XRAY_CY - 26, 60, 38);
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = '700 9px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ARDUINO', XRAY_CX, XRAY_CY - 4);
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.font = '700 8.5px monospace';
+    ctx.fillText('ARDUINO', XRAY_CX, XRAY_CY - 13);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
     ctx.font = '600 8px monospace';
-    ctx.fillText(this.meta.driver.indexOf('AFMotor') !== -1 ? 'AFMotor' : 'L298N', XRAY_CX, XRAY_CY + 10);
+    ctx.fillText(r.energy.totalMa + ' mA', XRAY_CX, XRAY_CY - 1);
 
-    // Ultrasonic module when active
-    if (this.robot.hasUltrasonic) {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
-      ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 1.2;
-      ctx.fillRect(XRAY_CX - 22, XRAY_CY - 24 * s - 10, 44, 10);
-      ctx.strokeRect(XRAY_CX - 22, XRAY_CY - 24 * s - 10, 44, 10);
-      ctx.fillStyle = '#bae6fd';
-      ctx.font = '700 8.5px monospace';
-      ctx.fillText('US ' + this.robot.lastDistanceCm + 'cm', XRAY_CX, XRAY_CY - 24 * s - 18);
-    }
-
-    // 3. Sensor wires & interactive handles
-    var pins = this.robot.sensorPins || [];
-    if (pins.length === 0) {
+    if (r.sensors.length === 0) {
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 11px monospace';
+      ctx.font = '600 10.5px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('Nenhum sensor IR ativo', XRAY_CX, XRAY_CY + 58);
+      ctx.fillText('Nenhum sensor conectado', XRAY_CX, XRAY_CY + 60);
       ctx.restore();
       return;
     }
 
-    for (var i = 0; i < pins.length; i++) {
-      var pin = pins[i];
-      var loc = this._getLocalSensorOffset(pin, pins);
-      var pt = this._xrayToPoint(loc.fwd, loc.lat);
-      var val = this.robot.sensorValues[pin] !== undefined ? this.robot.sensorValues[pin] : 900;
-      var isWhite = val < 500;
-      var isHot = this.xrayDragPin === pin || this.xrayHoverPin === pin;
+    // Wires
+    for (var i = 0; i < r.sensors.length; i++) {
+      var sen = r.sensors[i];
+      var spec = SENSORS_BY_ID[sen.typeId] || SENSORS_LIST[0];
+      var pt = this._xrayToPoint(sen.fwd, sen.lat);
+      var isHot = this.xrayDragUid === sen.uid || this.xrayHoverUid === sen.uid;
 
-      // Wire from MCU to sensor
-      ctx.strokeStyle = isHot ? 'rgba(255, 90, 31, 0.85)' : (isWhite ? 'rgba(56, 189, 248, 0.5)' : 'rgba(148, 163, 184, 0.3)');
+      ctx.strokeStyle = isHot ? 'rgba(255, 90, 31, 0.9)' : 'rgba(148, 163, 184, 0.34)';
       ctx.lineWidth = isHot ? 1.8 : 1.1;
       ctx.beginPath();
-      ctx.moveTo(XRAY_CX, XRAY_CY - 18);
+      ctx.moveTo(XRAY_CX, XRAY_CY - 12);
       ctx.lineTo(pt.x, pt.y);
       ctx.stroke();
+
+      // Directional arrow on X-ray for US/ToF/OBS
+      if (spec.hasAngle) {
+        var angRad = -Math.PI / 2 + ((sen.angleDeg || 0) * Math.PI) / 180;
+        ctx.strokeStyle = spec.color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x + Math.cos(angRad) * 22, pt.y + Math.sin(angRad) * 22);
+        ctx.stroke();
+      }
     }
 
-    for (var j = 0; j < pins.length; j++) {
-      var sPin = pins[j];
-      var sLoc = this._getLocalSensorOffset(sPin, pins);
-      var sPt = this._xrayToPoint(sLoc.fwd, sLoc.lat);
-      var sVal = this.robot.sensorValues[sPin] !== undefined ? this.robot.sensorValues[sPin] : 900;
-      var sWhite = sVal < 500;
-      var sHot = this.xrayDragPin === sPin || this.xrayHoverPin === sPin;
-      var r = sHot ? 14 : 12;
+    // Sensor handles
+    for (var j = 0; j < r.sensors.length; j++) {
+      var sItem = r.sensors[j];
+      var sSpec = SENSORS_BY_ID[sItem.typeId] || SENSORS_LIST[0];
+      var sPt = this._xrayToPoint(sItem.fwd, sItem.lat);
+      var sHot = this.xrayDragUid === sItem.uid || this.xrayHoverUid === sItem.uid;
+      var active = sSpec.kind === 'ir' ? (sItem.lastAnalog < 500) : (sSpec.kind === 'dist' ? sItem.lastCm <= 30 : sItem.lastDigital === 1);
+      var rad = sHot ? 14 : 12;
 
-      if (sWhite) {
+      if (active) {
         ctx.beginPath();
-        ctx.arc(sPt.x, sPt.y, r + 4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+        ctx.arc(sPt.x, sPt.y, rad + 4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
         ctx.fill();
       }
 
       ctx.beginPath();
-      ctx.arc(sPt.x, sPt.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = sWhite ? '#0EA5E9' : '#0f1c2e';
+      ctx.arc(sPt.x, sPt.y, rad, 0, Math.PI * 2);
+      ctx.fillStyle = active ? sSpec.color : '#0f1c2e';
       ctx.fill();
-      ctx.lineWidth = sHot ? 2.4 : 1.6;
-      ctx.strokeStyle = sHot ? '#FF5A1F' : (sWhite ? '#ffffff' : '#64748b');
+      ctx.lineWidth = sHot ? 2.4 : 1.7;
+      ctx.strokeStyle = sHot ? '#FF5A1F' : (active ? '#ffffff' : sSpec.color);
       ctx.stroke();
 
-      ctx.fillStyle = sWhite ? '#ffffff' : '#e2e8f0';
-      ctx.font = '700 10px monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 8.5px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('A' + sPin, sPt.x, sPt.y + 0.5);
+      ctx.fillText(sItem.pin, sPt.x, sPt.y - 3);
+      ctx.font = '600 7px monospace';
+      ctx.fillStyle = active ? '#ffffff' : '#cbd5e1';
+      ctx.fillText(sSpec.curto, sPt.x, sPt.y + 5.5);
     }
 
     ctx.restore();
   };
 
+  global.RoboStormCatalog = {
+    SENSORS: SENSORS_LIST,
+    MOTORS: MOTORS_LIST,
+    DRIVES: DRIVES_LIST,
+    BATTERIES: BATTERIES_LIST,
+    PINS: PINS_LIST
+  };
   global.RoboStormTranspiler = {
     transpileArduino: transpileArduino,
     detectMetadata: detectMetadata,

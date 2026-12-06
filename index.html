@@ -215,8 +215,8 @@ main{padding:24px 0 40px}
 /* Modais / Popups de Código e Fotos */
 dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
-.modal.modal-cod{width:min(1440px,97vw);max-height:94vh}
-.modal-cod-body{padding:14px 16px;display:flex;flex-direction:column;gap:10px;max-height:calc(94vh - 60px);overflow:auto}
+.modal.modal-cod{width:min(1480px,97vw);max-height:95vh}
+.modal-cod-body{padding:12px 15px;display:flex;flex-direction:column;gap:9px;max-height:calc(95vh - 56px);overflow:auto}
 .modal-cod-topo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .modal-cod-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .robo-ver-btn{padding:5px 10px;background:var(--sup-2);border:1px solid var(--linha);color:var(--tinta-2);font:600 11.5px var(--mono);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
@@ -225,16 +225,44 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .robo-ver-add{padding:5px 9px;background:transparent;border:1px dashed var(--fraca);color:var(--tinta-2);font:600 11px var(--mono);cursor:pointer}
 .robo-ver-add:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
 .modal-cod-label{display:flex;flex-direction:column;gap:4px;font:600 11px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.04em}
-.modal-cod-note{width:100%;padding:7px 10px;background:var(--bg);border:1px solid var(--linha);border-left:3px solid var(--rs-accent);color:var(--tinta);font:12.5px/1.4 var(--sans);resize:vertical;min-height:46px}
+.modal-cod-note{width:100%;padding:6px 10px;background:var(--bg);border:1px solid var(--linha);border-left:3px solid var(--rs-accent);color:var(--tinta);font:12.5px/1.35 var(--sans);resize:vertical;min-height:40px}
 .modal-cod-note:focus{outline:none;border-color:var(--rs-accent)}
 
-.sim-studio{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.12fr) 268px;gap:12px;align-items:stretch}
-@media(max-width:1180px){.sim-studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.sim-robos-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--sup-2);border:1px solid var(--linha)}
+.sim-robo-pill{height:28px;padding:0 10px;background:var(--sup);border:1.5px solid var(--linha);color:var(--tinta-2);font:700 11.5px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.sim-robo-pill[hidden]{display:none}
+.sim-robo-pill .dot{width:8px;height:8px;border-radius:50%;background:#38BDF8}
+.sim-robo-pill.r2 .dot{background:#FB923C}
+.sim-robo-pill.ativo{border-color:#38BDF8;color:var(--tinta);background:color-mix(in srgb,#38BDF8 14%,var(--sup))}
+.sim-robo-pill.r2.ativo{border-color:#FB923C;background:color-mix(in srgb,#FB923C 14%,var(--sup))}
+
+.sim-studio{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1.08fr) 328px;gap:12px;align-items:stretch}
+@media(max-width:1240px){.sim-studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:860px){.sim-studio{grid-template-columns:1fr}}
 .sim-xray-col{min-width:0}
-.sim-xray-wrap{position:relative;width:100%;aspect-ratio:260/340;background:#07111e;border:1px solid var(--linha);overflow:hidden}
+.sim-xray-wrap{position:relative;width:100%;aspect-ratio:260/340;max-height:285px;background:#07111e;border:1px solid var(--linha);overflow:hidden}
 .sim-xray-canvas{width:100%;height:100%;display:block;touch-action:none}
-.sim-xray-info{padding:6px 8px;background:var(--sup-2);border:1px solid var(--linha);font:500 11px/1.35 var(--mono);color:var(--tinta-2)}
+.sim-xray-info{padding:5px 8px;background:var(--sup-2);border:1px solid var(--linha);font:500 10.5px/1.35 var(--mono);color:var(--tinta-2)}
+
+.sim-hw-box{padding:7px 8px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
+.sim-hw-row{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:6px;font:600 10.5px var(--mono);color:var(--fraca)}
+.sim-hw-row select{width:100%;height:25px;padding:0 5px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 10.5px var(--mono)}
+
+.sim-energia-bar{padding:6px 9px;background:var(--sup-2);border:1px solid var(--linha);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:600 11px var(--mono);color:var(--tinta-2)}
+.sim-bat-esq{display:flex;align-items:center;gap:8px;flex:1;min-width:200px}
+.sim-bat-track{width:54px;height:11px;background:var(--bg);border:1px solid var(--linha);padding:1px;flex-shrink:0}
+.sim-bat-fill{height:100%;width:100%;background:var(--rs-green);transition:width .2s}
+.sim-bat-fill.baixa{background:#EF4444}
+
+.sim-sensor-manager{padding:7px 8px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:6px}
+.sim-sensor-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+.sim-sensor-list{display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto}
+.sim-sensor-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:4px;padding:4px 5px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta)}
+.sim-sensor-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-sensor-nome small{color:var(--rs-accent);font-weight:700}
+.sim-sensor-row select{height:22px;padding:0 3px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 10px var(--mono)}
+.sim-mini-btn{height:22px;padding:0 5px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);font:700 10px var(--mono);cursor:pointer}
+.sim-mini-btn:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
 .sim-col{display:flex;flex-direction:column;gap:8px;min-width:0}
 .sim-code-tabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--linha)}
 .sim-tab{padding:6px 12px;background:transparent;border:1px solid transparent;border-bottom:none;color:var(--fraca);font:600 11.5px var(--mono);cursor:pointer;margin-bottom:-1px;transition:color .15s,background .15s}
@@ -358,6 +386,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="secao-cabecalho">
         <h2 class="secao-titulo">Categorias de Competição</h2>
         <div class="secao-dir">
+          <button type="button" class="btn-prim" id="btnAbrirSimDireto">⚡ Simulador ao Vivo</button>
           <button type="button" class="tema" id="btnTema" aria-pressed="true">
             <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
             <svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
@@ -452,6 +481,17 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <textarea class="modal-cod-note" id="dlgCodigoComentario" rows="2" placeholder="Adicione um comentário para diferenciar esta versão..."></textarea>
     </label>
 
+    <div class="sim-robos-bar">
+      <div class="sim-bar-group">
+        <button type="button" class="sim-robo-pill ativo" id="simSelRobo1" data-sel-robo="0"><span class="dot"></span>Robô 1 (Principal)</button>
+        <button type="button" class="sim-robo-pill r2" id="simSelRobo2" data-sel-robo="1" hidden><span class="dot"></span>Robô 2 (Arena)</button>
+        <button type="button" class="sim-btn" id="simToggleRobo2">+ Adicionar Robô 2 na Arena</button>
+      </div>
+      <div class="sim-bar-group">
+        <select class="sim-select" id="simRobo2Template" hidden aria-label="Carregar código existente no Robô 2"></select>
+      </div>
+    </div>
+
     <div class="sim-studio">
       <!-- ESQUERDA: Editor ao vivo + Aba Comentado -->
       <div class="sim-col">
@@ -521,7 +561,15 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         </div>
 
         <div class="sim-legend">
-          <span>Arraste o robô/obstáculo ou pinte faixas na arena para testar os sensores ao vivo.</span>
+          <span>Altere o código ao lado, arraste o robô ou pinte faixas para ver o efeito na hora.</span>
+        </div>
+
+        <div class="sim-energia-bar">
+          <div class="sim-bat-esq">
+            <div class="sim-bat-track" title="Carga restante da bateria"><div class="sim-bat-fill" id="simBatFill"></div></div>
+            <span id="simBateriaTexto">100% · 45 mA · -- min</span>
+          </div>
+          <button type="button" class="sim-btn" id="simRecarregar" style="height:24px;padding:0 8px;font-size:10.5px">Recarregar</button>
         </div>
 
         <div class="sim-telemetria">
@@ -545,23 +593,35 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         </div>
       </div>
 
-      <!-- DIREITA (3a COLUNA): Raio-X interativo dos sensores -->
+      <!-- DIREITA (3a COLUNA): Hardware, Bateria, Raio-X e Catálogo de Sensores -->
       <div class="sim-col sim-xray-col">
-        <div class="sim-bar">
-          <span class="sim-check" style="cursor:default">Raio-X · Sensores</span>
-          <button type="button" class="sim-btn" id="simXrayReset" title="Voltar sensores para linha frontal">Resetar</button>
+        <div class="sim-hw-box">
+          <div class="sim-hw-row"><span>Rodas</span><select id="simHwDrive" aria-label="Configuração de rodas e tração"></select></div>
+          <div class="sim-hw-row"><span>Motor</span><select id="simHwMotor" aria-label="Potência e modelo do motor"></select></div>
+          <div class="sim-hw-row"><span>Bateria</span><select id="simHwBattery" aria-label="Bateria pré-configurada"></select></div>
         </div>
+
         <div class="sim-bar">
           <div class="sim-bar-group" id="simXrayPresets">
             <button type="button" class="sim-btn" data-xray-preset="linha">Linha</button>
             <button type="button" class="sim-btn" data-xray-preset="v">Em V</button>
             <button type="button" class="sim-btn" data-xray-preset="perimetro">Bordas</button>
           </div>
+          <button type="button" class="sim-btn" id="simXrayReset" title="Ressincronizar sensores automaticamente a partir do código">Sinc. código</button>
         </div>
+
         <div class="sim-xray-wrap">
-          <canvas class="sim-xray-canvas" id="simXrayCanvas" aria-label="Raio-X do robô com sensores IR arrastáveis"></canvas>
+          <canvas class="sim-xray-canvas" id="simXrayCanvas" aria-label="Raio-X do robô com sensores arrastáveis"></canvas>
         </div>
-        <div class="sim-xray-info" id="simXrayInfo">Arraste os sensores A0–A7 no raio-X para mudar onde leem na arena.</div>
+        <div class="sim-xray-info" id="simXrayInfo">Arraste qualquer sensor no raio-X para reposicionar no chassi.</div>
+
+        <div class="sim-sensor-manager">
+          <div class="sim-sensor-add">
+            <select class="sim-select" id="simAddSensorSelect" aria-label="Escolher sensor com gasto energético"></select>
+            <button type="button" class="sim-btn-prim" id="simAddSensorBtn" style="height:28px;padding:0 8px">+ Sensor</button>
+          </div>
+          <div class="sim-sensor-list" id="simSensorList"></div>
+        </div>
       </div>
     </div>
 
@@ -1441,6 +1501,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
                       if (typeof oldCv.comentario === 'string') fresh.robos[0].codigos[ci].comentario = oldCv.comentario;
                       if (typeof oldCv.codigo === 'string') fresh.robos[0].codigos[ci].codigo = oldCv.codigo;
                       if (oldCv.sensorOffsets && typeof oldCv.sensorOffsets === 'object') fresh.robos[0].codigos[ci].sensorOffsets = oldCv.sensorOffsets;
+                      if (oldCv.hwConfig && typeof oldCv.hwConfig === 'object') fresh.robos[0].codigos[ci].hwConfig = oldCv.hwConfig;
                     } else if (oldCv && typeof oldCv.codigo === 'string') {
                       fresh.robos[0].codigos.push(oldCv);
                     }
@@ -1644,13 +1705,112 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   var simAutoEl = document.getElementById('simAutoAplicar');
   var simVelEl = document.getElementById('simVel');
   var simXrayInfoEl = document.getElementById('simXrayInfo');
-  var XRAY_DEFAULT_HINT = 'Arraste os sensores A0–A7 no raio-X para mudar onde leem na arena.';
+  var simBatFillEl = document.getElementById('simBatFill');
+  var simBateriaTextoEl = document.getElementById('simBateriaTexto');
+  var simHwDriveEl = document.getElementById('simHwDrive');
+  var simHwMotorEl = document.getElementById('simHwMotor');
+  var simHwBatteryEl = document.getElementById('simHwBattery');
+  var simAddSensorSelectEl = document.getElementById('simAddSensorSelect');
+  var simSensorListEl = document.getElementById('simSensorList');
+  var simSelRobo1El = document.getElementById('simSelRobo1');
+  var simSelRobo2El = document.getElementById('simSelRobo2');
+  var simToggleRobo2El = document.getElementById('simToggleRobo2');
+  var simRobo2TemplateEl = document.getElementById('simRobo2Template');
+  var XRAY_DEFAULT_HINT = 'Arraste qualquer sensor no raio-X para reposicionar no chassi.';
+
+  var catalog = window.RoboStormCatalog || { SENSORS: [], MOTORS: [], DRIVES: [], BATTERIES: [], PINS: [] };
+
+  function initCatalogDropdowns() {
+    simHwDriveEl.innerHTML = catalog.DRIVES.map(function (d) {
+      return '<option value="' + escHtml(d.id) + '">' + escHtml(d.nome) + '</option>';
+    }).join('');
+    simHwMotorEl.innerHTML = catalog.MOTORS.map(function (m) {
+      return '<option value="' + escHtml(m.id) + '">' + escHtml(m.nome) + '</option>';
+    }).join('');
+    simHwBatteryEl.innerHTML = catalog.BATTERIES.map(function (b) {
+      return '<option value="' + escHtml(b.id) + '">' + escHtml(b.nome) + '</option>';
+    }).join('');
+    simAddSensorSelectEl.innerHTML = catalog.SENSORS.map(function (s) {
+      return '<option value="' + escHtml(s.id) + '">' + escHtml(s.nome + ' · ' + s.ma + ' mA') + '</option>';
+    }).join('');
+  }
+  initCatalogDropdowns();
 
   function defaultPresetForCategory(catId) {
     if (catId === 'segue-linha') return 'segue-linha';
     if (catId === 'sumo-3kg') return 'sumo';
     if (catId === 'resgate') return 'resgate';
     return 'futebol';
+  }
+
+  function defaultHwForCategory(catId) {
+    if (catId === 'segue-linha') return { driveId: '2wd-traseira', motorId: 'n20_1000', batteryId: 'lipo_2s_450' };
+    if (catId === 'sumo-3kg') return { driveId: '4wd', motorId: 'jga25_sumo', batteryId: 'lipo_3s_2200' };
+    if (catId === 'resgate') return { driveId: '4wd', motorId: 'tt200', batteryId: 'liion_2s_2200' };
+    return { driveId: '2wd-traseira', motorId: 'tt200', batteryId: 'lipo_3s_850' };
+  }
+
+  function modeLabelPt(m) {
+    if (m === 'analog') return 'Analógico';
+    if (m === 'digital') return 'Digital';
+    if (m === 'pulse') return 'Pulso µs';
+    return m;
+  }
+
+  function renderSensorManagerUI(hwCfg) {
+    if (!hwCfg) return;
+    simHwDriveEl.value = hwCfg.driveId;
+    simHwMotorEl.value = hwCfg.motorId;
+    simHwBatteryEl.value = hwCfg.batteryId;
+
+    if (!hwCfg.sensors || !hwCfg.sensors.length) {
+      simSensorListEl.innerHTML = '<div style="padding:4px;font:500 10.5px var(--mono);color:var(--fraca)">Nenhum sensor conectado (use + Sensor).</div>';
+      return;
+    }
+
+    simSensorListEl.innerHTML = hwCfg.sensors.map(function (s) {
+      var spec = catalog.SENSORS.find(function (x) { return x.id === s.typeId; }) || catalog.SENSORS[0];
+      var pinOpts = catalog.PINS.map(function (p) {
+        return '<option value="' + p + '"' + (p === s.pin ? ' selected' : '') + '>' + p + '</option>';
+      }).join('');
+      var modeOpts = (spec.modes || ['analog']).map(function (md) {
+        return '<option value="' + md + '"' + (md === s.mode ? ' selected' : '') + '>' + modeLabelPt(md) + '</option>';
+      }).join('');
+      var angleHtml = spec.hasAngle
+        ? '<select data-sen-angle="' + s.uid + '" title="Ângulo do feixe">' +
+            [-90, -45, 0, 45, 90, 180].map(function (ang) {
+              var lbl = ang === 0 ? '0°' : ((ang > 0 ? '+' : '') + ang + '°');
+              return '<option value="' + ang + '"' + (Number(s.angleDeg || 0) === ang ? ' selected' : '') + '>' + lbl + '</option>';
+            }).join('') +
+          '</select>'
+        : '<span></span>';
+
+      return '<div class="sim-sensor-row" data-sen-uid="' + escHtml(s.uid) + '">' +
+        '<span class="sim-sensor-nome" title="' + escHtml(spec.nome) + '">' + escHtml(spec.curto) + ' <small>' + spec.ma + 'mA</small></span>' +
+        '<select data-sen-pin="' + escHtml(s.uid) + '" title="Porta Arduino">' + pinOpts + '</select>' +
+        '<select data-sen-mode="' + escHtml(s.uid) + '" title="Modo de leitura">' + modeOpts + '</select>' +
+        angleHtml +
+        '<div style="display:inline-flex;gap:3px">' +
+          '<button type="button" class="sim-mini-btn" data-sen-code="' + escHtml(s.uid) + '" title="Inserir leitura deste sensor no código">&lt;/&gt;</button>' +
+          '<button type="button" class="sim-mini-btn" data-sen-del="' + escHtml(s.uid) + '" title="Remover sensor">✕</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function populateRobo2Templates() {
+    var opts = ['<option value="">Carregar código no Robô 2...</option>'];
+    categorias.forEach(function (cat) {
+      if (!Array.isArray(cat.robos)) return;
+      cat.robos.forEach(function (rb, ri) {
+        if (rb.semCodigo) return;
+        ensureRobotCodigos(cat.id, rb);
+        (rb.codigos || []).forEach(function (cv, vi) {
+          opts.push('<option value="' + escHtml(cat.id + '::' + ri + '::' + vi) + '">' + escHtml(cat.nome + ' · ' + rb.nome + ' (' + cv.versao + ')') + '</option>');
+        });
+      });
+    });
+    simRobo2TemplateEl.innerHTML = opts.join('');
   }
 
   var simInstance = window.RoboStormSimulator ? new window.RoboStormSimulator({
@@ -1661,10 +1821,23 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       simStatusEl.classList.toggle('erro', !st.ok);
     },
     onSensorLayoutChange: function (offsets, isDefault) {
+      if (simInstance && simInstance.selectedRobotIdx !== 0) return;
       var cur = currentCodeObj();
       if (cur.cv) {
         cur.cv.sensorOffsets = isDefault ? null : offsets;
         saveData(categorias);
+      }
+    },
+    onHardwareChange: function (hwCfg, roboIdx) {
+      if (!simInstance || roboIdx === simInstance.selectedRobotIdx) {
+        renderSensorManagerUI(hwCfg);
+      }
+      if (roboIdx === 0) {
+        var cur = currentCodeObj();
+        if (cur.cv) {
+          cur.cv.hwConfig = hwCfg;
+          saveData(categorias);
+        }
       }
     },
     onXrayHover: function (info) {
@@ -1674,7 +1847,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       }
       var fStr = (info.fwd >= 0 ? '+' : '') + Math.round(info.fwd);
       var lStr = (info.lat >= 0 ? '+' : '') + Math.round(info.lat);
-      simXrayInfoEl.textContent = 'A' + info.pin + ' · Frente ' + fStr + ' · Lat ' + lStr + ' · IR ' + info.value;
+      simXrayInfoEl.textContent = info.pin + ' · Frente ' + fStr + ' · Lat ' + lStr + ' · ' + info.value;
     },
     onSerial: function (txt) {
       var atBottom = simSerialEl.scrollTop + simSerialEl.clientHeight >= simSerialEl.scrollHeight - 16;
@@ -1691,16 +1864,44 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       } else {
         simUltraEl.hidden = true;
       }
+      if (t.energy) {
+        var e = t.energy;
+        simBatFillEl.style.width = Math.max(0, Math.min(100, e.chargePct)) + '%';
+        simBatFillEl.classList.toggle('baixa', e.chargePct < 22);
+        simBateriaTextoEl.textContent = e.chargePct.toFixed(1) + '% · ' + e.totalMa + ' mA (Placa ' + e.baseMa + ' + Sens. ' + e.sensorsMa + ' + Mot. ' + e.motorsMa + ' mA) · ~' + e.autonomyMin + ' min';
+      }
       if (t.sensors.length === 0) {
-        simSensoresEl.innerHTML = '<span class="sim-sensor-chip">Nenhum sensor IR ativo</span>';
+        simSensoresEl.innerHTML = '<span class="sim-sensor-chip">Nenhum sensor ativo</span>';
       } else {
         simSensoresEl.innerHTML = t.sensors.map(function (s) {
-          var isWhite = s.value < 500;
-          return '<span class="sim-sensor-chip' + (isWhite ? ' branco' : '') + '">A' + s.pin + ': ' + s.value + '</span>';
+          return '<span class="sim-sensor-chip' + (s.highlight ? ' branco' : '') + '">' + escHtml(s.pin + ' (' + s.curto + '): ' + s.text) + '</span>';
         }).join('');
       }
     }
   }) : null;
+
+  function syncMultiRobotPills() {
+    if (!simInstance) return;
+    var r2On = simInstance.isSecondRobotEnabled();
+    var sel = simInstance.selectedRobotIdx;
+    simSelRobo2El.hidden = !r2On;
+    simRobo2TemplateEl.hidden = !r2On;
+    simToggleRobo2El.textContent = r2On ? 'Remover Robô 2' : '+ Adicionar Robô 2 na Arena';
+    simToggleRobo2El.classList.toggle('ativo', r2On);
+    simSelRobo1El.classList.toggle('ativo', sel === 0);
+    simSelRobo2El.classList.toggle('ativo', sel === 1);
+    document.getElementById('dlgCodigoComentario').disabled = (sel === 1);
+  }
+
+  function switchSelectedStudioRobot(idx) {
+    if (!simInstance) return;
+    simInstance.selectRobot(idx);
+    var st = simInstance.getRobotState(idx);
+    dlgCodigoEditor.value = st.code || '';
+    refreshComentadoView();
+    renderSensorManagerUI(st.hwConfig);
+    syncMultiRobotPills();
+  }
 
   function currentCodeObj() {
     var c = categorias.find(function (x) { return x.id === activeCatId; });
@@ -1731,12 +1932,25 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     var preset = defaultPresetForCategory(c.id);
     simPresetEl.value = preset;
     simXrayInfoEl.textContent = XRAY_DEFAULT_HINT;
+    populateRobo2Templates();
     if (simInstance) {
+      simInstance.setSecondRobotEnabled(false);
+      simInstance.selectRobot(0);
       simInstance.setPaused(false);
       simPausarEl.textContent = 'Pausar';
       simPausarEl.classList.add('ativo');
+      var baseHw = defaultHwForCategory(c.id);
+      var savedHw = cv.hwConfig || {
+        driveId: baseHw.driveId,
+        motorId: baseHw.motorId,
+        batteryId: baseHw.batteryId,
+        sensorsCustomized: false
+      };
+      simInstance.setHardwareConfig(savedHw, 0, true);
       simInstance.setSensorOffsets(cv.sensorOffsets || {});
       simInstance.loadAndRun(dlgCodigoEditor.value, { preset: preset, preservePose: Boolean(preservePose) });
+      renderSensorManagerUI(simInstance.getHardwareConfig(0));
+      syncMultiRobotPills();
     }
   }
 
@@ -1862,10 +2076,12 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   document.getElementById('simUsarComentado').addEventListener('click', function () {
     refreshComentadoView();
     dlgCodigoEditor.value = dlgCodigoComentado.value;
-    var cur = currentCodeObj();
-    if (cur.cv) {
-      cur.cv.codigo = dlgCodigoEditor.value;
-      saveData(categorias);
+    if (!simInstance || simInstance.selectedRobotIdx === 0) {
+      var cur = currentCodeObj();
+      if (cur.cv) {
+        cur.cv.codigo = dlgCodigoEditor.value;
+        saveData(categorias);
+      }
     }
     setCodeTab('editor');
     clearTimeout(editorTimer);
@@ -1874,17 +2090,19 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 
   var editorTimer = 0;
   dlgCodigoEditor.addEventListener('input', function () {
-    var cur = currentCodeObj();
-    if (cur.cv) {
-      cur.cv.codigo = dlgCodigoEditor.value;
-      saveData(categorias);
+    if (!simInstance || simInstance.selectedRobotIdx === 0) {
+      var cur = currentCodeObj();
+      if (cur.cv) {
+        cur.cv.codigo = dlgCodigoEditor.value;
+        saveData(categorias);
+      }
     }
     if (!simComentadoPane.hidden) refreshComentadoView();
     if (simAutoEl.checked && simInstance) {
       clearTimeout(editorTimer);
       editorTimer = setTimeout(function () {
         simInstance.applyCode(dlgCodigoEditor.value);
-      }, 420);
+      }, 280);
     }
   });
 
@@ -1959,8 +2177,123 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   });
 
   document.getElementById('simXrayReset').addEventListener('click', function () {
-    if (simInstance) simInstance.applySensorLayout('linha');
+    if (simInstance) simInstance.syncSensorsFromCode();
   });
+
+  document.getElementById('simRecarregar').addEventListener('click', function () {
+    if (simInstance) simInstance.rechargeBattery();
+  });
+
+  [simHwDriveEl, simHwMotorEl, simHwBatteryEl].forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      if (!simInstance) return;
+      simInstance.setHardwareConfig({
+        driveId: simHwDriveEl.value,
+        motorId: simHwMotorEl.value,
+        batteryId: simHwBatteryEl.value
+      });
+    });
+  });
+
+  document.getElementById('simAddSensorBtn').addEventListener('click', function () {
+    if (!simInstance) return;
+    simInstance.addSensor(simAddSensorSelectEl.value);
+  });
+
+  simSensorListEl.addEventListener('change', function (e) {
+    if (!simInstance) return;
+    var pinSel = e.target.closest('[data-sen-pin]');
+    if (pinSel) {
+      simInstance.updateSensor(pinSel.getAttribute('data-sen-pin'), { pin: pinSel.value });
+      return;
+    }
+    var modeSel = e.target.closest('[data-sen-mode]');
+    if (modeSel) {
+      simInstance.updateSensor(modeSel.getAttribute('data-sen-mode'), { mode: modeSel.value });
+      return;
+    }
+    var angSel = e.target.closest('[data-sen-angle]');
+    if (angSel) {
+      simInstance.updateSensor(angSel.getAttribute('data-sen-angle'), { angleDeg: Number(angSel.value) });
+    }
+  });
+
+  simSensorListEl.addEventListener('click', function (e) {
+    if (!simInstance) return;
+    var delBtn = e.target.closest('[data-sen-del]');
+    if (delBtn) {
+      simInstance.removeSensor(delBtn.getAttribute('data-sen-del'));
+      return;
+    }
+    var codeBtn = e.target.closest('[data-sen-code]');
+    if (codeBtn) {
+      var uid = codeBtn.getAttribute('data-sen-code');
+      var cfg = simInstance.getHardwareConfig();
+      var sen = cfg.sensors.find(function (x) { return x.uid === uid; });
+      if (!sen) return;
+      var varName = 'leitura_' + sen.pin;
+      var line = sen.mode === 'pulse'
+        ? '  int ' + varName + ' = pulseIn(' + sen.pin + ', HIGH) / 58; // distancia em cm'
+        : (sen.mode === 'digital'
+            ? '  int ' + varName + ' = digitalRead(' + sen.pin + '); // HIGH(1) ou LOW(0)'
+            : '  int ' + varName + ' = analogRead(' + sen.pin + '); // 0 a 1023');
+      var src = dlgCodigoEditor.value;
+      if (/void\s+loop\s*\(\s*\)\s*\{/.test(src)) {
+        dlgCodigoEditor.value = src.replace(/(void\s+loop\s*\(\s*\)\s*\{)/, '$1\n' + line);
+      } else {
+        dlgCodigoEditor.value = src + '\n' + line + '\n';
+      }
+      setCodeTab('editor');
+      dlgCodigoEditor.dispatchEvent(new Event('input'));
+    }
+  });
+
+  simSelRobo1El.addEventListener('click', function () { switchSelectedStudioRobot(0); });
+  simSelRobo2El.addEventListener('click', function () { switchSelectedStudioRobot(1); });
+
+  simToggleRobo2El.addEventListener('click', function () {
+    if (!simInstance) return;
+    var nextOn = !simInstance.isSecondRobotEnabled();
+    var catForDefaults = activeCatId || 'futebol';
+    var defCodR2 = makeDefaultCodigoForRobot(catForDefaults === 'futebol' ? 'futebol' : catForDefaults, { arquivoCodigo: 'robo2.ino' }).codigo;
+    simInstance.setSecondRobotEnabled(nextOn, defCodR2, defaultHwForCategory(catForDefaults));
+    if (!nextOn && simInstance.selectedRobotIdx === 1) {
+      switchSelectedStudioRobot(0);
+    } else {
+      syncMultiRobotPills();
+    }
+  });
+
+  simRobo2TemplateEl.addEventListener('change', function () {
+    if (!simInstance || !this.value) return;
+    var parts = this.value.split('::');
+    var cat = categorias.find(function (x) { return x.id === parts[0]; });
+    var rb = cat && cat.robos[Number(parts[1])];
+    var cv = rb && rb.codigos && rb.codigos[Number(parts[2])];
+    if (!cv) return;
+    simInstance.setHardwareConfig(defaultHwForCategory(cat.id), 1, true);
+    simInstance.applyCodeToRobot(1, cv.codigo);
+    if (simInstance.selectedRobotIdx === 1) {
+      dlgCodigoEditor.value = cv.codigo;
+      refreshComentadoView();
+      renderSensorManagerUI(simInstance.getHardwareConfig(1));
+    }
+    this.value = '';
+  });
+
+  var btnAbrirSimDireto = document.getElementById('btnAbrirSimDireto');
+  if (btnAbrirSimDireto) {
+    btnAbrirSimDireto.addEventListener('click', function () {
+      var targetCat = categorias.find(function (x) { return x.id === 'futebol'; }) || categorias[0];
+      if (!targetCat) return;
+      activeCatId = targetCat.id;
+      var rIdx = targetCat.robos.findIndex(function (r) { return !r.semCodigo; });
+      if (rIdx === -1) rIdx = 0;
+      ensureRobotCodigos(targetCat.id, targetCat.robos[rIdx]);
+      dlgCodigo.showModal();
+      renderCodigoModal(rIdx, 0, false);
+    });
+  }
 
   document.getElementById('fecharCodigo').addEventListener('click', function () { dlgCodigo.close(); });
   document.getElementById('fecharFotos').addEventListener('click', function () { dlgFotos.close(); });
