@@ -215,90 +215,93 @@ main{padding:24px 0 40px}
 /* Modais / Popups de Código e Fotos */
 dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
-.modal.modal-cod{width:min(1480px,97vw);max-height:95vh}
-.modal-cod-body{padding:12px 15px;display:flex;flex-direction:column;gap:9px;max-height:calc(95vh - 56px);overflow:auto}
-.modal-cod-topo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.modal.modal-cod{width:min(1460px,96vw);max-height:95vh;overflow:hidden}
+.modal.modal-cod[open]{display:flex;flex-direction:column}
+.modal.modal-cod .modal-topo{flex-shrink:0;padding:10px 16px}
+.modal-cod-body{padding:10px 14px;display:flex;flex-direction:column;gap:7px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.modal-cod-body>*{flex-shrink:0}
+.modal-cod-topo-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .modal-cod-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.robo-ver-btn{padding:5px 10px;background:var(--sup-2);border:1px solid var(--linha);color:var(--tinta-2);font:600 11.5px var(--mono);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.robo-ver-btn{padding:4px 10px;background:var(--sup-2);border:1px solid var(--linha);color:var(--tinta-2);font:600 11.5px var(--mono);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
 .robo-ver-btn:hover{border-color:var(--rs-accent);color:var(--tinta)}
 .robo-ver-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
-.robo-ver-add{padding:5px 9px;background:transparent;border:1px dashed var(--fraca);color:var(--tinta-2);font:600 11px var(--mono);cursor:pointer}
+.robo-ver-add{padding:4px 9px;background:transparent;border:1px dashed var(--fraca);color:var(--tinta-2);font:600 11px var(--mono);cursor:pointer}
 .robo-ver-add:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
-.modal-cod-label{display:flex;flex-direction:column;gap:4px;font:600 11px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.04em}
-.modal-cod-note{width:100%;padding:6px 10px;background:var(--bg);border:1px solid var(--linha);border-left:3px solid var(--rs-accent);color:var(--tinta);font:12.5px/1.35 var(--sans);resize:vertical;min-height:40px}
+.modal-cod-label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font:600 10.5px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.04em}
+.modal-cod-note{width:100%;height:30px;padding:4px 9px;background:var(--bg);border:1px solid var(--linha);border-left:3px solid var(--rs-accent);color:var(--tinta);font:12px/1.35 var(--sans);resize:none}
 .modal-cod-note:focus{outline:none;border-color:var(--rs-accent)}
 
-.sim-robos-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--sup-2);border:1px solid var(--linha)}
-.sim-robo-pill{height:28px;padding:0 10px;background:var(--sup);border:1.5px solid var(--linha);color:var(--tinta-2);font:700 11.5px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.sim-robos-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 8px;background:var(--sup-2);border:1px solid var(--linha)}
+.sim-robo-pill{height:26px;padding:0 9px;background:var(--sup);border:1.5px solid var(--linha);color:var(--tinta-2);font:700 11px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .sim-robo-pill[hidden]{display:none}
 .sim-robo-pill .dot{width:8px;height:8px;border-radius:50%;background:#38BDF8}
 .sim-robo-pill.r2 .dot{background:#FB923C}
 .sim-robo-pill.ativo{border-color:#38BDF8;color:var(--tinta);background:color-mix(in srgb,#38BDF8 14%,var(--sup))}
 .sim-robo-pill.r2.ativo{border-color:#FB923C;background:color-mix(in srgb,#FB923C 14%,var(--sup))}
 
-.sim-studio{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1.08fr) 328px;gap:12px;align-items:stretch}
-@media(max-width:1240px){.sim-studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media(max-width:860px){.sim-studio{grid-template-columns:1fr}}
+.sim-studio{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1.08fr) 324px;gap:10px;align-items:stretch;flex:1;min-height:0}
+@media(max-width:1240px){.sim-studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:none}}
+@media(max-width:860px){.sim-studio{grid-template-columns:1fr;flex:none}}
 .sim-xray-col{min-width:0}
-.sim-xray-wrap{position:relative;width:100%;aspect-ratio:260/340;max-height:285px;background:#07111e;border:1px solid var(--linha);overflow:hidden}
-.sim-xray-canvas{width:100%;height:100%;display:block;touch-action:none}
-.sim-xray-info{padding:5px 8px;background:var(--sup-2);border:1px solid var(--linha);font:500 10.5px/1.35 var(--mono);color:var(--tinta-2)}
+.sim-xray-wrap{position:relative;width:100%;max-height:220px;background:#07111e;border:1px solid var(--linha);overflow:hidden;display:grid;place-items:center}
+.sim-xray-canvas{aspect-ratio:260/340;max-width:100%;max-height:218px;width:auto;height:auto;display:block;touch-action:none}
+.sim-xray-info{padding:4px 7px;background:var(--sup-2);border:1px solid var(--linha);font:500 10px/1.3 var(--mono);color:var(--tinta-2)}
 
-.sim-hw-box{padding:7px 8px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
-.sim-hw-row{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:6px;font:600 10.5px var(--mono);color:var(--fraca)}
-.sim-hw-row select{width:100%;height:25px;padding:0 5px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 10.5px var(--mono)}
+.sim-hw-box{padding:5px 7px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px}
+.sim-hw-row{display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:6px;font:600 10px var(--mono);color:var(--fraca)}
+.sim-hw-row select{width:100%;height:23px;padding:0 5px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 10px var(--mono)}
 
-.sim-energia-bar{padding:6px 9px;background:var(--sup-2);border:1px solid var(--linha);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:600 11px var(--mono);color:var(--tinta-2)}
-.sim-bat-esq{display:flex;align-items:center;gap:8px;flex:1;min-width:200px}
-.sim-bat-track{width:54px;height:11px;background:var(--bg);border:1px solid var(--linha);padding:1px;flex-shrink:0}
+.sim-energia-bar{padding:5px 8px;background:var(--sup-2);border:1px solid var(--linha);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:600 10.5px var(--mono);color:var(--tinta-2)}
+.sim-bat-esq{display:flex;align-items:center;gap:7px;flex:1;min-width:180px}
+.sim-bat-track{width:48px;height:10px;background:var(--bg);border:1px solid var(--linha);padding:1px;flex-shrink:0}
 .sim-bat-fill{height:100%;width:100%;background:var(--rs-green);transition:width .2s}
 .sim-bat-fill.baixa{background:#EF4444}
 
-.sim-sensor-manager{padding:7px 8px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:6px}
+.sim-sensor-manager{padding:6px 7px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px;flex:1;min-height:0}
 .sim-sensor-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
-.sim-sensor-list{display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto}
+.sim-sensor-list{display:flex;flex-direction:column;gap:4px;max-height:118px;overflow-y:auto;scrollbar-width:thin}
 .sim-sensor-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:4px;padding:4px 5px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta)}
 .sim-sensor-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sim-sensor-nome small{color:var(--rs-accent);font-weight:700}
 .sim-sensor-row select{height:22px;padding:0 3px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 10px var(--mono)}
 .sim-mini-btn{height:22px;padding:0 5px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);font:700 10px var(--mono);cursor:pointer}
 .sim-mini-btn:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
-.sim-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sim-col{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
 .sim-code-tabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--linha)}
-.sim-tab{padding:6px 12px;background:transparent;border:1px solid transparent;border-bottom:none;color:var(--fraca);font:600 11.5px var(--mono);cursor:pointer;margin-bottom:-1px;transition:color .15s,background .15s}
+.sim-tab{padding:5px 11px;background:transparent;border:1px solid transparent;border-bottom:none;color:var(--fraca);font:600 11px var(--mono);cursor:pointer;margin-bottom:-1px;transition:color .15s,background .15s}
 .sim-tab:hover{color:var(--tinta)}
 .sim-tab.ativo{background:var(--sup-2);border-color:var(--linha);color:var(--rs-accent)}
-.sim-code-pane{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.sim-code-pane{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}
 .sim-code-pane[hidden]{display:none}
-.sim-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 8px;background:var(--sup-2);border:1px solid var(--linha)}
-.sim-bar-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.sim-btn{height:28px;padding:0 9px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 11.5px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:border-color .15s,background .15s,color .15s}
+.sim-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:5px 7px;background:var(--sup-2);border:1px solid var(--linha)}
+.sim-bar-group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.sim-btn{height:26px;padding:0 8px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 11px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:border-color .15s,background .15s,color .15s}
 .sim-btn:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
 .sim-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
-.sim-btn-prim{height:28px;padding:0 11px;background:var(--rs-accent);border:1px solid var(--rs-accent);color:#fff;font:600 11.5px var(--mono);cursor:pointer}
+.sim-btn-prim{height:26px;padding:0 10px;background:var(--rs-accent);border:1px solid var(--rs-accent);color:#fff;font:600 11px var(--mono);cursor:pointer}
 .sim-btn-prim:hover{filter:brightness(.93)}
 .sim-check{display:inline-flex;align-items:center;gap:5px;font:600 11px var(--mono);color:var(--tinta-2);cursor:pointer;user-select:none}
-.sim-select{height:28px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 11.5px var(--mono)}
-.sim-editor{width:100%;flex:1;min-height:360px;max-height:54vh;padding:10px 12px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:400 12px/1.5 var(--mono);tab-size:2;resize:vertical}
+.sim-select{height:26px;padding:0 6px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 11px var(--mono)}
+.sim-editor{width:100%;flex:1;min-height:260px;max-height:52vh;padding:9px 11px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:400 12px/1.48 var(--mono);tab-size:2;resize:none;scrollbar-width:thin}
 .sim-editor:focus{outline:none;border-color:var(--rs-accent)}
 .sim-editor-comentado{border-left:3px solid var(--rs-blue);color:var(--tinta-2)}
-.sim-status{padding:6px 10px;background:var(--sup-2);border:1px solid var(--linha);border-left:3px solid var(--rs-green);font:500 11.5px var(--mono);color:var(--tinta-2)}
+.sim-status{padding:5px 9px;background:var(--sup-2);border:1px solid var(--linha);border-left:3px solid var(--rs-green);font:500 11px var(--mono);color:var(--tinta-2)}
 .sim-status.erro{border-left-color:#EF4444;color:#FCA5A5;background:color-mix(in srgb,#EF4444 10%,var(--sup-2))}
 :root:not([data-tema="escuro"]) .sim-status.erro{color:#B91C1C}
 
-.sim-canvas-wrap{position:relative;width:100%;aspect-ratio:520/340;background:#09101a;border:1px solid var(--linha);overflow:hidden}
-.sim-canvas{width:100%;height:100%;display:block;touch-action:none}
-.sim-legend{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:500 11px var(--mono);color:var(--fraca)}
-.sim-telemetria{padding:8px 10px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:7px}
-.sim-tele-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.sim-manobra{padding:2px 8px;background:var(--sup);border:1px solid var(--rs-accent);font:700 11px var(--mono);color:var(--rs-accent)}
-.sim-motores{display:flex;align-items:center;gap:10px;font:600 11px var(--mono);color:var(--tinta-2)}
-.sim-sensores{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.sim-sensor-chip{padding:2px 6px;border:1px solid var(--linha);background:var(--bg);font:600 10.5px var(--mono);color:var(--tinta-2)}
+.sim-canvas-wrap{position:relative;width:100%;max-height:262px;background:#09101a;border:1px solid var(--linha);overflow:hidden;display:grid;place-items:center}
+.sim-canvas{aspect-ratio:520/340;max-width:100%;max-height:260px;width:auto;height:auto;display:block;touch-action:none}
+.sim-legend{display:none}
+.sim-telemetria{padding:6px 9px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
+.sim-tele-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sim-manobra{padding:2px 7px;background:var(--sup);border:1px solid var(--rs-accent);font:700 10.5px var(--mono);color:var(--rs-accent)}
+.sim-motores{display:flex;align-items:center;gap:9px;font:600 10.5px var(--mono);color:var(--tinta-2)}
+.sim-sensores{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.sim-sensor-chip{padding:1px 5px;border:1px solid var(--linha);background:var(--bg);font:600 10px var(--mono);color:var(--tinta-2)}
 .sim-sensor-chip.branco{border-color:#38BDF8;color:#38BDF8;background:color-mix(in srgb,#38BDF8 14%,var(--bg))}
-.sim-serial-wrap{display:flex;flex-direction:column;gap:4px}
-.sim-serial-head{display:flex;align-items:center;justify-content:space-between;font:600 10.5px var(--mono);color:var(--fraca);text-transform:uppercase}
-.sim-serial{margin:0;height:96px;overflow:auto;padding:7px 9px;background:var(--bg);border:1px solid var(--linha);font:400 11px/1.4 var(--mono);color:var(--tinta-2);white-space:pre-wrap;word-break:break-word}
+.sim-serial-wrap{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0}
+.sim-serial-head{display:flex;align-items:center;justify-content:space-between;font:600 10px var(--mono);color:var(--fraca);text-transform:uppercase}
+.sim-serial{margin:0;height:68px;flex:1;min-height:56px;overflow:auto;padding:5px 8px;background:var(--bg);border:1px solid var(--linha);font:400 10.5px/1.35 var(--mono);color:var(--tinta-2);white-space:pre-wrap;word-break:break-word;scrollbar-width:thin}
 
 .modal.modal-fotos{width:min(760px,94vw)}
 .modal-fotos-grid{padding:16px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
@@ -475,10 +478,12 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="modal-cod-tabs" id="dlgCodigoTabs"></div>
       <div class="sim-bar-group">
         <button type="button" class="robo-ver-add" id="dlgNovaVersao">+ Nova versão</button>
+        <button type="button" class="sim-btn" id="dlgCodigoBaixar">Baixar .ino</button>
+        <button type="button" class="sim-btn-prim" id="dlgCodigoCopiar">Copiar código</button>
       </div>
     </div>
-    <label class="modal-cod-label">Comentário / Diferença da versão (salvo automaticamente)
-      <textarea class="modal-cod-note" id="dlgCodigoComentario" rows="2" placeholder="Adicione um comentário para diferenciar esta versão..."></textarea>
+    <label class="modal-cod-label"><span>Nota da versão</span>
+      <textarea class="modal-cod-note" id="dlgCodigoComentario" rows="1" placeholder="Comentário / diferença desta versão (salvo automaticamente)..."></textarea>
     </label>
 
     <div class="sim-robos-bar">
@@ -618,16 +623,11 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         <div class="sim-sensor-manager">
           <div class="sim-sensor-add">
             <select class="sim-select" id="simAddSensorSelect" aria-label="Escolher sensor com gasto energético"></select>
-            <button type="button" class="sim-btn-prim" id="simAddSensorBtn" style="height:28px;padding:0 8px">+ Sensor</button>
+            <button type="button" class="sim-btn-prim" id="simAddSensorBtn" style="height:26px;padding:0 8px">+ Sensor</button>
           </div>
           <div class="sim-sensor-list" id="simSensorList"></div>
         </div>
       </div>
-    </div>
-
-    <div class="modal-acoes">
-      <button type="button" class="btn-voltar" id="dlgCodigoBaixar">Baixar .ino</button>
-      <button type="button" class="btn-prim" id="dlgCodigoCopiar">Copiar código</button>
     </div>
   </div>
 </dialog>
