@@ -2630,6 +2630,246 @@
     ctx.restore();
   };
 
+  // ==================== 4. GERADOR DE ESQUEMA DE LIGAÇÃO (NANO / ESP32) ====================
+
+  var SCHEMATIC_BOARDS = {
+    nano: { id: 'nano', nome: 'Arduino Nano (5V)', curto: 'ARDUINO NANO', logicV: '5V', maxPinMa: 40, accent: '#38BDF8' },
+    esp32: { id: 'esp32', nome: 'ESP32 DevKit v1 (3.3V)', curto: 'ESP32 DEVKIT', logicV: '3.3V', maxPinMa: 20, accent: '#A78BFA' }
+  };
+
+  var SCHEMATIC_DRIVERS = {
+    l298n: { id: 'l298n', nome: 'Com Ponte H (L298N / Mini L298N)', curto: 'PONTE H L298N' },
+    afmotor: { id: 'afmotor', nome: 'Shield L293D (AFMotor)', curto: 'SHIELD L293D' },
+    none: { id: 'none', nome: 'Sem Ponte H (MOSFET + Diodo / Servo)', curto: 'SEM PONTE H' }
+  };
+
+  var ESP32_PIN_MAP = {
+    A0: 'GPIO32', A1: 'GPIO33', A2: 'GPIO34', A3: 'GPIO35',
+    A4: 'GPIO36', A5: 'GPIO39', A6: 'GPIO25', A7: 'GPIO26',
+    D2: 'GPIO4',  D3: 'GPIO16', D4: 'GPIO17', D5: 'GPIO27',
+    D6: 'GPIO14', D7: 'GPIO18', D8: 'GPIO19', D9: 'GPIO12',
+    D10: 'GPIO13', D11: 'GPIO21', D12: 'GPIO22', D13: 'GPIO23'
+  };
+
+  function mapPinForBoard(pinLabel, boardId) {
+    var norm = normalizePinLabel(pinLabel, true) || String(pinLabel || 'A0').toUpperCase();
+    if (boardId === 'esp32') {
+      return ESP32_PIN_MAP[norm] || 'GPIO4';
+    }
+    return norm;
+  }
+
+  function escSvg(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function generateWiringDiagram(opts) {
+    opts = opts || {};
+    var board = SCHEMATIC_BOARDS[opts.boardId] || SCHEMATIC_BOARDS.nano;
+    var driver = SCHEMATIC_DRIVERS[opts.driverId] || SCHEMATIC_DRIVERS.l298n;
+    var hw = opts.hwConfig || {};
+    var energy = opts.energy || {};
+    var meta = opts.codeMeta || {};
+
+    var driveSpec = DRIVES_BY_ID[hw.driveId] || DRIVES_LIST[0];
+    var motorSpec = MOTORS_BY_ID[hw.motorId] || MOTORS_LIST[0];
+    var batSpec = BATTERIES_BY_ID[hw.batteryId] || BATTERIES_LIST[1];
+    var sensors = Array.isArray(hw.sensors) ? hw.sensors : [];
+    var is4wd = driveSpec.motorCount === 4;
+
+    var warnings = [];
+    if (driver.id === 'none') {
+      warnings.push(
+        'Atenção elétrica: pinos do ' + board.nome + ' suportam no máximo ' + board.maxPinMa +
+        ' mA e não suportam força contra-eletromotriz. Nunca ligue motor DC direto no pino: use MOSFET N-Channel (IRLZ44N) + diodo flyback (1N5819) em 1 sentido (sem ré), Ponte H para frente/ré, ou Servo com 5V externo.'
+      );
+    }
+    if (board.id === 'esp32' && driver.id === 'afmotor') {
+      warnings.push(
+        'Incompatibilidade física: a Shield L293D (AFMotor) segue o formato e lógica 5V do Arduino Uno. No ESP32, prefira Ponte H L298N / TB6612FNG com lógica 3.3V.'
+      );
+    }
+    if (board.id === 'esp32') {
+      warnings.push(
+        'Lógica 3.3V no ESP32: alimente sensores IR em 3V3 quando possível. Para HC-SR04 (5V), use divisor resistivo (1kΩ + 2kΩ) no pino ECHO antes do GPIO.'
+      );
+    }
+
+    var pinListMotor = [];
+    if (driver.id === 'l298n') {
+      pinListMotor = [
+        { sig: 'IN1 (E+)', pin: mapPinForBoard('D5', board.id) },
+        { sig: 'IN2 (E-)', pin: mapPinForBoard('D6', board.id) },
+        { sig: 'IN3 (D+)', pin: mapPinForBoard('D9', board.id) },
+        { sig: 'IN4 (D-)', pin: mapPinForBoard('D10', board.id) }
+      ];
+    } else if (driver.id === 'afmotor') {
+      pinListMotor = [
+        { sig: 'M1 / M3', pin: board.id === 'nano' ? 'D11,D3' : 'SPI+PWM' },
+        { sig: 'LATCH 74HC', pin: board.id === 'nano' ? 'D4,D7,D8,D12' : '5V Shift' }
+      ];
+    } else {
+      pinListMotor = [
+        { sig: 'GATE E (PWM)', pin: mapPinForBoard('D5', board.id) },
+        { sig: 'GATE D (PWM)', pin: mapPinForBoard('D9', board.id) }
+      ];
+    }
+
+    var rowCount = Math.max(sensors.length, 3);
+    var svgH = Math.max(330, 128 + rowCount * 46);
+    var mcuX = 250, mcuW = 168, mcuY = 64, mcuH = svgH - 86;
+    var batX = 18, batY = 64, batW = 178, batH = 82;
+    var drvX = 18, drvY = 166, drvW = 178, drvH = Math.max(134, svgH - 188);
+    var senX = 474, senW = 188;
+
+    var parts = [];
+    parts.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 ' + svgH + '" role="img" aria-label="Esquema de ligação ' + escSvg(board.nome) + ' ' + escSvg(driver.nome) + '">');
+    parts.push('<defs><pattern id="schGrid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1e293b" stroke-width="0.7"/></pattern></defs>');
+    parts.push('<rect width="680" height="' + svgH + '" fill="#07111e"/>');
+    parts.push('<rect width="680" height="' + svgH + '" fill="url(#schGrid)"/>');
+
+    // Header
+    var loadTxt = energy && energy.totalMa ? (' · Carga est.: ' + energy.totalMa + ' mA') : '';
+    parts.push('<rect x="12" y="10" width="656" height="38" rx="4" fill="#0f1c2e" stroke="#1e293b"/>');
+    parts.push('<text x="24" y="27" fill="#f8fafc" font-family="monospace" font-size="11.5" font-weight="700">' + escSvg(board.nome) + ' + ' + escSvg(driver.nome) + '</text>');
+    parts.push('<text x="24" y="41" fill="#94a3b8" font-family="monospace" font-size="9.5">' + escSvg(driveSpec.nome) + ' · ' + escSvg(motorSpec.nome.split('(')[0].trim()) + ' · ' + sensors.length + ' sensor(es)' + escSvg(loadTxt) + '</text>');
+
+    // Battery box
+    parts.push('<rect x="' + batX + '" y="' + batY + '" width="' + batW + '" height="' + batH + '" rx="4" fill="#0d1a2c" stroke="#10b981" stroke-width="1.4"/>');
+    parts.push('<text x="' + (batX + 10) + '" y="' + (batY + 18) + '" fill="#34d399" font-family="monospace" font-size="10" font-weight="700">BATERIA</text>');
+    parts.push('<text x="' + (batX + 10) + '" y="' + (batY + 34) + '" fill="#e2e8f0" font-family="monospace" font-size="9.5">' + escSvg(batSpec.nome) + '</text>');
+    parts.push('<text x="' + (batX + 10) + '" y="' + (batY + 50) + '" fill="#94a3b8" font-family="monospace" font-size="9">' + batSpec.volts + 'V · ' + batSpec.mah + ' mAh</text>');
+    parts.push('<circle cx="' + (batX + batW) + '" cy="' + (batY + 26) + '" r="3.5" fill="#ef4444"/><text x="' + (batX + batW - 22) + '" y="' + (batY + 29) + '" fill="#fca5a5" font-family="monospace" font-size="8.5">V+</text>');
+    parts.push('<circle cx="' + (batX + batW) + '" cy="' + (batY + 56) + '" r="3.5" fill="#94a3b8"/><text x="' + (batX + batW - 28) + '" y="' + (batY + 59) + '" fill="#cbd5e1" font-family="monospace" font-size="8.5">GND</text>');
+
+    // Driver + Motors box
+    var drvColor = driver.id === 'none' ? '#f59e0b' : '#ff5a1f';
+    parts.push('<rect x="' + drvX + '" y="' + drvY + '" width="' + drvW + '" height="' + drvH + '" rx="4" fill="#0d1a2c" stroke="' + drvColor + '" stroke-width="1.4"/>');
+    parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 18) + '" fill="' + drvColor + '" font-family="monospace" font-size="10" font-weight="700">' + escSvg(driver.curto) + '</text>');
+    if (driver.id === 'l298n') {
+      parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 34) + '" fill="#cbd5e1" font-family="monospace" font-size="9">VMS ← Bat V+ · GND comum</text>');
+      parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 48) + '" fill="#cbd5e1" font-family="monospace" font-size="9">5V Out → VIN (' + board.logicV + ' reg.)</text>');
+    } else if (driver.id === 'afmotor') {
+      parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 34) + '" fill="#cbd5e1" font-family="monospace" font-size="9">EXT_PWR ← Bat V+ / GND</text>');
+      parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 48) + '" fill="#cbd5e1" font-family="monospace" font-size="9">Jumper PWR define alimentação</text>');
+    } else {
+      parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 34) + '" fill="#fde68a" font-family="monospace" font-size="9">2× IRLZ44N + 1N5819 (1 sent.)</text>');
+      parts.push('<text x="' + (drvX + 10) + '" y="' + (drvY + 48) + '" fill="#94a3b8" font-family="monospace" font-size="9">R gate 220Ω + Pull-down 10kΩ</text>');
+    }
+
+    // Motors sub-blocks inside Driver area
+    var motLabelE = (is4wd ? '2× Motor E (F+T)' : 'Motor E') + (driver.id === 'afmotor' ? ' [M1]' : '');
+    var motLabelD = (is4wd ? '2× Motor D (F+T)' : 'Motor D') + (driver.id === 'afmotor' ? ' [M3]' : '');
+    parts.push('<rect x="' + (drvX + 10) + '" y="' + (drvY + 64) + '" width="' + (drvW - 20) + '" height="26" rx="3" fill="#07111e" stroke="#334155"/>');
+    parts.push('<text x="' + (drvX + 18) + '" y="' + (drvY + 80) + '" fill="#38bdf8" font-family="monospace" font-size="9.5" font-weight="700">' + escSvg(motLabelE) + '</text>');
+    parts.push('<rect x="' + (drvX + 10) + '" y="' + (drvY + 96) + '" width="' + (drvW - 20) + '" height="26" rx="3" fill="#07111e" stroke="#334155"/>');
+    parts.push('<text x="' + (drvX + 18) + '" y="' + (drvY + 112) + '" fill="#38bdf8" font-family="monospace" font-size="9.5" font-weight="700">' + escSvg(motLabelD) + '</text>');
+
+    // Power wires Battery -> MCU & Driver
+    var pwrVInY = mcuY + 42;
+    var pwrGndY = mcuY + 62;
+    parts.push('<path d="M ' + (batX + batW) + ' ' + (batY + 26) + ' H 222 V ' + pwrVInY + ' H ' + mcuX + '" fill="none" stroke="#ef4444" stroke-width="1.8"/>');
+    parts.push('<path d="M 222 ' + (batY + 26) + ' V ' + (drvY + 26) + ' H ' + (drvX + drvW) + '" fill="none" stroke="#ef4444" stroke-width="1.8"/>');
+    parts.push('<circle cx="' + (drvX + drvW) + '" cy="' + (drvY + 26) + '" r="3.5" fill="#ef4444"/>');
+
+    parts.push('<path d="M ' + (batX + batW) + ' ' + (batY + 56) + ' H 212 V ' + pwrGndY + ' H ' + mcuX + '" fill="none" stroke="#94a3b8" stroke-width="1.6"/>');
+    parts.push('<path d="M 212 ' + (batY + 56) + ' V ' + (drvY + 42) + ' H ' + (drvX + drvW) + '" fill="none" stroke="#94a3b8" stroke-width="1.6"/>');
+    parts.push('<circle cx="' + (drvX + drvW) + '" cy="' + (drvY + 42) + '" r="3.5" fill="#94a3b8"/>');
+
+    // MCU center box
+    parts.push('<rect x="' + mcuX + '" y="' + mcuY + '" width="' + mcuW + '" height="' + mcuH + '" rx="5" fill="#0f1c2e" stroke="' + board.accent + '" stroke-width="1.8"/>');
+    parts.push('<text x="' + (mcuX + mcuW / 2) + '" y="' + (mcuY + 19) + '" text-anchor="middle" fill="' + board.accent + '" font-family="monospace" font-size="11" font-weight="700">' + escSvg(board.curto) + '</text>');
+    parts.push('<text x="' + (mcuX + mcuW / 2) + '" y="' + (mcuY + 31) + '" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="8.5">Lógica ' + escSvg(board.logicV) + ' · Máx ' + board.maxPinMa + 'mA/pino</text>');
+
+    parts.push('<circle cx="' + mcuX + '" cy="' + pwrVInY + '" r="3.5" fill="#ef4444"/><text x="' + (mcuX + 8) + '" y="' + (pwrVInY + 3) + '" fill="#fca5a5" font-family="monospace" font-size="8.5">VIN</text>');
+    parts.push('<circle cx="' + mcuX + '" cy="' + pwrGndY + '" r="3.5" fill="#94a3b8"/><text x="' + (mcuX + 8) + '" y="' + (pwrGndY + 3) + '" fill="#cbd5e1" font-family="monospace" font-size="8.5">GND</text>');
+
+    // Motor signal wires MCU <-> Driver
+    for (var mi = 0; mi < pinListMotor.length; mi++) {
+      var mPin = pinListMotor[mi];
+      var my = mcuY + 94 + mi * 26;
+      var dy = drvY + 62 + mi * 22;
+      if (dy > drvY + drvH - 12) dy = drvY + drvH - 12;
+      var laneX = 228 - mi * 6;
+      parts.push('<path d="M ' + (drvX + drvW) + ' ' + dy + ' H ' + laneX + ' V ' + my + ' H ' + mcuX + '" fill="none" stroke="#fb923c" stroke-width="1.4"/>');
+      parts.push('<circle cx="' + (drvX + drvW) + '" cy="' + dy + '" r="3" fill="#fb923c"/>');
+      parts.push('<circle cx="' + mcuX + '" cy="' + my + '" r="3" fill="#fb923c"/>');
+      parts.push('<text x="' + (mcuX + 8) + '" y="' + (my + 3) + '" fill="#fdba74" font-family="monospace" font-size="8.5">' + escSvg(mPin.pin + ' → ' + mPin.sig) + '</text>');
+    }
+
+    // Power rail indicators on MCU right side
+    var vccOutY = mcuY + 42;
+    var gndOutY = mcuY + 62;
+    parts.push('<circle cx="' + (mcuX + mcuW) + '" cy="' + vccOutY + '" r="3.5" fill="#ef4444"/><text x="' + (mcuX + mcuW - 8) + '" y="' + (vccOutY + 3) + '" text-anchor="end" fill="#fca5a5" font-family="monospace" font-size="8.5">' + escSvg(board.logicV) + ' VCC</text>');
+    parts.push('<circle cx="' + (mcuX + mcuW) + '" cy="' + gndOutY + '" r="3.5" fill="#94a3b8"/><text x="' + (mcuX + mcuW - 8) + '" y="' + (gndOutY + 3) + '" text-anchor="end" fill="#cbd5e1" font-family="monospace" font-size="8.5">GND</text>');
+    parts.push('<line x1="' + (mcuX + mcuW) + '" y1="' + vccOutY + '" x2="454" y2="' + vccOutY + '" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="3 3"/>');
+    parts.push('<line x1="' + (mcuX + mcuW) + '" y1="' + gndOutY + '" x2="462" y2="' + gndOutY + '" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>');
+
+    var rows = [
+      {
+        componente: 'Bateria',
+        pinoPlaca: 'VIN / GND',
+        conexao: batSpec.nome + ' → Regulador / Driver',
+        detalhe: batSpec.volts + 'V · ' + batSpec.mah + ' mAh'
+      },
+      {
+        componente: 'Atuação (' + driver.curto + ')',
+        pinoPlaca: pinListMotor.map(function (p) { return p.pin; }).join(', '),
+        conexao: driveSpec.nome + ' · ' + motorSpec.nome.split('(')[0].trim(),
+        detalhe: driver.id === 'none' ? 'MOSFET IRLZ44N + 1N5819 (PWM 1 sentido)' : (is4wd ? '2 motores por canal (E / D)' : '1 motor por canal (E / D)')
+      }
+    ];
+
+    if (sensors.length === 0) {
+      parts.push('<rect x="' + senX + '" y="94" width="' + senW + '" height="54" rx="4" fill="#0d1a2c" stroke="#334155" stroke-dasharray="4 4"/>');
+      parts.push('<text x="' + (senX + senW / 2) + '" y="125" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="10">Nenhum sensor ativo</text>');
+    } else {
+      for (var si = 0; si < sensors.length; si++) {
+        var sen = sensors[si];
+        var spec = SENSORS_BY_ID[sen.typeId] || SENSORS_LIST[0];
+        var boardPin = mapPinForBoard(sen.pin, board.id);
+        var modeShort = sen.mode === 'pulse' ? 'PUL' : (sen.mode === 'digital' ? 'DIG' : 'ANA');
+        var sy = 64 + si * 44;
+        var pinAnchorY = mcuY + 86 + si * 28;
+        if (pinAnchorY > mcuY + mcuH - 12) pinAnchorY = sy + 18;
+        var wireX = 432 + (si % 4) * 7;
+
+        parts.push('<path d="M ' + (mcuX + mcuW) + ' ' + pinAnchorY + ' H ' + wireX + ' V ' + (sy + 18) + ' H ' + senX + '" fill="none" stroke="' + spec.color + '" stroke-width="1.6"/>');
+        parts.push('<circle cx="' + (mcuX + mcuW) + '" cy="' + pinAnchorY + '" r="3" fill="' + spec.color + '"/>');
+        parts.push('<text x="' + (mcuX + mcuW - 8) + '" y="' + (pinAnchorY + 3) + '" text-anchor="end" fill="#e2e8f0" font-family="monospace" font-size="8.5">' + escSvg(boardPin) + '</text>');
+
+        parts.push('<rect x="' + senX + '" y="' + sy + '" width="' + senW + '" height="36" rx="4" fill="#0d1a2c" stroke="' + spec.color + '" stroke-width="1.4"/>');
+        parts.push('<circle cx="' + senX + '" cy="' + (sy + 18) + '" r="3" fill="' + spec.color + '"/>');
+        parts.push('<text x="' + (senX + 10) + '" y="' + (sy + 15) + '" fill="#f8fafc" font-family="monospace" font-size="9.5" font-weight="700">' + escSvg(spec.curto + ' · ' + sen.pin + (board.id === 'esp32' ? ' (' + boardPin + ')' : '')) + '</text>');
+        parts.push('<text x="' + (senX + 10) + '" y="' + (sy + 28) + '" fill="#94a3b8" font-family="monospace" font-size="8.5">' + escSvg(spec.nome.split('(')[0].trim()) + ' · ' + modeShort + ' · ' + spec.ma + 'mA</text>');
+
+        var extraPin = '';
+        if (sen.typeId === 'hcsr04' && meta && meta.trigPin) {
+          extraPin = ' + TRIG ' + mapPinForBoard(meta.trigPin, board.id);
+        }
+        rows.push({
+          componente: spec.nome,
+          pinoPlaca: boardPin + extraPin + (board.id === 'esp32' ? ' (cód: ' + sen.pin + ')' : ''),
+          conexao: 'VCC (' + (sen.typeId === 'hcsr04' ? '5V' : board.logicV) + ') + GND + Sinal (' + modeShort + ')',
+          detalhe: spec.ma + ' mA' + (spec.hasAngle ? ' · ' + (sen.angleDeg || 0) + '°' : '')
+        });
+      }
+    }
+
+    parts.push('</svg>');
+    return {
+      svg: parts.join(''),
+      rows: rows,
+      warnings: warnings,
+      boardName: board.nome,
+      driverName: driver.nome
+    };
+  }
+
   global.RoboStormCatalog = {
     SENSORS: SENSORS_LIST,
     MOTORS: MOTORS_LIST,
@@ -2643,4 +2883,9 @@
     generateCommentedArduino: generateCommentedArduino
   };
   global.RoboStormSimulator = RoboStormSimulator;
+  global.RoboStormSchematic = {
+    generateWiringDiagram: generateWiringDiagram,
+    BOARDS: SCHEMATIC_BOARDS,
+    DRIVERS: SCHEMATIC_DRIVERS
+  };
 })(window);
