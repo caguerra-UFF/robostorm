@@ -211,14 +211,39 @@
     var afRe = /\bAF_DCMotor\s+([A-Za-z_]\w*)\s*\(\s*(\d+)\s*(?:,[^)]*)?\)/g;
     var afm;
     while ((afm = afRe.exec(masked)) !== null) {
-      afMotorsList.push({ name: afm[1], ch: Number(afm[2]) || 1 });
+      var chNum = Number(afm[2]) || 1;
+      var mName = afm[1];
+      var mSide = (chNum === 1 || chNum === 2 || /E|esq|left|FL|RL|FE|TE/i.test(mName)) ? 'left' : 'right';
+      afMotorsList.push({ name: mName, ch: chNum, side: mSide });
     }
 
     var hasExtraHBridge = /\b(?:IN[5-8]|M[34][AB])\b/.test(masked);
     var hasBasicHBridge = /\b(?:IN[1-4]|M[12][AB])\b/.test(masked);
-    var detectedDriveId = (afMotorsList.length >= 3 || hasExtraHBridge)
+
+    var leftCount = 0;
+    var rightCount = 0;
+    if (afMotorsList.length > 0) {
+      afMotorsList.forEach(function (m) {
+        if (m.side === 'left') leftCount++;
+        else rightCount++;
+      });
+    } else if (hasBasicHBridge || hasExtraHBridge) {
+      if (/\b(?:IN1|IN2|M1A|M1B)\b/.test(masked)) leftCount++;
+      if (/\b(?:IN5|IN6|M3A|M3B)\b/.test(masked)) leftCount++;
+      if (/\b(?:IN3|IN4|M2A|M2B)\b/.test(masked)) rightCount++;
+      if (/\b(?:IN7|IN8|M4A|M4B)\b/.test(masked)) rightCount++;
+    }
+
+    var detectedMotorLayout = {
+      leftCount: leftCount,
+      rightCount: rightCount,
+      total: leftCount + rightCount,
+      afMotors: afMotorsList
+    };
+
+    var detectedDriveId = (leftCount >= 2 && rightCount >= 2)
       ? '4wd'
-      : ((afMotorsList.length >= 1 || hasBasicHBridge) ? '2wd' : null);
+      : (detectedMotorLayout.total >= 1 ? '2wd' : null);
 
     var motorPinSet = {};
     ['IN1', 'IN2', 'IN3', 'IN4', 'IN5', 'IN6', 'IN7', 'IN8', 'ENA', 'ENB', 'ENC', 'END', 'M1A', 'M1B', 'M2A', 'M2B', 'M3A', 'M3B', 'M4A', 'M4B', 'TRIG', 'trigPin', 'BUZZER', 'BUZ', 'buzzerPin'].forEach(function (mSym) {
@@ -374,7 +399,8 @@
       trigPin: trigPin,
       driver: driver,
       detectedDriveId: detectedDriveId,
-      motorCount: detectedDriveId === '4wd' ? 4 : 2,
+      detectedMotorLayout: detectedMotorLayout,
+      motorCount: detectedMotorLayout.total || 2,
       afMotorsCount: afMotorsList.length,
       hasExtraHBridge: hasExtraHBridge,
       detectedActuators: detectedActuators
@@ -1284,8 +1310,28 @@
     this._recomputeEnergy(r, 0);
   };
 
+  RoboStormSimulator.prototype._getEffectiveWheelCounts = function (r) {
+    if (r.driveCustomized) {
+      if (r.driveId === '4wd') return { left: 2, right: 2, frontAxle: false };
+      return { left: 1, right: 1, frontAxle: r.driveId === '2wd-dianteira' };
+    }
+    var m = r.meta && r.meta.detectedMotorLayout;
+    if (r.driveId === '4wd' && !r._autoDrive4wd && (!m || (m.leftCount === 1 && m.rightCount === 1))) {
+      return { left: 2, right: 2, frontAxle: false };
+    }
+    if (m && m.total > 0) {
+      return {
+        left: clamp(m.leftCount, 0, 2),
+        right: clamp(m.rightCount, 0, 2),
+        frontAxle: r.driveId === '2wd-dianteira'
+      };
+    }
+    if (r.driveId === '4wd') return { left: 2, right: 2, frontAxle: false };
+    return { left: 1, right: 1, frontAxle: r.driveId === '2wd-dianteira' };
+  };
+
   RoboStormSimulator.prototype._recomputeEnergy = function (r, dtSim) {
-    var drive = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
+    var wc = this._getEffectiveWheelCounts(r);
     var motor = MOTORS_BY_ID[r.motorId] || MOTORS_LIST[0];
     var bat = BATTERIES_BY_ID[r.batteryId] || BATTERIES_LIST[1];
 
@@ -1295,8 +1341,11 @@
       sensorsMa += sp ? sp.ma : 15;
     }
 
-    var avgPwr = (Math.abs(r.leftPower) + Math.abs(r.rightPower)) * 0.5;
-    var motorsMa = Math.round(drive.motorCount * (avgPwr * motor.stallMa + (avgPwr > 0.03 ? motor.idleMa : 0)));
+    var pL = Math.abs(r.leftPower);
+    var pR = Math.abs(r.rightPower);
+    var leftMa = wc.left * (pL * motor.stallMa + (pL > 0.03 ? motor.idleMa : 0));
+    var rightMa = wc.right * (pR * motor.stallMa + (pR > 0.03 ? motor.idleMa : 0));
+    var motorsMa = Math.round(leftMa + rightMa);
     var baseMa = 45;
     var totalMa = baseMa + sensorsMa + motorsMa;
 
@@ -1955,7 +2004,12 @@
     if (!compiled.ok) {
       r.running = false;
       r.maneuver = 'ERRO SINTAXE';
-      r.status = { ok: false, message: prefix + 'Erro de sintaxe: ' + compiled.error };
+      var errText = compiled.error || 'Erro desconhecido';
+      var dupMatch = String(errText).match(/Identifier\s+'([A-Za-z_]\w*)'\s+has already been declared/);
+      var friendlyErr = dupMatch
+        ? ("Variável '" + dupMatch[1] + "' declarada duas vezes — use nomes diferentes para cada motor/sensor (ex.: " + dupMatch[1] + "1 e " + dupMatch[1] + "2).")
+        : ('Erro de sintaxe: ' + errText);
+      r.status = { ok: false, message: prefix + friendlyErr };
       this._drawFrame();
       if (r.idx === this.selectedRobotIdx) {
         this._emitSelectedRobotUI();
@@ -2576,34 +2630,28 @@
 
     var lClr = wheelColor(r.leftPower);
     var rClr = wheelColor(r.rightPower);
+    var wc = this._getEffectiveWheelCounts(r);
 
-    if (r.driveId === '4wd') {
-      ctx.fillStyle = lClr;
+    ctx.fillStyle = lClr;
+    if (wc.left >= 2) {
       ctx.fillRect(-16, -21, 13, 5.5);
       ctx.fillRect(3, -21, 13, 5.5);
-      ctx.fillStyle = rClr;
+    } else if (wc.left === 1) {
+      ctx.fillRect(wc.frontAxle ? 1 : -16, -21, 16, 6);
+    }
+
+    ctx.fillStyle = rClr;
+    if (wc.right >= 2) {
       ctx.fillRect(-16, 15.5, 13, 5.5);
       ctx.fillRect(3, 15.5, 13, 5.5);
-    } else if (r.driveId === '2wd-dianteira') {
-      ctx.fillStyle = lClr;
-      ctx.fillRect(1, -21, 16, 6);
-      ctx.fillStyle = rClr;
-      ctx.fillRect(1, 15, 16, 6);
-      // Rear caster
+    } else if (wc.right === 1) {
+      ctx.fillRect(wc.frontAxle ? 1 : -16, 15, 16, 6);
+    }
+
+    if (wc.left < 2 || wc.right < 2) {
       ctx.fillStyle = '#94a3b8';
       ctx.beginPath();
-      ctx.arc(-12, 0, 3, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // 2wd-traseira
-      ctx.fillStyle = lClr;
-      ctx.fillRect(-16, -21, 16, 6);
-      ctx.fillStyle = rClr;
-      ctx.fillRect(-16, 15, 16, 6);
-      // Front caster
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.arc(12, 0, 3, 0, Math.PI * 2);
+      ctx.arc(wc.frontAxle ? -12 : 12, 0, 3, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -2771,6 +2819,12 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
+    var wcXray = this._getEffectiveWheelCounts(r);
+    var totalWheels = wcXray.left + wcXray.right;
+    var footerLabel = (wcXray.left !== wcXray.right || totalWheels === 1 || totalWheels === 3)
+      ? (totalWheels + (totalWheels === 1 ? ' MOTOR (' : ' MOTORES (') + wcXray.left + 'E + ' + wcXray.right + 'D)')
+      : drive.nome.toUpperCase();
+
     ctx.fillStyle = r.accentColor;
     ctx.font = '700 9.5px monospace';
     ctx.textAlign = 'left';
@@ -2778,7 +2832,7 @@
     ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
     ctx.textAlign = 'center';
     ctx.fillText('▲ FRENTE', XRAY_CX, 14);
-    ctx.fillText('▼ TRÁS (' + drive.nome.toUpperCase() + ')', XRAY_CX, XRAY_H - 7);
+    ctx.fillText('▼ TRÁS (' + footerLabel + ')', XRAY_CX, XRAY_H - 7);
 
     var s = XRAY_SCALE;
 
@@ -2806,31 +2860,26 @@
     var pL = Math.round(r.leftPower * 100) + '%';
     var pR = Math.round(r.rightPower * 100) + '%';
 
-    if (r.driveId === '4wd') {
+    if (wcXray.left >= 2) {
       drawXrayWheel(-18, 9.5, 13, r.leftPower, pL);
       drawXrayWheel(-18, -9.5, 13, r.leftPower, pL);
+    } else if (wcXray.left === 1) {
+      drawXrayWheel(-18, wcXray.frontAxle ? 9.5 : -9.5, 16, r.leftPower, pL);
+    }
+
+    if (wcXray.right >= 2) {
       drawXrayWheel(18, 9.5, 13, r.rightPower, pR);
       drawXrayWheel(18, -9.5, 13, r.rightPower, pR);
-    } else if (r.driveId === '2wd-dianteira') {
-      drawXrayWheel(-18, 9.5, 16, r.leftPower, pL);
-      drawXrayWheel(18, 9.5, 16, r.rightPower, pR);
-      // Caster traseiro
+    } else if (wcXray.right === 1) {
+      drawXrayWheel(18, wcXray.frontAxle ? 9.5 : -9.5, 16, r.rightPower, pR);
+    }
+
+    if (wcXray.left < 2 || wcXray.right < 2) {
       ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(XRAY_CX, XRAY_CY + 12 * s, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      drawXrayWheel(-18, -9.5, 16, r.leftPower, pL);
-      drawXrayWheel(18, -9.5, 16, r.rightPower, pR);
-      // Caster dianteiro
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(XRAY_CX, XRAY_CY - 12 * s, 9, 0, Math.PI * 2);
+      ctx.arc(XRAY_CX, wcXray.frontAxle ? (XRAY_CY + 12 * s) : (XRAY_CY - 12 * s), 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -2999,7 +3048,14 @@
     var motorSpec = MOTORS_BY_ID[hw.motorId] || MOTORS_LIST[0];
     var batSpec = BATTERIES_BY_ID[hw.batteryId] || BATTERIES_LIST[1];
     var sensors = Array.isArray(hw.sensors) ? hw.sensors : [];
-    var is4wd = driveSpec.motorCount === 4;
+    var mLay = meta && meta.detectedMotorLayout;
+    var useExactLayout = !hw.driveCustomized && mLay && mLay.total > 0 && !(driveSpec.motorCount === 4 && mLay.leftCount === 1 && mLay.rightCount === 1);
+    var lCnt = useExactLayout ? clamp(mLay.leftCount, 0, 2) : (driveSpec.motorCount === 4 ? 2 : 1);
+    var rCnt = useExactLayout ? clamp(mLay.rightCount, 0, 2) : (driveSpec.motorCount === 4 ? 2 : 1);
+    var is4wd = lCnt >= 2 && rCnt >= 2;
+    var driveHeaderLabel = (lCnt !== rCnt || (lCnt + rCnt) === 1 || (lCnt + rCnt) === 3)
+      ? ((lCnt + rCnt) + ((lCnt + rCnt) === 1 ? ' Motor (' : ' Motores (') + lCnt + 'E + ' + rCnt + 'D)')
+      : driveSpec.nome;
 
     var warnings = [];
     if (driver.id === 'none') {
@@ -3059,7 +3115,7 @@
     var loadTxt = energy && energy.totalMa ? (' · Carga est.: ' + energy.totalMa + ' mA') : '';
     parts.push('<rect x="12" y="10" width="656" height="38" rx="4" fill="#0f1c2e" stroke="#1e293b"/>');
     parts.push('<text x="24" y="27" fill="#f8fafc" font-family="monospace" font-size="11.5" font-weight="700">' + escSvg(board.nome) + ' + ' + escSvg(driver.nome) + '</text>');
-    parts.push('<text x="24" y="41" fill="#94a3b8" font-family="monospace" font-size="9.5">' + escSvg(driveSpec.nome) + ' · ' + escSvg(motorSpec.nome.split('(')[0].trim()) + ' · ' + sensors.length + ' sensor(es)' + escSvg(loadTxt) + '</text>');
+    parts.push('<text x="24" y="41" fill="#94a3b8" font-family="monospace" font-size="9.5">' + escSvg(driveHeaderLabel) + ' · ' + escSvg(motorSpec.nome.split('(')[0].trim()) + ' · ' + sensors.length + ' sensor(es)' + escSvg(loadTxt) + '</text>');
 
     // Battery box
     parts.push('<rect x="' + batX + '" y="' + batY + '" width="' + batW + '" height="' + batH + '" rx="4" fill="#0d1a2c" stroke="#10b981" stroke-width="1.4"/>');
@@ -3085,8 +3141,14 @@
     }
 
     // Motors sub-blocks inside Driver area
-    var motLabelE = (is4wd ? '2× Motor E (F+T)' : 'Motor E') + (driver.id === 'afmotor' ? ' [M1]' : '');
-    var motLabelD = (is4wd ? '2× Motor D (F+T)' : 'Motor D') + (driver.id === 'afmotor' ? ' [M3]' : '');
+    var chLeft = mLay && Array.isArray(mLay.afMotors)
+      ? mLay.afMotors.filter(function (m) { return m.side === 'left'; }).map(function (m) { return 'M' + m.ch; }).join(',')
+      : '';
+    var chRight = mLay && Array.isArray(mLay.afMotors)
+      ? mLay.afMotors.filter(function (m) { return m.side === 'right'; }).map(function (m) { return 'M' + m.ch; }).join(',')
+      : '';
+    var motLabelE = (lCnt === 0 ? 'Motor E: nenhum' : (lCnt >= 2 ? '2× Motor E' : '1× Motor E')) + (driver.id === 'afmotor' && lCnt > 0 ? (' [' + (chLeft || (lCnt >= 2 ? 'M1,M2' : 'M1')) + ']') : '');
+    var motLabelD = (rCnt === 0 ? 'Motor D: nenhum' : (rCnt >= 2 ? '2× Motor D' : '1× Motor D')) + (driver.id === 'afmotor' && rCnt > 0 ? (' [' + (chRight || (rCnt >= 2 ? 'M3,M4' : 'M3')) + ']') : '');
     parts.push('<rect x="' + (drvX + 10) + '" y="' + (drvY + 64) + '" width="' + (drvW - 20) + '" height="26" rx="3" fill="#07111e" stroke="#334155"/>');
     parts.push('<text x="' + (drvX + 18) + '" y="' + (drvY + 80) + '" fill="#38bdf8" font-family="monospace" font-size="9.5" font-weight="700">' + escSvg(motLabelE) + '</text>');
     parts.push('<rect x="' + (drvX + 10) + '" y="' + (drvY + 96) + '" width="' + (drvW - 20) + '" height="26" rx="3" fill="#07111e" stroke="#334155"/>');
@@ -3142,12 +3204,12 @@
       {
         componente: 'Atuação (' + driver.curto + ')',
         pinoPlaca: pinListMotor.map(function (p) { return p.pin; }).join(', '),
-        conexao: driveSpec.nome + ' · ' + motorSpec.nome.split('(')[0].trim(),
+        conexao: driveHeaderLabel + ' · ' + motorSpec.nome.split('(')[0].trim(),
         detalhe: driver.id === 'none'
           ? 'MOSFET IRLZ44N + 1N5819 (PWM 1 sentido)'
           : (meta && meta.hasExtraHBridge
-              ? '2× Ponte H / 4 canais (IN1–IN8)'
-              : (is4wd ? '2 motores por canal (E / D)' : '1 motor por canal (E / D)'))
+              ? '2× Ponte H / canais extras (IN1–IN8)'
+              : (lCnt + ' motor(es) E / ' + rCnt + ' motor(es) D'))
       }
     ];
 
