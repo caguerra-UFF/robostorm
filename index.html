@@ -1984,6 +1984,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       var baseHw = defaultHwForCategory(c.id);
       var savedHw = cv.hwConfig || {
         driveId: baseHw.driveId,
+        driveCustomized: false,
         motorId: baseHw.motorId,
         batteryId: baseHw.batteryId,
         sensorsCustomized: false
@@ -2101,7 +2102,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       ? window.RoboStormTranspiler.detectMetadata(code)
       : {};
     if (autoPickDriver) {
-      simSchDriverEl.value = meta.driver === 'AFMotor' ? 'afmotor' : 'l298n';
+      simSchDriverEl.value = /AFMotor/i.test(meta.driver || '') ? 'afmotor' : 'l298n';
     }
     var st = simInstance ? simInstance.getRobotState(simInstance.selectedRobotIdx) : null;
     var res = window.RoboStormSchematic.generateWiringDiagram({
@@ -2297,6 +2298,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       if (!simInstance) return;
       simInstance.setHardwareConfig({
         driveId: simHwDriveEl.value,
+        driveCustomized: sel === simHwDriveEl ? true : undefined,
         motorId: simHwMotorEl.value,
         batteryId: simHwBatteryEl.value
       });

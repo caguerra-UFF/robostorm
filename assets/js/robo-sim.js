@@ -146,9 +146,90 @@
     });
   }
 
+  function inferSensorFromHint(symName, pinLabel, accessMode) {
+    var nm = symName || '';
+    if (/bumper|fim|curso|chave|botao|button|switch|toque|colisao/i.test(nm)) {
+      return { typeId: 'bumper', mode: 'digital' };
+    }
+    if (/obs|e18|prox/i.test(nm)) {
+      return { typeId: 'e18d80', mode: accessMode === 'analog' ? 'analog' : 'digital' };
+    }
+    if (/tof|laser|vl53|lidar/i.test(nm)) {
+      return { typeId: 'vl53l0x', mode: accessMode === 'digital' ? 'digital' : 'analog' };
+    }
+    if (/qtr/i.test(nm)) {
+      return { typeId: 'qtr1a', mode: accessMode === 'digital' ? 'digital' : 'analog' };
+    }
+    if (/echo|ultra|sonar|\bus\b/i.test(nm) || accessMode === 'pulse') {
+      return { typeId: 'hcsr04', mode: 'pulse' };
+    }
+    if (accessMode === 'pullup') {
+      return { typeId: 'bumper', mode: 'digital' };
+    }
+    if (/^A[0-7]$/.test(pinLabel)) {
+      return { typeId: 'tcrt5000', mode: accessMode === 'digital' ? 'digital' : 'analog' };
+    }
+    return { typeId: 'tcrt5000', mode: 'digital' };
+  }
+
   function detectMetadata(rawSource) {
     var masked = stripCommentsAndMaskStrings(rawSource).code;
     var pinSet = {};
+    var symToPin = {};
+    var pinToSym = {};
+
+    function registerSym(sym, rawPin, preferAnalog) {
+      if (!sym) return;
+      var norm = normalizePinLabel(rawPin, preferAnalog);
+      if (!norm) return;
+      symToPin[sym] = norm;
+      if (!pinToSym[norm]) pinToSym[norm] = sym;
+    }
+
+    var defRe = /#\s*define\s+([A-Za-z_]\w*)\s+((?:A[0-7])|(?:D\d+)|\d+)\b/g;
+    var dm;
+    while ((dm = defRe.exec(masked)) !== null) {
+      registerSym(dm[1], dm[2], /^A[0-7]$/i.test(dm[2]));
+    }
+
+    var varPinRe = /\b(?:const\s+)?(?:int|byte|uint8_t)\s+([A-Za-z_]\w*)\s*=\s*((?:A[0-7])|(?:D\d+)|\d+)\b/g;
+    var vm;
+    while ((vm = varPinRe.exec(masked)) !== null) {
+      registerSym(vm[1], vm[2], /^A[0-7]$/i.test(vm[2]));
+    }
+
+    function resolveArgToPin(argStr, preferAnalog) {
+      var tok = String(argStr || '').trim();
+      if (!tok) return { pin: null, sym: '' };
+      if (/^LED_BUILTIN$/.test(tok)) return { pin: 'D13', sym: 'LED_BUILTIN' };
+      if (symToPin[tok]) return { pin: symToPin[tok], sym: tok };
+      var norm = normalizePinLabel(tok, preferAnalog);
+      return { pin: norm, sym: pinToSym[norm] || '' };
+    }
+
+    var afMotorsList = [];
+    var afRe = /\bAF_DCMotor\s+([A-Za-z_]\w*)\s*\(\s*(\d+)\s*(?:,[^)]*)?\)/g;
+    var afm;
+    while ((afm = afRe.exec(masked)) !== null) {
+      afMotorsList.push({ name: afm[1], ch: Number(afm[2]) || 1 });
+    }
+
+    var hasExtraHBridge = /\b(?:IN[5-8]|M[34][AB])\b/.test(masked);
+    var hasBasicHBridge = /\b(?:IN[1-4]|M[12][AB])\b/.test(masked);
+    var detectedDriveId = (afMotorsList.length >= 3 || hasExtraHBridge)
+      ? '4wd'
+      : ((afMotorsList.length >= 1 || hasBasicHBridge) ? '2wd' : null);
+
+    var motorPinSet = {};
+    ['IN1', 'IN2', 'IN3', 'IN4', 'IN5', 'IN6', 'IN7', 'IN8', 'ENA', 'ENB', 'ENC', 'END', 'M1A', 'M1B', 'M2A', 'M2B', 'M3A', 'M3B', 'M4A', 'M4B', 'TRIG', 'trigPin', 'BUZZER', 'BUZ', 'buzzerPin'].forEach(function (mSym) {
+      if (symToPin[mSym]) motorPinSet[symToPin[mSym]] = true;
+    });
+
+    var trigPin = symToPin.TRIG || symToPin.trigPin || null;
+    if (!trigPin) {
+      var trigMatch = masked.match(/\b(?:TRIG|trigPin)\s*=\s*(D?\d+)/);
+      if (trigMatch) trigPin = normalizePinLabel(trigMatch[1], false);
+    }
 
     var arrMatch = masked.match(/\bsensores\s*\[\s*[^\]]*\]\s*=\s*\{([\s\S]*?)\}\s*;/);
     var loopArrMatch = masked.match(/for\s*\([^;]*;\s*[A-Za-z_]\w*\s*<\s*(\d+)\s*;[^)]*\)\s*\{[\s\S]*?\banalogRead\s*\(\s*sensores\s*\[/);
@@ -183,18 +264,120 @@
 
     var sensorPins = Object.keys(pinSet).map(Number).sort(function (a, b) { return a - b; });
     var hasUltrasonic = /\bpulseIn\b|\bTRIG\b|\bECHO\b/i.test(masked);
-    var echoMatch = masked.match(/\b(?:ECHO|echoPin)\s*=\s*(D?\d+)/);
-    var echoPinLabel = echoMatch ? normalizePinLabel(echoMatch[1], false) : 'D12';
-    var driver = /\bAF_DCMotor\b/.test(masked)
+    var echoPinLabel = symToPin.ECHO || symToPin.echoPin || null;
+    if (!echoPinLabel) {
+      var echoMatch = masked.match(/\b(?:ECHO|echoPin)\s*=\s*(D?\d+)/);
+      echoPinLabel = echoMatch ? normalizePinLabel(echoMatch[1], false) : 'D12';
+    }
+
+    var sensorByPin = {};
+    var detectedSensors = [];
+    function upsertSensor(pinLabel, symName, accessMode) {
+      if (!pinLabel || motorPinSet[pinLabel]) return;
+      var guessed = inferSensorFromHint(symName || pinToSym[pinLabel] || '', pinLabel, accessMode);
+      if (sensorByPin[pinLabel]) {
+        if (sensorByPin[pinLabel].mode !== 'pulse' && guessed.typeId === 'bumper') {
+          sensorByPin[pinLabel].typeId = 'bumper';
+          sensorByPin[pinLabel].mode = 'digital';
+        }
+        return;
+      }
+      var entry = {
+        pin: pinLabel,
+        typeId: guessed.typeId,
+        mode: guessed.mode,
+        sym: symName || pinToSym[pinLabel] || ''
+      };
+      sensorByPin[pinLabel] = entry;
+      detectedSensors.push(entry);
+    }
+
+    // 1. Analog pins (A0-A7)
+    for (var si = 0; si < sensorPins.length; si++) {
+      var aPin = 'A' + sensorPins[si];
+      upsertSensor(aPin, pinToSym[aPin] || '', 'analog');
+    }
+
+    // 2. Ultrasonic pulseIn(...)
+    var pulseRe = /\bpulseIn\s*\(\s*([A-Za-z0-9_]+)\s*,/g;
+    var pm;
+    while ((pm = pulseRe.exec(masked)) !== null) {
+      var pRes = resolveArgToPin(pm[1], false);
+      if (pRes.pin) {
+        echoPinLabel = pRes.pin;
+        upsertSensor(pRes.pin, pRes.sym || 'ECHO', 'pulse');
+      }
+    }
+    if (hasUltrasonic && !sensorByPin[echoPinLabel]) {
+      upsertSensor(echoPinLabel || 'D12', 'ECHO', 'pulse');
+    }
+
+    // 3. digitalRead(...)
+    var digRe = /\bdigitalRead\s*\(\s*([A-Za-z0-9_]+)\s*\)/g;
+    var dr;
+    while ((dr = digRe.exec(masked)) !== null) {
+      var dRes = resolveArgToPin(dr[1], false);
+      if (dRes.pin && (!sensorByPin[dRes.pin])) {
+        upsertSensor(dRes.pin, dRes.sym, 'digital');
+      }
+    }
+
+    // 4. pinMode(arg, INPUT_PULLUP | INPUT)
+    var pmRe = /\bpinMode\s*\(\s*([A-Za-z0-9_]+)\s*,\s*(INPUT_PULLUP|INPUT)\s*\)/g;
+    var pmm;
+    while ((pmm = pmRe.exec(masked)) !== null) {
+      var mRes = resolveArgToPin(pmm[1], false);
+      if (mRes.pin) {
+        upsertSensor(mRes.pin, mRes.sym, pmm[2] === 'INPUT_PULLUP' ? 'pullup' : 'digital');
+      }
+    }
+
+    // 5. Extra basic actuators (LED / Buzzer)
+    var detectedActuators = [];
+    var actByKey = {};
+    function addActuator(type, pinLabel, symName) {
+      if (!pinLabel) return;
+      var k = type + ':' + pinLabel;
+      if (actByKey[k]) return;
+      actByKey[k] = true;
+      detectedActuators.push({ type: type, pin: pinLabel, name: symName || '' });
+    }
+    var toneRe = /\btone\s*\(\s*([A-Za-z0-9_]+)/g;
+    var tm;
+    while ((tm = toneRe.exec(masked)) !== null) {
+      var tRes = resolveArgToPin(tm[1], false);
+      if (tRes.pin) addActuator('buzzer', tRes.pin, tRes.sym || 'Buzzer');
+    }
+    var dwRe = /\b(?:digitalWrite|analogWrite)\s*\(\s*([A-Za-z0-9_]+)/g;
+    var dwm;
+    while ((dwm = dwRe.exec(masked)) !== null) {
+      var argName = dwm[1];
+      if (/^LED_BUILTIN$/i.test(argName) || /^LED/i.test(argName)) {
+        var lRes = resolveArgToPin(argName, false);
+        if (lRes.pin) addActuator('led', lRes.pin, lRes.sym || 'LED');
+      } else if (/BUZ/i.test(argName)) {
+        var bRes = resolveArgToPin(argName, false);
+        if (bRes.pin) addActuator('buzzer', bRes.pin, bRes.sym || 'Buzzer');
+      }
+    }
+
+    var driver = afMotorsList.length > 0
       ? 'AFMotor (Shield L293D)'
-      : (/\bIN1\b/.test(masked) ? 'Ponte H (L298N)' : 'Genérico');
+      : (hasBasicHBridge || hasExtraHBridge ? 'Ponte H (L298N)' : 'Genérico');
 
     return {
       sensorPins: sensorPins,
-      sensorCount: sensorPins.length,
+      sensorCount: detectedSensors.length,
+      detectedSensors: detectedSensors,
       hasUltrasonic: hasUltrasonic,
       echoPinLabel: echoPinLabel || 'D12',
-      driver: driver
+      trigPin: trigPin,
+      driver: driver,
+      detectedDriveId: detectedDriveId,
+      motorCount: detectedDriveId === '4wd' ? 4 : 2,
+      afMotorsCount: afMotorsList.length,
+      hasExtraHBridge: hasExtraHBridge,
+      detectedActuators: detectedActuators
     };
   }
 
@@ -404,7 +587,7 @@
     var runtimeHeader =
       'const { HIGH, LOW, INPUT, OUTPUT, INPUT_PULLUP, FORWARD, BACKWARD, BRAKE, RELEASE, ' +
       'A0, A1, A2, A3, A4, A5, A6, A7, LED_BUILTIN, PI, ' +
-      'Serial, pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, ' +
+      'Serial, pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, tone, noTone, ' +
       'millis, micros, constrain, map, abs, min, max, sq, sqrt, pow, sin, cos, tan, random, randomSeed } = __hw;\n' +
       (dPinDefs.length ? 'const ' + dPinDefs.join(', ') + ';\n' : '');
 
@@ -417,12 +600,22 @@
       '    IN2: typeof IN2 !== "undefined" ? IN2 : undefined,\n' +
       '    IN3: typeof IN3 !== "undefined" ? IN3 : undefined,\n' +
       '    IN4: typeof IN4 !== "undefined" ? IN4 : undefined,\n' +
+      '    IN5: typeof IN5 !== "undefined" ? IN5 : undefined,\n' +
+      '    IN6: typeof IN6 !== "undefined" ? IN6 : undefined,\n' +
+      '    IN7: typeof IN7 !== "undefined" ? IN7 : undefined,\n' +
+      '    IN8: typeof IN8 !== "undefined" ? IN8 : undefined,\n' +
       '    ENA: typeof ENA !== "undefined" ? ENA : undefined,\n' +
       '    ENB: typeof ENB !== "undefined" ? ENB : undefined,\n' +
+      '    ENC: typeof ENC !== "undefined" ? ENC : undefined,\n' +
+      '    END: typeof END !== "undefined" ? END : undefined,\n' +
       '    M1A: typeof M1A !== "undefined" ? M1A : undefined,\n' +
       '    M1B: typeof M1B !== "undefined" ? M1B : undefined,\n' +
       '    M2A: typeof M2A !== "undefined" ? M2A : undefined,\n' +
       '    M2B: typeof M2B !== "undefined" ? M2B : undefined,\n' +
+      '    M3A: typeof M3A !== "undefined" ? M3A : undefined,\n' +
+      '    M3B: typeof M3B !== "undefined" ? M3B : undefined,\n' +
+      '    M4A: typeof M4A !== "undefined" ? M4A : undefined,\n' +
+      '    M4B: typeof M4B !== "undefined" ? M4B : undefined,\n' +
       '    TRIG: typeof TRIG !== "undefined" ? TRIG : (typeof trigPin !== "undefined" ? trigPin : undefined),\n' +
       '    ECHO: typeof ECHO !== "undefined" ? ECHO : (typeof echoPin !== "undefined" ? echoPin : undefined)\n' +
       '  })\n' +
@@ -586,18 +779,79 @@
 
   function buildSensorsFromMeta(meta, legacyOffsets) {
     var list = [];
+    var detected = (meta && Array.isArray(meta.detectedSensors) && meta.detectedSensors.length) ? meta.detectedSensors : null;
+    if (detected) {
+      var irEntries = detected.filter(function (d) { return d.typeId === 'tcrt5000' || d.typeId === 'qtr1a'; });
+      var distEntries = detected.filter(function (d) { return d.typeId === 'hcsr04' || d.typeId === 'vl53l0x' || d.typeId === 'e18d80'; });
+      var touchEntries = detected.filter(function (d) { return d.typeId === 'bumper'; });
+
+      irEntries.forEach(function (d, idx) {
+        var aMatch = /^A([0-7])$/.exec(d.pin);
+        var savedOff = aMatch && legacyOffsets ? legacyOffsets[Number(aMatch[1])] : null;
+        var defOff = defaultLayoutOffset(idx, irEntries.length, 'linha');
+        list.push({
+          uid: nextUid(),
+          typeId: d.typeId,
+          pin: d.pin,
+          mode: d.mode || 'analog',
+          fwd: savedOff && typeof savedOff.fwd === 'number' ? clamp(savedOff.fwd, -28, 32) : defOff.fwd,
+          lat: savedOff && typeof savedOff.lat === 'number' ? clamp(savedOff.lat, -28, 28) : defOff.lat,
+          angleDeg: 0,
+          lastAnalog: 900,
+          lastDigital: 1,
+          lastCm: 120,
+          badgeText: d.mode === 'digital' ? 'HIGH(P)' : '900'
+        });
+      });
+
+      distEntries.forEach(function (d, idx) {
+        var span = distEntries.length > 1 ? (idx - (distEntries.length - 1) / 2) * 14 : 0;
+        list.push({
+          uid: nextUid(),
+          typeId: d.typeId,
+          pin: d.pin,
+          mode: d.mode || (d.typeId === 'e18d80' ? 'digital' : (d.typeId === 'vl53l0x' ? 'analog' : 'pulse')),
+          fwd: 24,
+          lat: Math.round(span * 10) / 10,
+          angleDeg: 0,
+          lastAnalog: 500,
+          lastDigital: 0,
+          lastCm: 120,
+          badgeText: d.typeId === 'e18d80' ? 'LIVRE' : '120cm'
+        });
+      });
+
+      touchEntries.forEach(function (d, idx) {
+        var spanT = touchEntries.length > 1 ? (idx - (touchEntries.length - 1) / 2) * 18 : 0;
+        list.push({
+          uid: nextUid(),
+          typeId: 'bumper',
+          pin: d.pin,
+          mode: 'digital',
+          fwd: 26,
+          lat: Math.round(spanT * 10) / 10,
+          angleDeg: 0,
+          lastAnalog: 0,
+          lastDigital: 0,
+          lastCm: 120,
+          badgeText: 'LIVRE'
+        });
+      });
+      return list;
+    }
+
     var pins = (meta && meta.sensorPins) ? meta.sensorPins : [];
     for (var i = 0; i < pins.length; i++) {
       var p = pins[i];
-      var savedOff = legacyOffsets && legacyOffsets[p];
-      var defOff = defaultLayoutOffset(i, pins.length, 'linha');
+      var savedOffLegacy = legacyOffsets && legacyOffsets[p];
+      var defOffLegacy = defaultLayoutOffset(i, pins.length, 'linha');
       list.push({
         uid: nextUid(),
         typeId: 'tcrt5000',
         pin: 'A' + p,
         mode: 'analog',
-        fwd: savedOff && typeof savedOff.fwd === 'number' ? clamp(savedOff.fwd, -28, 32) : defOff.fwd,
-        lat: savedOff && typeof savedOff.lat === 'number' ? clamp(savedOff.lat, -28, 28) : defOff.lat,
+        fwd: savedOffLegacy && typeof savedOffLegacy.fwd === 'number' ? clamp(savedOffLegacy.fwd, -28, 32) : defOffLegacy.fwd,
+        lat: savedOffLegacy && typeof savedOffLegacy.lat === 'number' ? clamp(savedOffLegacy.lat, -28, 28) : defOffLegacy.lat,
         angleDeg: 0,
         lastAnalog: 900,
         lastDigital: 1,
@@ -655,6 +909,8 @@
       trail: [],
 
       driveId: '2wd-traseira',
+      driveCustomized: false,
+      _autoDrive4wd: false,
       motorId: 'tt200',
       batteryId: 'lipo_3s_850',
       usedMah: 0,
@@ -1164,6 +1420,7 @@
     var r = this._targetRobot(idx);
     return {
       driveId: r.driveId,
+      driveCustomized: r.driveCustomized,
       motorId: r.motorId,
       batteryId: r.batteryId,
       sensorsCustomized: r.sensorsCustomized,
@@ -1184,6 +1441,7 @@
   RoboStormSimulator.prototype.setHardwareConfig = function (cfg, idx, silent) {
     var r = this._targetRobot(idx);
     if (!cfg || typeof cfg !== 'object') return;
+    if (cfg.driveCustomized !== undefined) r.driveCustomized = Boolean(cfg.driveCustomized);
     if (cfg.driveId && DRIVES_BY_ID[cfg.driveId]) r.driveId = cfg.driveId;
     if (cfg.motorId && MOTORS_BY_ID[cfg.motorId]) r.motorId = cfg.motorId;
     if (cfg.batteryId && BATTERIES_BY_ID[cfg.batteryId]) {
@@ -1292,14 +1550,11 @@
   RoboStormSimulator.prototype.syncSensorsFromCode = function (idx) {
     var r = this._targetRobot(idx);
     r.sensorsCustomized = false;
-    var meta = detectMetadata(r.code || '');
-    r.meta = meta;
-    r.sensors = buildSensorsFromMeta(meta, r.legacyOffsets);
-    this._refreshAllRobotSensors(r);
-    this._updateRobotStatusBanner(r);
-    this._notifyHwChanged(r);
-    this._emitSelectedRobotUI();
-    this._drawFrame();
+    r.driveCustomized = false;
+    this.applyCodeToRobot(r.idx, r.code || '');
+    if (r.idx === 0) {
+      this.onSensorLayoutChange(this.getSensorOffsets(), false);
+    }
   };
 
   RoboStormSimulator.prototype._notifyHwChanged = function (r) {
@@ -1657,11 +1912,41 @@
     r.leftPower = 0;
     r.rightPower = 0;
 
+    var prevMeta = r.meta || {};
     var compiled = transpileArduino(code);
     r.meta = compiled.meta;
 
+    if (!r.driveCustomized && compiled.meta && compiled.meta.detectedDriveId) {
+      if (compiled.meta.detectedDriveId === '4wd') {
+        r.driveId = '4wd';
+        r._autoDrive4wd = true;
+      } else if (compiled.meta.detectedDriveId === '2wd' && r.driveId === '4wd' && r._autoDrive4wd) {
+        r.driveId = '2wd-traseira';
+        r._autoDrive4wd = false;
+      }
+    }
+
     if (!r.sensorsCustomized) {
       r.sensors = buildSensorsFromMeta(compiled.meta, r.legacyOffsets);
+    } else if (compiled.meta && Array.isArray(compiled.meta.detectedSensors)) {
+      var prevPinsMap = {};
+      (prevMeta.detectedSensors || []).forEach(function (d) { prevPinsMap[d.pin] = true; });
+      var currPinsMap = {};
+      r.sensors.forEach(function (s) { currPinsMap[s.pin] = true; });
+      compiled.meta.detectedSensors.forEach(function (d) {
+        if (!prevPinsMap[d.pin] && !currPinsMap[d.pin]) {
+          currPinsMap[d.pin] = true;
+          r.sensors.push(cloneSensorItem({
+            uid: nextUid(),
+            typeId: d.typeId,
+            pin: d.pin,
+            mode: d.mode,
+            fwd: d.typeId === 'bumper' ? 26 : (d.typeId === 'hcsr04' || d.typeId === 'vl53l0x' || d.typeId === 'e18d80' ? 24 : 22),
+            lat: 0,
+            angleDeg: 0
+          }));
+        }
+      });
     }
     this._refreshAllRobotSensors(r);
 
@@ -1751,16 +2036,21 @@
 
       var afList = Object.keys(afMotors).map(function (k) { return afMotors[k]; });
       if (afList.length > 0) {
-        var l = 0;
-        var rt = 0;
+        var sumL = 0, cntL = 0;
+        var sumR = 0, cntR = 0;
         afList.forEach(function (m) {
           var dir = m.mode === 1 ? 1 : (m.mode === 2 ? -1 : 0);
           var pwr = dir * (clamp(m.speed, 0, 255) / 255);
-          if (m.ch === 1 || m.ch === 2 || /E|esq|left/i.test(m.name)) l = pwr;
-          else rt = pwr;
+          if (m.ch === 1 || m.ch === 2 || /E|esq|left|FL|RL|FE|TE/i.test(m.name)) {
+            sumL += pwr;
+            cntL++;
+          } else {
+            sumR += pwr;
+            cntR++;
+          }
         });
-        r.leftPower = l;
-        r.rightPower = rt;
+        r.leftPower = cntL ? clamp(sumL / cntL, -1, 1) : 0;
+        r.rightPower = cntR ? clamp(sumR / cntR, -1, 1) : 0;
         self._updateManeuverLabel(r);
         return;
       }
@@ -1778,8 +2068,25 @@
       var v3 = pinState[in3] || 0;
       var v4 = pinState[in4] || 0;
 
-      r.leftPower = clamp(((v1 - v2) / 255) * ena, -1, 1);
-      r.rightPower = clamp(((v3 - v4) / 255) * enb, -1, 1);
+      var leftP = ((v1 - v2) / 255) * ena;
+      var rightP = ((v3 - v4) / 255) * enb;
+
+      var in5 = exportedPins.IN5 !== undefined ? exportedPins.IN5 : exportedPins.M3A;
+      var in6 = exportedPins.IN6 !== undefined ? exportedPins.IN6 : exportedPins.M3B;
+      if (in5 !== undefined && in6 !== undefined) {
+        var enc = exportedPins.ENC !== undefined ? (pinState[exportedPins.ENC] !== undefined ? pinState[exportedPins.ENC] : 255) / 255 : 1;
+        leftP = (leftP + (((pinState[in5] || 0) - (pinState[in6] || 0)) / 255) * enc) * 0.5;
+      }
+
+      var in7 = exportedPins.IN7 !== undefined ? exportedPins.IN7 : exportedPins.M4A;
+      var in8 = exportedPins.IN8 !== undefined ? exportedPins.IN8 : exportedPins.M4B;
+      if (in7 !== undefined && in8 !== undefined) {
+        var end = exportedPins.END !== undefined ? (pinState[exportedPins.END] !== undefined ? pinState[exportedPins.END] : 255) / 255 : 1;
+        rightP = (rightP + (((pinState[in7] || 0) - (pinState[in8] || 0)) / 255) * end) * 0.5;
+      }
+
+      r.leftPower = clamp(leftP, -1, 1);
+      r.rightPower = clamp(rightP, -1, 1);
       self._updateManeuverLabel(r);
     }
 
@@ -1872,25 +2179,38 @@
       },
 
       digitalRead: function (pin) {
-        var labelD = normalizePinLabel(pin, false);
-        var labelA = normalizePinLabel(pin, true);
-        var sensor = findSensorByPinLabel(labelD) || findSensorByPinLabel(labelA);
+        var label = normalizePinLabel(pin, false);
+        var sensor = findSensorByPinLabel(label);
         if (sensor) {
           var aMatch = sensor.pin.match(/^A([0-7])$/);
           if (aMatch) everReadAnalogPins[Number(aMatch[1])] = true;
           self._evaluateSensor(r, sensor);
           return sensor.lastDigital;
         }
-        if (labelA && /^A([0-7])$/.test(labelA) && !r.sensorsCustomized) {
-          var idx = Number(labelA.slice(1));
+        if (label && /^A([0-7])$/.test(label) && !r.sensorsCustomized) {
+          var idx = Number(label.slice(1));
           everReadAnalogPins[idx] = true;
-          var newS = cloneSensorItem({ uid: nextUid(), typeId: 'tcrt5000', pin: labelA, mode: 'digital', fwd: 22, lat: 0, angleDeg: 0 });
+          var newS = cloneSensorItem({ uid: nextUid(), typeId: 'tcrt5000', pin: label, mode: 'digital', fwd: 22, lat: 0, angleDeg: 0 });
           r.sensors.push(newS);
           self._evaluateSensor(r, newS);
           return newS.lastDigital;
         }
+        if (label && /^D([2-9]|1[0-3])$/.test(label) && !r.sensorsCustomized && outputOrder.indexOf(pin) === -1) {
+          var newD = cloneSensorItem({ uid: nextUid(), typeId: 'tcrt5000', pin: label, mode: 'digital', fwd: 22, lat: 0, angleDeg: 0 });
+          r.sensors.push(newD);
+          self._refreshAllRobotSensors(r);
+          self._evaluateSensor(r, newD);
+          self._updateRobotStatusBanner(r);
+          if (r.idx === self.selectedRobotIdx) {
+            self.onHardwareChange(self.getHardwareConfig(r.idx), r.idx);
+          }
+          return newD.lastDigital;
+        }
         return pinState[pin] ? 1 : 0;
       },
+
+      tone: function () {},
+      noTone: function () {},
 
       pulseIn: function (pin) {
         var label = normalizePinLabel(pin, false);
@@ -2707,9 +3027,12 @@
         { sig: 'IN3 (D+)', pin: mapPinForBoard('D9', board.id) },
         { sig: 'IN4 (D-)', pin: mapPinForBoard('D10', board.id) }
       ];
+      if (meta && meta.hasExtraHBridge) {
+        pinListMotor.push({ sig: 'IN5–IN8 (4WD)', pin: board.id === 'nano' ? 'D2–D4,D7' : 'GPIO4,16..18' });
+      }
     } else if (driver.id === 'afmotor') {
       pinListMotor = [
-        { sig: 'M1 / M3', pin: board.id === 'nano' ? 'D11,D3' : 'SPI+PWM' },
+        { sig: is4wd ? 'M1,M2 / M3,M4' : 'M1 / M3', pin: board.id === 'nano' ? 'D11,D3,D5,D6' : 'SPI+PWM' },
         { sig: 'LATCH 74HC', pin: board.id === 'nano' ? 'D4,D7,D8,D12' : '5V Shift' }
       ];
     } else {
@@ -2820,9 +3143,25 @@
         componente: 'Atuação (' + driver.curto + ')',
         pinoPlaca: pinListMotor.map(function (p) { return p.pin; }).join(', '),
         conexao: driveSpec.nome + ' · ' + motorSpec.nome.split('(')[0].trim(),
-        detalhe: driver.id === 'none' ? 'MOSFET IRLZ44N + 1N5819 (PWM 1 sentido)' : (is4wd ? '2 motores por canal (E / D)' : '1 motor por canal (E / D)')
+        detalhe: driver.id === 'none'
+          ? 'MOSFET IRLZ44N + 1N5819 (PWM 1 sentido)'
+          : (meta && meta.hasExtraHBridge
+              ? '2× Ponte H / 4 canais (IN1–IN8)'
+              : (is4wd ? '2 motores por canal (E / D)' : '1 motor por canal (E / D)'))
       }
     ];
+
+    if (meta && Array.isArray(meta.detectedActuators)) {
+      meta.detectedActuators.forEach(function (act) {
+        var bPin = mapPinForBoard(act.pin, board.id);
+        rows.push({
+          componente: act.type === 'buzzer' ? 'Buzzer' : 'LED Indicador',
+          pinoPlaca: bPin + (board.id === 'esp32' ? ' (cód: ' + act.pin + ')' : ''),
+          conexao: act.type === 'buzzer' ? 'Sinal tone() + GND' : 'Resistor 220Ω + GND',
+          detalhe: act.name || (act.type === 'buzzer' ? 'Áudio/Alerta' : 'Sinalização')
+        });
+      });
+    }
 
     if (sensors.length === 0) {
       parts.push('<rect x="' + senX + '" y="94" width="' + senW + '" height="54" rx="4" fill="#0d1a2c" stroke="#334155" stroke-dasharray="4 4"/>');
