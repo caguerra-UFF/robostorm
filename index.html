@@ -292,6 +292,23 @@ dialog.modal::backdrop{background:rgba(8,16,28,.65)}
 .camp-lista li{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--tinta-2)}
 .camp-pos{min-width:34px;padding:2px 6px;text-align:center;background:var(--sup-2);border:1px solid var(--linha);font:600 11.5px var(--mono);color:var(--rs-accent)}
 @media(max-width:720px){.camp-grade{grid-template-columns:1fr}}
+/* Cards de categoria: painel do robo */
+.grade .card{background:linear-gradient(180deg,var(--tint),var(--sup));border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.grade .card .cat-foto{border-radius:8px}
+.grade .card .meta{opacity:.8}
+.grade .card .titulo-linha h3{font-size:20px}
+.card-stats{display:grid;grid-template-columns:1fr auto;gap:12px;padding-top:2px}
+.card-stats small{display:block;font:500 10.5px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.06em}
+.card-stats b{font:700 15px var(--disp);color:var(--tinta)}
+.card-stats-dir{text-align:right}
+.card-barra{display:block;height:6px;background:var(--soft);margin-top:5px;border-radius:3px;overflow:hidden}
+.card-barra i{display:block;height:100%;background:var(--line)}
+.add-card{border-radius:12px}
+.medalha{position:relative;flex:0 0 13px;width:13px;height:13px;margin:4px -2px 0 -4px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.28),0 1px 2px rgba(0,0,0,.35);opacity:.92}
+.medalha::before{content:"";position:absolute;left:3px;top:-5px;width:7px;height:6px;background:linear-gradient(90deg,#2b4c9b 50%,#c0392b 50%);clip-path:polygon(0 0,100% 0,75% 100%,25% 100%);opacity:.85}
+.medalha.ouro{background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.7) 0 14%,transparent 42%),linear-gradient(135deg,#f7dd7a,#c8971e)}
+.medalha.prata{background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.8) 0 14%,transparent 42%),linear-gradient(135deg,#eef1f5,#9aa3ad)}
+.medalha.bronze{background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55) 0 14%,transparent 42%),linear-gradient(135deg,#e7a873,#9b5a2c)}
 
 footer{border-top:1px solid var(--linha);background:var(--sup-2);padding:18px 0;font-size:13px;color:var(--fraca)}
 footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap}
@@ -303,11 +320,9 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 <header class="topo">
   <div class="caixa">
     <div>
-      <div class="eyebrow">Equipe de Robótica · Gestão de Acervo Técnico</div>
+      <div class="eyebrow">Equipe de Robótica</div>
       <h1>RoboStorm</h1>
-      <p>Categorias de competição, robôs, modelos 3D (.stl), códigos e especificações.</p>
     </div>
-    <div class="topo-badge">ACERVO · ROBOSTORM</div>
   </div>
 </header>
 
@@ -318,7 +333,6 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="secao-cabecalho">
         <h2 class="secao-titulo">Categorias de Competição</h2>
         <div class="secao-dir">
-          <span class="secao-tag" id="hubCount">3 categorias</span>
           <button type="button" class="tema" id="btnTema" aria-pressed="true">
             <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
             <svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
@@ -338,10 +352,10 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
           <article class="camp-card">
             <div class="camp-topo"><h3>TJR Regional</h3><span class="camp-sub">Angra dos Reis · 2026</span></div>
             <ul class="camp-lista">
-              <li><span class="camp-pos">1º</span><span>Cabo de guerra</span></li>
-              <li><span class="camp-pos">2º</span><span>Sumô</span></li>
-              <li><span class="camp-pos">2º</span><span>Corrida autônoma</span></li>
-              <li><span class="camp-pos">3º</span><span>Corrida autônoma</span></li>
+              <li><span class="camp-pos">1º</span><span class="medalha ouro" aria-hidden="true"></span><span>Cabo de guerra</span></li>
+              <li><span class="camp-pos">2º</span><span class="medalha prata" aria-hidden="true"></span><span>Sumô</span></li>
+              <li><span class="camp-pos">2º</span><span class="medalha prata" aria-hidden="true"></span><span>Corrida autônoma</span></li>
+              <li><span class="camp-pos">3º</span><span class="medalha bronze" aria-hidden="true"></span><span>Corrida autônoma</span></li>
             </ul>
           </article>
           <article class="camp-card">
@@ -353,16 +367,16 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
           <article class="camp-card">
             <div class="camp-topo"><h3>MRC Nacional</h3><span class="camp-sub">Etapa nacional</span></div>
             <ul class="camp-lista">
-              <li><span class="camp-pos">2º</span><span>Cabo de guerra</span></li>
-              <li><span class="camp-pos">3º</span><span>Seguidor de linha</span></li>
-              <li><span class="camp-pos">3º</span><span>Desafio surpresa</span></li>
+              <li><span class="camp-pos">2º</span><span class="medalha prata" aria-hidden="true"></span><span>Cabo de guerra</span></li>
+              <li><span class="camp-pos">3º</span><span class="medalha bronze" aria-hidden="true"></span><span>Seguidor de linha</span></li>
+              <li><span class="camp-pos">3º</span><span class="medalha bronze" aria-hidden="true"></span><span>Desafio surpresa</span></li>
             </ul>
           </article>
           <article class="camp-card">
             <div class="camp-topo"><h3>RoboSummit</h3><span class="camp-sub">Angra dos Reis · 2025</span></div>
             <ul class="camp-lista">
-              <li><span class="camp-pos">1º</span><span>Seguidor de linha</span></li>
-              <li><span class="camp-pos">3º</span><span>Seguidor de linha</span></li>
+              <li><span class="camp-pos">1º</span><span class="medalha ouro" aria-hidden="true"></span><span>Seguidor de linha</span></li>
+              <li><span class="camp-pos">3º</span><span class="medalha bronze" aria-hidden="true"></span><span>Seguidor de linha</span></li>
             </ul>
           </article>
         </div>
@@ -1475,14 +1489,11 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   var activeCatId = null;
 
   function renderHub() {
-    document.getElementById('hubCount').textContent = categorias.length + (categorias.length === 1 ? ' categoria' : ' categorias');
+    var hc = document.getElementById('hubCount'); if (hc) hc.textContent = categorias.length + (categorias.length === 1 ? ' categoria' : ' categorias');
     var grid = document.getElementById('hubGrid');
     var html = categorias.map(function (c) {
       return '<article class="card ' + c.classe + '" data-cat-id="' + c.id + '">' +
         '<div class="meta"><span>' + c.num + '</span><span>' + c.codigo + '</span></div>' +
-        '<div class="cabeca"><span class="simbolo">' + c.sigla + '</span><span class="icone" aria-hidden="true">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16"/><path d="M9 9h6v6H9z"/></svg>' +
-        '</span></div>' +
         '<div class="cat-foto">' + (c.fotoImg ? '<img src="' + c.fotoImg + '" alt="' + c.nome + '" loading="lazy">' : (c.fotoSvg || SVG_TRACK)) + '</div>' +
         '<div class="titulo-linha"><h3>' + c.nome + '</h3>' +
           '<button type="button" class="btn-detalhes" data-toggle="det-' + c.id + '" aria-expanded="false">Detalhes</button>' +
@@ -1494,7 +1505,12 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             '<div><dt>Código</dt><dd>' + c.codigo + '</dd></div>' +
           '</dl>' +
         '</div></div>' +
-        '<div class="rodape-card"><span>Peso máx.: ' + c.peso + ' · ' + c.robos.length + ' robô(s)</span><span class="seta-card">→</span></div>' +
+        (function () {
+          var g = parseFloat(String(c.peso).replace(',', '.'));
+          var barra = isNaN(g) ? '' : '<i class="card-barra"><i style="width:' + Math.min(100, g / 30) + '%"></i></i>';
+          return '<div class="card-stats"><div><small>Peso máx.</small><b>' + c.peso + '</b>' + barra + '</div>' +
+            '<div class="card-stats-dir"><small>Robôs</small><b>' + c.robos.length + '</b></div></div>';
+        })() +
       '</article>';
     }).join('');
     html += '<button type="button" class="add-card" id="btnAddCat">' +
