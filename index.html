@@ -1492,22 +1492,13 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     var grid = document.getElementById('hubGrid');
     var html = categorias.map(function (c) {
       return '<article class="card ' + c.classe + '" data-cat-id="' + c.id + '">' +
-        '<div class="meta"><span>' + c.num + '</span><span>' + c.codigo + '</span></div>' +
+        '<div class="meta"><span>' + c.num + '</span></div>' +
         '<div class="cat-foto">' + (c.fotoImg ? '<img src="' + c.fotoImg + '" alt="' + c.nome + '" loading="lazy">' : (c.fotoSvg || SVG_TRACK)) + '</div>' +
         '<div class="titulo-linha"><h3>' + c.nome + '</h3>' +
-          '<button type="button" class="btn-detalhes" data-toggle="det-' + c.id + '" aria-expanded="false">Detalhes</button>' +
         '</div>' +
-        '<div class="detalhes-painel" id="det-' + c.id + '" hidden><div class="detalhes-corpo">' +
-          '<p style="margin:0;font-size:13px;color:var(--tinta-2)">' + c.resumo + '</p>' +
-          '<dl class="specs-grid">' +
-            '<div><dt>Peso máx.</dt><dd>' + c.peso + '</dd></div>' +
-            '<div><dt>Código</dt><dd>' + c.codigo + '</dd></div>' +
-          '</dl>' +
-        '</div></div>' +
         (function () {
           var g = parseFloat(String(c.peso).replace(',', '.'));
-          var barra = isNaN(g) ? '' : '<i class="card-barra"><i style="width:' + Math.min(100, g / 30) + '%"></i></i>';
-          return '<div class="card-stats"><div><small>Peso máx.</small><b>' + c.peso + '</b>' + barra + '</div>' +
+          return '<div class="card-stats"><div><small>Peso máx.</small><b>' + c.peso + '</b></div>' +
             '<div class="card-stats-dir"><small>Robôs</small><b>' + c.robos.length + '</b></div></div>';
         })() +
       '</article>';
@@ -1531,7 +1522,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     activeCatId = catId;
     document.getElementById('hubView').hidden = true;
     document.getElementById('catView').hidden = false;
-    document.getElementById('catTitulo').textContent = c.nome + ' (' + c.codigo + ')';
+    document.getElementById('catTitulo').textContent = c.nome;
     document.getElementById('catMeta').textContent = 'Peso máx.: ' + c.peso + ' · ' + c.robos.length + ' robô(s)';
     var grid = document.getElementById('robosGrid');
     grid.innerHTML = c.robos.map(function (r, idx) {
