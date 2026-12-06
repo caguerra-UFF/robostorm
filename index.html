@@ -64,6 +64,9 @@ header.topo .caixa{display:flex;justify-content:space-between;align-items:center
 .eyebrow{font:700 11.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#FFA07A}
 header.topo h1{font:700 clamp(30px,4vw,42px)/1.05 var(--disp);letter-spacing:-.02em;margin:6px 0 4px}
 header.topo p{margin:0;color:#CBD5E1;font-size:14px}
+.topo-logos{display:flex;align-items:center;gap:14px;background:#fff;padding:8px 14px;box-shadow:0 6px 22px rgba(0,0,0,.3)}
+.topo-logos img{height:56px;width:auto;display:block}
+.topo-logos i{width:1.5px;height:44px;background:#cbd5e1}
 .topo-badge{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);padding:8px 14px;font:600 12px var(--mono);color:#E2E8F0}
 
 main{padding:24px 0 40px}
@@ -323,6 +326,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="eyebrow">Equipe de Robótica</div>
       <h1>RoboStorm</h1>
     </div>
+    <div class="topo-logos"><img src="assets/img/logo_robostorm.png" alt="RoboStorm"><i></i><img src="assets/img/logo_ufci_rj.png" alt="UFCI RJ"></div>
   </div>
 </header>
 
@@ -1610,7 +1614,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         : '';
 
       return '<article class="card robo-card ' + c.classe + '" data-robo-idx="' + idx + '">' +
-        '<div class="meta"><span>' + String(idx + 1).padStart(2, '0') + '</span><span>' + escHtml(r.codigo) + '</span></div>' +
+        '<div class="meta"><span>' + String(idx + 1).padStart(2, '0') + '</span></div>' +
         capaHtml +
         '<div class="titulo-linha"><h3>' + escHtml(r.nome) + '</h3><span class="mono" style="font-size:12px">' + escHtml(r.peso) + '</span></div>' +
         '<p class="robo-notas" title="' + escHtml(r.info || '') + '">' + escHtml(r.info || '') + '</p>' +
