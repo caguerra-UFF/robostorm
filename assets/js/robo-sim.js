@@ -1043,6 +1043,7 @@
     this.lastPaintPt = null;
     this.xrayDragUid = null;
     this.xrayHoverUid = null;
+    this.overlayRenderer = null;
 
     this.lastSerialFlush = 0;
     this.lastTelemetryFlush = 0;
@@ -1398,6 +1399,69 @@
     }, this);
   };
 
+  RoboStormSimulator.prototype.setOverlayRenderer = function (fn) {
+    this.overlayRenderer = typeof fn === 'function' ? fn : null;
+    this._drawFrame();
+  };
+
+  RoboStormSimulator.prototype.sampleFloorLuminance = function (x, y) {
+    return this._sampleFloorLuminance(x, y);
+  };
+
+  RoboStormSimulator.prototype.raycastDistanceCm = function (x, y, theta, maxCm, ignoreRoboIdx) {
+    var dummy = { idx: ignoreRoboIdx === 0 || ignoreRoboIdx === 1 ? ignoreRoboIdx : -1 };
+    return this._raycastDistanceCm(dummy, x, y, theta, maxCm);
+  };
+
+  RoboStormSimulator.prototype.getArenaInfo = function () {
+    var self = this;
+    return {
+      width: ARENA_W,
+      height: ARENA_H,
+      preset: this.preset,
+      obstacles: this.obstacles.map(function (o) {
+        return { x: o.x, y: o.y, w: o.w, h: o.h, label: o.label };
+      }),
+      initialPose: function (roboIdx, twoRobots) {
+        return initialPoseForPreset(self.preset, roboIdx, Boolean(twoRobots));
+      }
+    };
+  };
+
+  RoboStormSimulator.prototype.placeRobotsForDuel = function (codeR1, codeR2) {
+    var r1 = this.robots[0];
+    var r2 = this.robots[1];
+    r2.enabled = true;
+    this.obstacles = initialObstaclesForPreset(this.preset, true);
+
+    var p0, p1;
+    if (this.preset === 'segue-linha') {
+      p0 = { x: 160, y: 76, theta: 0 };
+      p1 = { x: 215, y: 76, theta: 0 };
+    } else if (this.preset === 'resgate') {
+      p0 = { x: 64, y: 245, theta: -Math.PI / 2 };
+      p1 = { x: 64, y: 202, theta: -Math.PI / 2 };
+    } else {
+      p0 = initialPoseForPreset(this.preset, 0, true);
+      p1 = initialPoseForPreset(this.preset, 1, true);
+    }
+
+    r1.x = p0.x; r1.y = p0.y; r1.theta = p0.theta; r1.trail = []; r1.usedMah = 0;
+    r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = []; r2.usedMah = 0;
+
+    if (typeof codeR1 === 'string') this.applyCodeToRobot(0, codeR1);
+    else this.applyCodeToRobot(0, r1.code || '');
+
+    if (typeof codeR2 === 'string') this.applyCodeToRobot(1, codeR2);
+    else this.applyCodeToRobot(1, r2.code || '');
+
+    this.paused = false;
+    this._recomputeEnergy(r1, 0);
+    this._recomputeEnergy(r2, 0);
+    this._emitSelectedRobotUI();
+    this._drawFrame();
+  };
+
   // ==================== HARDWARE & MULTI-ROBÔ PUBLIC API ====================
 
   RoboStormSimulator.prototype.selectRobot = function (idx) {
@@ -1406,6 +1470,7 @@
     this.robot = this.robots[target];
     this.xrayDragUid = null;
     this.xrayHoverUid = null;
+    this.overlayRenderer = null;
     this._emitSelectedRobotUI();
     this._drawFrame();
     this.onRobotSelect(target);
@@ -2773,6 +2838,15 @@
     this._drawSingleRobotOnArena(ctx, this.robots[0], this.selectedRobotIdx === 0, both);
     if (both) {
       this._drawSingleRobotOnArena(ctx, this.robots[1], this.selectedRobotIdx === 1, true);
+    }
+
+    if (this.overlayRenderer) {
+      ctx.save();
+      try {
+        this.overlayRenderer(ctx, this);
+      } finally {
+        ctx.restore();
+      }
     }
 
     ctx.restore();

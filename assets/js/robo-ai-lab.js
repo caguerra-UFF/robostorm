@@ -1,0 +1,1508 @@
+(function (global) {
+  'use strict';
+
+  var STORAGE_API_KEY = 'robostorm_gemini_api_key';
+  var STORAGE_MODEL = 'robostorm_gemini_model';
+  var ARENA_W = 520;
+  var ARENA_H = 340;
+  var WHEELBASE = 34;
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ==================== 1. EXTRAÇÃO E REESCRITA DE PARÂMETROS ====================
+
+  function boundsForParam(name, val) {
+    var lo, hi, isFloat = String(val).indexOf('.') !== -1;
+    if (/limite|limiar|thresh/i.test(name)) {
+      lo = 120; hi = 880; isFloat = false;
+    } else if (/velocidade|vel|speed|pwm/i.test(name)) {
+      lo = 50; hi = 255; isFloat = false;
+    } else if (/tempo|delay|ms|wait/i.test(name)) {
+      lo = 40; hi = 900; isFloat = false;
+    } else if (/ganho|kp|ki|kd|erro|piso/i.test(name)) {
+      lo = 1; hi = isFloat ? 40 : 250;
+    } else if (/dist|cm|alcance/i.test(name)) {
+      lo = 8; hi = 140; isFloat = false;
+    } else {
+      var absV = Math.max(10, Math.abs(val));
+      lo = isFloat ? Math.max(0.05, val * 0.2) : Math.max(1, Math.round(val - absV * 0.8));
+      hi = isFloat ? Math.max(val * 2.5, 5) : Math.round(val + absV * 1.2);
+    }
+    return { min: Math.min(lo, val), max: Math.max(hi, val), isFloat: isFloat };
+  }
+
+  function extractTunableParams(code) {
+    var src = String(code || '');
+    var seen = {};
+    var params = [];
+
+    // Variáveis numéricas ajustáveis (velocidade, ganho, kp, limite, tempo, dist)
+    var varRe = /(^[ \t]*(?:int|float|double|long)\s+([A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?)\s*;)/gm;
+    var m;
+    while ((m = varRe.exec(src)) !== null) {
+      var full = m[1];
+      var name = m[2];
+      var val = Number(m[3]);
+      if (!isFinite(val) || seen[name]) continue;
+      if (!/^(?:vel|velocidade|ganho|kp|ki|kd|limite|limiar|tempo|dist|alvo|pot|forca|giro)/i.test(name)) continue;
+      seen[name] = true;
+      var b = boundsForParam(name, val);
+      params.push({
+        kind: 'var',
+        name: name,
+        initial: val,
+        min: b.min,
+        max: b.max,
+        isFloat: b.isFloat
+      });
+    }
+
+    // Fallback: se o código tiver menos de 2 variáveis nomeadas, captura os primeiros delay(X)
+    if (params.length < 2) {
+      var delRe = /\bdelay\s*\(\s*(\d{2,4})\s*\)/g;
+      var dm;
+      var idx = 0;
+      while ((dm = delRe.exec(src)) !== null && params.length < 5) {
+        idx++;
+        var dv = Number(dm[1]);
+        var dName = 'delay_' + idx;
+        params.push({
+          kind: 'delay',
+          delayIndex: idx - 1,
+          name: dName,
+          initial: dv,
+          min: 40,
+          max: 850,
+          isFloat: false
+        });
+      }
+    }
+    return params;
+  }
+
+  function applyParamsToCode(code, paramsList, valuesMap, noteText) {
+    var out = String(code || '');
+    var varOverrides = {};
+    var delayOverrides = {};
+
+    (paramsList || []).forEach(function (p) {
+      if (valuesMap[p.name] === undefined) return;
+      var raw = valuesMap[p.name];
+      var formatted = p.isFloat ? Number(raw).toFixed(2) : String(Math.round(raw));
+      if (p.kind === 'var') varOverrides[p.name] = formatted;
+      else if (p.kind === 'delay') delayOverrides[p.delayIndex] = formatted;
+    });
+
+    out = out.replace(/(^[ \t]*(?:int|float|double|long)\s+)([A-Za-z_]\w*)(\s*=\s*)(-?\d+(?:\.\d+)?)(\s*;)/gm,
+      function (all, pre, name, eq, oldVal, tail) {
+        if (varOverrides[name] !== undefined) return pre + name + eq + varOverrides[name] + tail;
+        return all;
+      });
+
+    if (Object.keys(delayOverrides).length > 0) {
+      var di = 0;
+      out = out.replace(/(\bdelay\s*\(\s*)(\d{2,4})(\s*\))/g, function (all, pre, oldV, tail) {
+        var repl = delayOverrides[di] !== undefined ? pre + delayOverrides[di] + tail : all;
+        di++;
+        return repl;
+      });
+    }
+
+    out = out.replace(/^\/\/ \[IA RoboStorm\][^\n]*\n?/gm, '');
+    if (noteText) {
+      out = '// [IA RoboStorm] ' + noteText + '\n' + out;
+    }
+    return out;
+  }
+
+  // ==================== 2. KERNEL RÁPIDO DE AVALIAÇÃO / ENXAME ====================
+
+  function normalizePinLabel(pinArg, preferAnalog) {
+    if (pinArg === undefined || pinArg === null || pinArg === false) return null;
+    if (typeof pinArg === 'string') {
+      var up = pinArg.trim().toUpperCase();
+      if (/^A[0-7]$/.test(up)) return up;
+      if (/^D([0-9]|1[0-3])$/.test(up)) return up;
+      var asNum = Number(up);
+      if (!isNaN(asNum)) pinArg = asNum;
+      else return null;
+    }
+    var n = Number(pinArg);
+    if (isNaN(n)) return null;
+    if (n >= 14 && n <= 21) return 'A' + (n - 14);
+    if (preferAnalog && n >= 0 && n <= 7) return 'A' + n;
+    if (n >= 0 && n <= 13) return 'D' + n;
+    return null;
+  }
+
+  function buildVirtualAgents(compiled, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, poseFn) {
+    var sensorsSpec = (hwCfg && Array.isArray(hwCfg.sensors)) ? hwCfg.sensors : [];
+    var agents = [];
+    for (var i = 0; i < popCount; i++) {
+      var vec = {};
+      if (i === 0) {
+        paramsList.forEach(function (p) { vec[p.name] = p.initial; });
+      } else if (i === 1 && eliteVec) {
+        paramsList.forEach(function (p) { vec[p.name] = eliteVec[p.name]; });
+      } else {
+        var center = eliteVec || baseVec;
+        paramsList.forEach(function (p) {
+          var v = center[p.name];
+          if (Math.random() < mutRate || paramsList.length <= 2) {
+            var span = (p.max - p.min) * mutStrength;
+            var sign = (i % 2 === 0) ? 1 : -1;
+            var delta = (Math.random() * 2 - 1) * span * 0.7 + sign * span * 0.15;
+            v = clamp(v + delta, p.min, p.max);
+          }
+          vec[p.name] = p.isFloat ? Math.round(v * 100) / 100 : Math.round(v);
+        });
+      }
+
+      var pose = poseFn ? poseFn(i, popCount) : { x: ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
+      var jitterX = i <= 1 ? 0 : (Math.random() - 0.5) * 6;
+      var jitterY = i <= 1 ? 0 : (Math.random() - 0.5) * 6;
+
+      agents.push({
+        idx: i,
+        isBase: i === 0,
+        isBestPrev: i === 1 && Boolean(eliteVec),
+        x: pose.x + jitterX,
+        y: pose.y + jitterY,
+        theta: pose.theta,
+        startX: pose.x,
+        startY: pose.y,
+        vec: vec,
+        leftPower: 0,
+        rightPower: 0,
+        sensors: sensorsSpec.map(function (s) {
+          return {
+            typeId: s.typeId,
+            pin: s.pin,
+            mode: s.mode,
+            fwd: s.fwd,
+            lat: s.lat,
+            angleDeg: s.angleDeg || 0
+          };
+        }),
+        visitedCells: {},
+        anchorX: pose.x,
+        anchorY: pose.y,
+        stuckTimer: 0,
+        prevOnLine: preset === 'segue-linha' || preset === 'resgate',
+        prevInBorder: false,
+        prevWallHit: false,
+        errBorda: 0,
+        errLinha: 0,
+        errColisao: 0,
+        errTravado: 0,
+        errCodigo: 0,
+        onLineTicks: 0,
+        totalMoveDist: 0,
+        score: 0,
+        trail: [],
+        delayRemainingMs: 0,
+        delayResolve: null,
+        loopRunning: false,
+        aborted: false,
+        program: null,
+        serialSamples: []
+      });
+    }
+    return agents;
+  }
+
+  function attachVirtualProgram(agent, compiled, env, speedPx, axleFwd) {
+    var pinState = {};
+    var afMotors = {};
+    var exportedPins = {};
+    var outputOrder = [];
+    var clockMs = 0;
+
+    function computeDrive() {
+      var afList = Object.keys(afMotors).map(function (k) { return afMotors[k]; });
+      if (afList.length > 0) {
+        var sumL = 0, cntL = 0, sumR = 0, cntR = 0;
+        afList.forEach(function (m) {
+          var dir = m.mode === 1 ? 1 : (m.mode === 2 ? -1 : 0);
+          var pwr = dir * (clamp(m.speed, 0, 255) / 255);
+          if (m.ch === 1 || m.ch === 2 || /E|esq|left|FL|RL|FE|TE/i.test(m.name)) {
+            sumL += pwr; cntL++;
+          } else {
+            sumR += pwr; cntR++;
+          }
+        });
+        agent.leftPower = cntL ? clamp(sumL / cntL, -1, 1) : 0;
+        agent.rightPower = cntR ? clamp(sumR / cntR, -1, 1) : 0;
+        return;
+      }
+      var in1 = exportedPins.IN1 !== undefined ? exportedPins.IN1 : (exportedPins.M1A !== undefined ? exportedPins.M1A : (outputOrder[0] !== undefined ? outputOrder[0] : 5));
+      var in2 = exportedPins.IN2 !== undefined ? exportedPins.IN2 : (exportedPins.M1B !== undefined ? exportedPins.M1B : (outputOrder[1] !== undefined ? outputOrder[1] : 6));
+      var in3 = exportedPins.IN3 !== undefined ? exportedPins.IN3 : (exportedPins.M2A !== undefined ? exportedPins.M2A : (outputOrder[2] !== undefined ? outputOrder[2] : 9));
+      var in4 = exportedPins.IN4 !== undefined ? exportedPins.IN4 : (exportedPins.M2B !== undefined ? exportedPins.M2B : (outputOrder[3] !== undefined ? outputOrder[3] : 10));
+      var ena = exportedPins.ENA !== undefined ? (pinState[exportedPins.ENA] !== undefined ? pinState[exportedPins.ENA] : 255) / 255 : 1;
+      var enb = exportedPins.ENB !== undefined ? (pinState[exportedPins.ENB] !== undefined ? pinState[exportedPins.ENB] : 255) / 255 : 1;
+      var leftP = (((pinState[in1] || 0) - (pinState[in2] || 0)) / 255) * ena;
+      var rightP = (((pinState[in3] || 0) - (pinState[in4] || 0)) / 255) * enb;
+      if (exportedPins.IN5 !== undefined && exportedPins.IN6 !== undefined) {
+        var enc = exportedPins.ENC !== undefined ? (pinState[exportedPins.ENC] !== undefined ? pinState[exportedPins.ENC] : 255) / 255 : 1;
+        leftP = (leftP + (((pinState[exportedPins.IN5] || 0) - (pinState[exportedPins.IN6] || 0)) / 255) * enc) * 0.5;
+      }
+      if (exportedPins.IN7 !== undefined && exportedPins.IN8 !== undefined) {
+        var end = exportedPins.END !== undefined ? (pinState[exportedPins.END] !== undefined ? pinState[exportedPins.END] : 255) / 255 : 1;
+        rightP = (rightP + (((pinState[exportedPins.IN7] || 0) - (pinState[exportedPins.IN8] || 0)) / 255) * end) * 0.5;
+      }
+      agent.leftPower = clamp(leftP, -1, 1);
+      agent.rightPower = clamp(rightP, -1, 1);
+    }
+
+    function sensorWorld(s) {
+      var cos = Math.cos(agent.theta);
+      var sin = Math.sin(agent.theta);
+      return {
+        x: agent.x + cos * s.fwd - sin * s.lat,
+        y: agent.y + sin * s.fwd + cos * s.lat,
+        rayTheta: agent.theta + ((s.angleDeg || 0) * Math.PI) / 180
+      };
+    }
+
+    function readSensor(s) {
+      var wp = sensorWorld(s);
+      if (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a') {
+        var lum = env.sampleFloor(wp.x, wp.y);
+        var val = Math.round(clamp(910 - lum * 790, 25, 1000));
+        return { analog: val, digital: val < 500 ? 0 : 1, cm: 120 };
+      }
+      if (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80') {
+        var cm = env.raycast(wp.x, wp.y, wp.rayTheta, 165);
+        return { analog: Math.round(clamp(cm * 5, 0, 1023)), digital: cm <= 35 ? 1 : 0, cm: cm };
+      }
+      var touchWall = wp.x <= 8 || wp.x >= ARENA_W - 8 || wp.y <= 8 || wp.y >= ARENA_H - 8;
+      return { analog: touchWall ? 1023 : 0, digital: touchWall ? 1 : 0, cm: touchWall ? 2 : 120 };
+    }
+
+    function findPin(label) {
+      if (!label) return null;
+      for (var i = 0; i < agent.sensors.length; i++) {
+        if (agent.sensors[i].pin === label) return agent.sensors[i];
+      }
+      return null;
+    }
+
+    var hw = {
+      HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2,
+      FORWARD: 1, BACKWARD: 2, BRAKE: 3, RELEASE: 4,
+      A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, A6: 20, A7: 21,
+      LED_BUILTIN: 13, PI: Math.PI,
+      createAFMotor: function (ch, name) {
+        var mot = { ch: Number(ch) || 1, name: name || '', speed: 0, mode: 4 };
+        afMotors[name || ('m' + ch)] = mot;
+        return {
+          setSpeed: function (v) { mot.speed = clamp(Number(v) || 0, 0, 255); computeDrive(); },
+          run: function (md) { mot.mode = md; computeDrive(); }
+        };
+      },
+      exportPins: function (o) {
+        Object.keys(o).forEach(function (k) { if (o[k] !== undefined) exportedPins[k] = o[k]; });
+        return exportedPins;
+      },
+      pinMode: function (pin, mode) { if (mode === 1 && outputOrder.indexOf(pin) === -1) outputOrder.push(pin); },
+      digitalWrite: function (pin, val) { pinState[pin] = val ? 255 : 0; computeDrive(); },
+      analogWrite: function (pin, val) { pinState[pin] = clamp(Number(val) || 0, 0, 255); computeDrive(); },
+      analogRead: function (pin) {
+        var lbl = normalizePinLabel(pin, true);
+        var s = findPin(lbl);
+        return s ? readSensor(s).analog : 1023;
+      },
+      digitalRead: function (pin) {
+        var lbl = normalizePinLabel(pin, false);
+        var s = findPin(lbl);
+        return s ? readSensor(s).digital : (pinState[pin] ? 1 : 0);
+      },
+      pulseIn: function (pin) {
+        var lbl = normalizePinLabel(pin, false);
+        var s = findPin(lbl);
+        var cm = s ? readSensor(s).cm : env.raycast(agent.x, agent.y, agent.theta, 165);
+        return Math.round(cm * 58);
+      },
+      delay: function (ms) {
+        if (agent.aborted) return Promise.reject(new Error('__ABORT__'));
+        agent.delayRemainingMs = Math.max(0, Number(ms) || 0);
+        if (agent.delayRemainingMs <= 0) return Promise.resolve();
+        return new Promise(function (resolve) {
+          agent.delayResolve = resolve;
+        });
+      },
+      delayMicroseconds: function () { return Promise.resolve(); },
+      guard: function () {
+        if (agent.aborted) return Promise.reject(new Error('__ABORT__'));
+        return Promise.resolve();
+      },
+      millis: function () { return clockMs; },
+      micros: function () { return clockMs * 1000; },
+      Serial: {
+        begin: function () {},
+        print: function (v) { if (agent.idx === 0 && agent.serialSamples.length < 6) agent.serialSamples.push(String(v)); },
+        println: function (v) { if (agent.idx === 0 && agent.serialSamples.length < 6) agent.serialSamples.push(String(v === undefined ? '' : v)); }
+      },
+      tone: function () {},
+      noTone: function () {},
+      constrain: function (x, a, b) { return clamp(x, a, b); },
+      map: function (x, i1, i2, o1, o2) { return i2 === i1 ? o1 : ((x - i1) * (o2 - o1)) / (i2 - i1) + o1; },
+      abs: Math.abs, min: Math.min, max: Math.max,
+      sq: function (x) { return x * x; }, sqrt: Math.sqrt, pow: Math.pow,
+      sin: Math.sin, cos: Math.cos, tan: Math.tan,
+      randomSeed: function () {},
+      random: function (a, b) { return b === undefined ? Math.floor(Math.random() * (a || 1)) : Math.floor(a + Math.random() * (b - a)); }
+    };
+
+    agent._advanceClock = function (dtMs) { clockMs += dtMs; };
+    agent._speedPx = speedPx;
+    agent._axleFwd = axleFwd;
+
+    try {
+      agent.program = compiled.factory(hw);
+      return true;
+    } catch (err) {
+      agent.errCodigo++;
+      return false;
+    }
+  }
+
+  function stepVirtualAgent(agent, dtSec, env, preset) {
+    var dtMs = dtSec * 1000;
+    if (agent._advanceClock) agent._advanceClock(dtMs);
+
+    var speedPx = agent._speedPx || 142;
+    var axleFwd = agent._axleFwd || -10;
+    var vL = agent.leftPower * speedPx;
+    var vR = agent.rightPower * speedPx;
+    var v = (vL + vR) * 0.5;
+    var omega = (vL - vR) / WHEELBASE;
+
+    var prevX = agent.x;
+    var prevY = agent.y;
+    var ax = agent.x + Math.cos(agent.theta) * axleFwd;
+    var ay = agent.y + Math.sin(agent.theta) * axleFwd;
+    var nextTheta = agent.theta + omega * dtSec;
+    var nextAx = ax + Math.cos(agent.theta) * v * dtSec;
+    var nextAy = ay + Math.sin(agent.theta) * v * dtSec;
+
+    var rawX = nextAx - Math.cos(nextTheta) * axleFwd;
+    var rawY = nextAy - Math.sin(nextTheta) * axleFwd;
+    var wallHit = rawX <= 22 || rawX >= ARENA_W - 22 || rawY <= 22 || rawY >= ARENA_H - 22;
+
+    agent.theta = nextTheta;
+    agent.x = clamp(rawX, 22, ARENA_W - 22);
+    agent.y = clamp(rawY, 22, ARENA_H - 22);
+
+    // Obstacle collision check
+    var obsHit = false;
+    if (env.obstacles && env.obstacles.length) {
+      for (var oi = 0; oi < env.obstacles.length; oi++) {
+        var ob = env.obstacles[oi];
+        var dx = agent.x - ob.x;
+        var dy = agent.y - ob.y;
+        var halfW = ob.w * 0.5 + 16;
+        var halfH = ob.h * 0.5 + 16;
+        if (Math.abs(dx) < halfW && Math.abs(dy) < halfH) {
+          obsHit = true;
+          if (Math.abs(dx) > Math.abs(dy)) agent.x = ob.x + (dx >= 0 ? halfW : -halfW);
+          else agent.y = ob.y + (dy >= 0 ? halfH : -halfH);
+        }
+      }
+    }
+
+    var moved = Math.hypot(agent.x - prevX, agent.y - prevY);
+    agent.totalMoveDist += moved;
+
+    if (agent.trail.length === 0 || Math.hypot(agent.x - agent.trail[agent.trail.length - 1].x, agent.y - agent.trail[agent.trail.length - 1].y) > 5) {
+      agent.trail.push({ x: agent.x, y: agent.y });
+      if (agent.trail.length > 90) agent.trail.shift();
+    }
+
+    if (wallHit || obsHit) {
+      if (!agent.prevWallHit) agent.errColisao++;
+      agent.prevWallHit = true;
+    } else {
+      agent.prevWallHit = false;
+    }
+
+    // Stuck / oscillation window check (1.6s)
+    agent.stuckTimer += dtSec;
+    if (agent.stuckTimer >= 1.6) {
+      if (Math.hypot(agent.x - agent.anchorX, agent.y - agent.anchorY) < 9) {
+        agent.errTravado++;
+      }
+      agent.anchorX = agent.x;
+      agent.anchorY = agent.y;
+      agent.stuckTimer = 0;
+    }
+
+    var lum = env.sampleFloor(agent.x, agent.y);
+    var cellKey = Math.floor(agent.x / 24) + ':' + Math.floor(agent.y / 24);
+    var newCell = !agent.visitedCells[cellKey];
+    if (newCell) agent.visitedCells[cellKey] = true;
+
+    if (preset === 'segue-linha' || preset === 'resgate') {
+      var onTrack = lum < 0.42;
+      if (onTrack) {
+        agent.onLineTicks++;
+        agent.score += 1.5 + moved * 0.28 + (newCell ? 4.5 : 0);
+      } else {
+        if (agent.prevOnLine) agent.errLinha++;
+        agent.score -= 0.45;
+      }
+      agent.prevOnLine = onTrack;
+      if (wallHit || obsHit) agent.score -= 6;
+    } else if (preset === 'sumo') {
+      var distCenter = Math.hypot(agent.x - ARENA_W / 2, agent.y - ARENA_H / 2);
+      var outBorder = distCenter > 136;
+      if (outBorder) {
+        if (!agent.prevInBorder) agent.errBorda++;
+        agent.score -= 5.5;
+      } else {
+        agent.score += 1.6 + Math.max(0, 1 - distCenter / 136) * 0.8 + moved * 0.08;
+      }
+      agent.prevInBorder = outBorder;
+    } else {
+      // Futebol / Desvio de branco
+      var inWhite = lum > 0.72 || agent.x < 28 || agent.x > ARENA_W - 28 || agent.y < 28 || agent.y > ARENA_H - 28;
+      if (inWhite) {
+        if (!agent.prevInBorder) agent.errBorda++;
+        agent.score -= 5.0;
+      } else {
+        var forwardBonus = v > 10 ? (moved * 0.3 + (newCell ? 5.2 : 0)) : 0.1;
+        agent.score += 0.4 + forwardBonus;
+      }
+      agent.prevInBorder = inWhite;
+      if (wallHit) agent.score -= 4.0;
+    }
+
+    // Penalidades leves por erro discreto
+    if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= 6;
+  }
+
+  async function runGenerationHeadless(baseCode, paramsList, baseVec, eliteVec, opts) {
+    var popCount = opts.popCount || 24;
+    var mutRate = opts.mutRate || 0.28;
+    var mutStrength = opts.mutStrength || 0.35;
+    var preset = opts.preset || 'futebol';
+    var hwCfg = opts.hwCfg || {};
+    var env = opts.env;
+    var speedPx = opts.speedPx || 142;
+    var axleFwd = opts.axleFwd || -10;
+    var totalTicks = opts.ticks || 135; // ~5.4s virtuais a 40ms/tick
+    var dtSec = 0.04;
+
+    var baseCompile = global.RoboStormTranspiler.transpileArduino(baseCode);
+    if (!baseCompile.ok) {
+      return {
+        ok: false,
+        error: baseCompile.error,
+        baseScore: 0,
+        bestScore: 0,
+        bestVec: baseVec,
+        bestCode: baseCode,
+        causas: { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 1 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 1 } }
+      };
+    }
+
+    var agents = buildVirtualAgents(baseCompile, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, env.initialPose);
+    var compiledCache = {};
+
+    for (var i = 0; i < agents.length; i++) {
+      var ag = agents[i];
+      var codeStr = applyParamsToCode(baseCode, paramsList, ag.vec, '');
+      var comp = i === 0 ? baseCompile : (compiledCache[codeStr] || global.RoboStormTranspiler.transpileArduino(codeStr));
+      compiledCache[codeStr] = comp;
+      if (!comp.ok) {
+        ag.errCodigo++;
+        continue;
+      }
+      if (attachVirtualProgram(ag, comp, env, speedPx, axleFwd)) {
+        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; }
+      }
+    }
+
+    for (var tick = 0; tick < totalTicks; tick++) {
+      for (var j = 0; j < agents.length; j++) {
+        var a = agents[j];
+        if (!a.program || a.aborted) continue;
+        stepVirtualAgent(a, dtSec, env, preset);
+
+        if (a.delayResolve) {
+          a.delayRemainingMs -= dtSec * 1000;
+          if (a.delayRemainingMs <= 0) {
+            var resFn = a.delayResolve;
+            a.delayResolve = null;
+            resFn();
+          }
+        } else if (!a.loopRunning) {
+          a.loopRunning = true;
+          (function (target) {
+            target.program.loop().then(
+              function () { target.loopRunning = false; },
+              function () { target.errCodigo++; target.loopRunning = false; }
+            );
+          })(a);
+        }
+      }
+      await Promise.resolve();
+      if (tick % 20 === 19) await Promise.resolve();
+    }
+
+    agents.forEach(function (a) { a.aborted = true; });
+
+    var baseAg = agents[0];
+    var bestAg = agents[0];
+    for (var k = 1; k < agents.length; k++) {
+      if (agents[k].score > bestAg.score) bestAg = agents[k];
+    }
+
+    return {
+      ok: true,
+      agents: agents,
+      baseAgent: baseAg,
+      bestAgent: bestAg,
+      baseScore: Math.round(baseAg.score),
+      bestScore: Math.round(bestAg.score),
+      bestVec: bestAg.vec,
+      causas: {
+        base: {
+          borda: baseAg.errBorda,
+          linha: baseAg.errLinha,
+          colisao: baseAg.errColisao,
+          travado: baseAg.errTravado,
+          codigo: baseAg.errCodigo
+        },
+        ia: {
+          borda: bestAg.errBorda,
+          linha: bestAg.errLinha,
+          colisao: bestAg.errColisao,
+          travado: bestAg.errTravado,
+          codigo: bestAg.errCodigo
+        }
+      }
+    };
+  }
+
+  // ==================== 3. INTEGRAÇÃO GEMINI API ====================
+
+  function buildGeminiPrompt(ctxInfo) {
+    var hw = ctxInfo.hwCfg || {};
+    var sensorDesc = (hw.sensors || []).map(function (s) {
+      return s.pin + ' (' + s.typeId + ', modo ' + s.mode + ')';
+    }).join(', ') || 'nenhum sensor explícito';
+
+    var err = ctxInfo.causas || {};
+    var errLines = [
+      '- Borda branca / saída do ringue: ' + (err.borda || 0) + 'x',
+      '- Perda da faixa preta: ' + (err.linha || 0) + 'x',
+      '- Colisão com parede/obstáculo: ' + (err.colisao || 0) + 'x',
+      '- Travamento / giro parado: ' + (err.travado || 0) + 'x',
+      '- Erro de compilação/execução: ' + (err.codigo || 0) + 'x'
+    ].join('\n');
+
+    return [
+      'Você é engenheiro especialista em robótica competitiva Arduino (RoboStorm).',
+      'Analise o código atual, o hardware e os erros medidos na arena "' + ctxInfo.preset + '" e gere uma versão APERFEIÇOADA do código .ino corrigindo as falhas observadas.',
+      '',
+      'REGRAS DO SIMULADOR ROBOSTORM (muito importante para compilar no simulador e no Arduino real):',
+      '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
+      '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
+      '- Pinos ativos neste robô: ' + sensorDesc + '. Tração: ' + (hw.driveId || '2wd-traseira') + '.',
+      ctxInfo.compileError ? ('\nERRO DE COMPILAÇÃO/EXECUÇÃO ATUAL:\n' + ctxInfo.compileError) : '',
+      '\nDIAGNÓSTICO NA ARENA (Base Score: ' + ctxInfo.baseScore + ' pts | Melhor IA Evolutiva: ' + ctxInfo.bestScore + ' pts):',
+      errLines,
+      ctxInfo.serialSample && ctxInfo.serialSample.length ? ('\nAmostra Serial:\n' + ctxInfo.serialSample.join(' | ')) : '',
+      ctxInfo.extraGoal ? ('\nOBJETIVO EXTRA PEDIDO PELO USUÁRIO:\n' + ctxInfo.extraGoal) : '',
+      '',
+      'Responda EXCLUSIVAMENTE em JSON válido com exatamente estas 3 chaves:',
+      '{"diagnostico":"1-2 frases explicando a causa raiz dos erros detectados","melhorias":["melhoria 1","melhoria 2"],"codigo_ino":"codigo Arduino completo e compilavel"}',
+      '',
+      'CÓDIGO ATUAL (.ino):',
+      '```cpp',
+      ctxInfo.code,
+      '```'
+    ].join('\n');
+  }
+
+  function extractJsonFromGeminiText(rawText) {
+    var txt = String(rawText || '').trim();
+    var fence = txt.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) txt = fence[1].trim();
+    var first = txt.indexOf('{');
+    var last = txt.lastIndexOf('}');
+    if (first !== -1 && last > first) txt = txt.slice(first, last + 1);
+    return JSON.parse(txt);
+  }
+
+  async function requestGeminiRefine(apiKey, model, promptText, fetchImpl) {
+    var fn = fetchImpl || global.fetch;
+    if (!fn) throw new Error('fetch indisponível neste ambiente.');
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+    var resp = await fn(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
+
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) {
+      var apiMsg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + resp.status);
+      throw new Error('Gemini API erro: ' + apiMsg);
+    }
+
+    var textOut = data && data.candidates && data.candidates[0] &&
+      data.candidates[0].content && data.candidates[0].content.parts &&
+      data.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('');
+    if (!textOut) throw new Error('Resposta vazia da Gemini API.');
+    return extractJsonFromGeminiText(textOut);
+  }
+
+  async function refineCodeWithGemini(opts) {
+    var apiKey = String(opts.apiKey || '').trim();
+    if (!apiKey) throw new Error('Informe sua chave Gemini API primeiro.');
+    var model = opts.model || 'gemini-2.5-flash';
+    var prompt = buildGeminiPrompt(opts);
+    var parsed = await requestGeminiRefine(apiKey, model, prompt, opts.fetchFn);
+    if (!parsed || !parsed.codigo_ino) {
+      throw new Error('Gemini não retornou o campo "codigo_ino".');
+    }
+
+    var check = global.RoboStormTranspiler.transpileArduino(parsed.codigo_ino);
+    if (!check.ok) {
+      var repairPrompt = [
+        'O código .ino gerado apresentou o seguinte erro de sintaxe no simulador RoboStorm:',
+        check.error,
+        'Corrija mantendo o mesmo objetivo e retorne JSON {"diagnostico":"...","melhorias":["..."],"codigo_ino":"..."}.',
+        '',
+        parsed.codigo_ino
+      ].join('\n');
+      var repaired = await requestGeminiRefine(apiKey, model, repairPrompt, opts.fetchFn);
+      if (repaired && repaired.codigo_ino) {
+        var check2 = global.RoboStormTranspiler.transpileArduino(repaired.codigo_ino);
+        if (check2.ok) parsed = repaired;
+      }
+    }
+    return parsed;
+  }
+
+  // ==================== 4. CONTROLADOR DE UI + COMPETIÇÃO R1 VS R2 ====================
+
+  var TIPS = {
+    def: { t: 'Guia rápido do Treino IA', b: 'Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena (offline) ou use sua chave Gemini para reescrever o código, carregar no Robô 2 e competir!' },
+    live: { t: 'Enxame ao Vivo na Arena', b: 'Simula dezenas de variantes do seu código simultaneamente na arena. Ciano = líder IA; tracejado azul = seu código original.' },
+    gen1: { t: '+1 Geração', b: 'Executa uma geração completa na arena e evolui os parâmetros que reduziram os erros.' },
+    turbo5: { t: 'Turbo +5 Gerações', b: 'Roda 5 gerações em lote para achar rapidamente velocidades, tempos e limites com menos erros.' },
+    reset: { t: 'Reiniciar Treino', b: 'Zera o histórico, a geração e o melhor cérebro desta sessão mantendo o código atual do editor.' },
+    api: { t: 'Gemini API (Chave Própria)', b: 'Sua chave fica salva apenas no navegador (localStorage) e envia código + métricas de erro para o Gemini corrigir a lógica.' },
+    loadR2: { t: 'Carregar IA no Robô 2', b: 'Ativa o Robô 2 (laranja) na arena usando o melhor código gerado pela IA nesta sessão para comparação visual.' },
+    duel: { t: 'Modo Competição: Meu Código vs IA', b: 'Coloca Robô 1 (seu código) contra Robô 2 (código aperfeiçoado por IA) em partida cronometrada com placar em tempo real na arena!' },
+    saveVer: { t: 'Salvar IA como Nova Versão', b: 'Adiciona o código aperfeiçoado como uma nova versão no cartão do robô sem sobrescrever seu código original.' }
+  };
+
+  function init(hooks) {
+    var sim = hooks && hooks.sim;
+    if (!sim) return null;
+
+    var ui = {
+      tipTitle: document.getElementById('aiTipTitle'),
+      tipBody: document.getElementById('aiTipBody'),
+      btnLive: document.getElementById('aiBtnLive'),
+      btnGen1: document.getElementById('aiBtnGen1'),
+      btnTurbo: document.getElementById('aiBtnTurbo5'),
+      btnReset: document.getElementById('aiBtnReset'),
+      popSelect: document.getElementById('aiPopSelect'),
+      mutSelect: document.getElementById('aiMutSelect'),
+      apiKeyInput: document.getElementById('aiApiKey'),
+      apiClearBtn: document.getElementById('aiApiClear'),
+      modelSelect: document.getElementById('aiModelSelect'),
+      promptExtra: document.getElementById('aiPromptExtra'),
+      btnGemini: document.getElementById('aiBtnGemini'),
+      apiStatus: document.getElementById('aiApiStatus'),
+      kpiGen: document.getElementById('aiKpiGen'),
+      kpiBase: document.getElementById('aiKpiBase'),
+      kpiBest: document.getElementById('aiKpiBest'),
+      kpiErrs: document.getElementById('aiKpiErrs'),
+      kpiStatus: document.getElementById('aiKpiStatus'),
+      kpiDuel: document.getElementById('aiKpiDuel'),
+      chartCanvas: document.getElementById('aiChartCanvas'),
+      causasBody: document.getElementById('aiCausasBody'),
+      diagBox: document.getElementById('aiDiagBox'),
+      btnLoadR2: document.getElementById('aiBtnLoadR2'),
+      btnDuel: document.getElementById('aiBtnDuel'),
+      btnSaveVer: document.getElementById('aiBtnSaveVer')
+    };
+
+    var state = {
+      generation: 1,
+      baseScore: 0,
+      bestScore: 0,
+      baseVec: null,
+      eliteVec: null,
+      params: [],
+      baseCodeSnapshot: '',
+      bestAiCode: '',
+      bestOrigin: 'Evolutivo',
+      history: [], // [{ gen, base, best, gemini? }]
+      causas: { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } },
+      liveMode: false,
+      liveTickHandle: 0,
+      liveAgents: [],
+      liveTickIdx: 0,
+      duelActive: false,
+      duelRafId: 0,
+      duelLastTs: 0,
+      duelRemainSec: 25,
+      duelStats: null,
+      diagText: 'Rode "+1 Ger", "Turbo +5" ou clique em "Aperfeiçoar com Gemini" para diagnosticar erros.'
+    };
+
+    // Restore stored API key & model cleanly
+    try {
+      var savedKey = localStorage.getItem(STORAGE_API_KEY) || '';
+      var savedModel = localStorage.getItem(STORAGE_MODEL) || 'gemini-2.5-flash';
+      if (ui.apiKeyInput && savedKey) ui.apiKeyInput.value = savedKey;
+      if (ui.modelSelect && savedModel) ui.modelSelect.value = savedModel;
+    } catch (e) {}
+
+    if (ui.apiKeyInput) {
+      ui.apiKeyInput.addEventListener('input', function () {
+        try { localStorage.setItem(STORAGE_API_KEY, ui.apiKeyInput.value.trim()); } catch (e) {}
+        updateApiStatus();
+      });
+    }
+    if (ui.apiClearBtn) {
+      ui.apiClearBtn.addEventListener('click', function () {
+        if (ui.apiKeyInput) ui.apiKeyInput.value = '';
+        try { localStorage.removeItem(STORAGE_API_KEY); } catch (e) {}
+        updateApiStatus();
+      });
+    }
+    if (ui.modelSelect) {
+      ui.modelSelect.addEventListener('change', function () {
+        try { localStorage.setItem(STORAGE_MODEL, ui.modelSelect.value); } catch (e) {}
+      });
+    }
+
+    function updateApiStatus(customMsg, isErr) {
+      if (!ui.apiStatus) return;
+      if (customMsg) {
+        ui.apiStatus.textContent = customMsg;
+        ui.apiStatus.style.color = isErr ? '#FCA5A5' : '#34D399';
+        return;
+      }
+      var hasKey = Boolean(ui.apiKeyInput && ui.apiKeyInput.value.trim());
+      ui.apiStatus.textContent = hasKey ? 'Chave pronta (localStorage)' : 'Sem chave (modo evolutivo offline ativo)';
+      ui.apiStatus.style.color = hasKey ? '#34D399' : '';
+    }
+    updateApiStatus();
+
+    function buildEnv() {
+      var info = sim.getArenaInfo();
+      return {
+        preset: info.preset,
+        obstacles: info.obstacles,
+        initialPose: info.initialPose,
+        sampleFloor: function (x, y) { return sim.sampleFloorLuminance(x, y); },
+        raycast: function (x, y, th, maxCm) { return sim.raycastDistanceCm(x, y, th, maxCm, -1); }
+      };
+    }
+
+    function sumErrs(c) {
+      if (!c) return 0;
+      return (c.borda || 0) + (c.linha || 0) + (c.colisao || 0) + (c.travado || 0) + (c.codigo || 0);
+    }
+
+    function drawChart() {
+      var cv = ui.chartCanvas;
+      if (!cv) return;
+      var ctx = cv.getContext('2d');
+      var w = cv.width = cv.clientWidth || 360;
+      var h = cv.height = cv.clientHeight || 112;
+      ctx.fillStyle = '#07111e';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (var gy = 22; gy < h - 14; gy += 24) {
+        ctx.beginPath(); ctx.moveTo(28, gy); ctx.lineTo(w - 8, gy); ctx.stroke();
+      }
+
+      if (!state.history.length) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 10.5px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('Clique em "+1 Ger" ou "Turbo +5" para plotar evolução', w / 2, h / 2);
+        return;
+      }
+
+      var pts = state.history.slice(-40);
+      var minV = 0, maxV = 100;
+      pts.forEach(function (pt) {
+        minV = Math.min(minV, pt.base, pt.best);
+        maxV = Math.max(maxV, pt.base, pt.best);
+      });
+      if (maxV - minV < 20) maxV = minV + 20;
+
+      function px(idx) { return pts.length === 1 ? (w - 36) / 2 + 28 : 28 + (idx / (pts.length - 1)) * (w - 38); }
+      function py(val) { return h - 14 - ((val - minV) / (maxV - minV)) * (h - 28); }
+
+      // Base line (Meu Código)
+      ctx.strokeStyle = '#FB923C';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      pts.forEach(function (pt, idx) {
+        if (idx === 0) ctx.moveTo(px(idx), py(pt.base));
+        else ctx.lineTo(px(idx), py(pt.base));
+      });
+      ctx.stroke();
+
+      // Best AI line
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      pts.forEach(function (pt, idx) {
+        if (idx === 0) ctx.moveTo(px(idx), py(pt.best));
+        else ctx.lineTo(px(idx), py(pt.best));
+      });
+      ctx.stroke();
+
+      // Gemini markers
+      pts.forEach(function (pt, idx) {
+        if (pt.gemini) {
+          ctx.fillStyle = '#34D399';
+          ctx.beginPath();
+          ctx.arc(px(idx), py(pt.best), 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 9.5px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('━ Base: ' + state.baseScore + '   ━ IA: ' + state.bestScore, 8, 12);
+    }
+
+    function renderCausas() {
+      if (!ui.causasBody) return;
+      var b = state.causas.base || {};
+      var a = state.causas.ia || {};
+      var rows = [
+        ['Borda / Ringue', b.borda || 0, a.borda || 0],
+        ['Perdeu linha', b.linha || 0, a.linha || 0],
+        ['Colisão parede/obs', b.colisao || 0, a.colisao || 0],
+        ['Travado / giro', b.travado || 0, a.travado || 0],
+        ['Erro código', b.codigo || 0, a.codigo || 0]
+      ];
+      ui.causasBody.innerHTML = rows.map(function (r) {
+        return '<tr><td>' + escHtml(r[0]) + '</td><td class="n">' + r[1] + '</td><td class="n"><b>' + r[2] + '</b></td></tr>';
+      }).join('');
+    }
+
+    function renderUI() {
+      if (ui.kpiGen) ui.kpiGen.textContent = String(state.generation);
+      if (ui.kpiBase) ui.kpiBase.textContent = state.baseScore + ' pts';
+      if (ui.kpiBest) ui.kpiBest.textContent = state.bestScore + ' pts';
+      if (ui.kpiErrs) ui.kpiErrs.textContent = sumErrs(state.causas.base) + ' → ' + sumErrs(state.causas.ia);
+      if (ui.kpiStatus) {
+        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? 'Enxame ativo' : state.bestOrigin);
+      }
+      if (ui.kpiDuel) {
+        if (state.duelStats) {
+          ui.kpiDuel.textContent = Math.round(state.duelStats.r1.pts) + ' × ' + Math.round(state.duelStats.r2.pts);
+        } else {
+          ui.kpiDuel.textContent = 'Pronto';
+        }
+      }
+      if (ui.diagBox) ui.diagBox.innerHTML = state.diagText;
+      if (ui.btnLive) {
+        ui.btnLive.textContent = state.liveMode ? '⏸ Pausar enxame' : '▶ Enxame';
+        ui.btnLive.classList.toggle('ativo', state.liveMode);
+      }
+      if (ui.btnDuel) {
+        ui.btnDuel.textContent = state.duelActive ? '⏹ Parar Duelo' : '🏆 Competir: Meu Código vs IA';
+        ui.btnDuel.classList.toggle('ativo', state.duelActive);
+      }
+      renderCausas();
+      drawChart();
+    }
+
+    function syncSourceCodeIfNeeded() {
+      var code = hooks.getEditorCode ? hooks.getEditorCode() : '';
+      if (!state.baseCodeSnapshot || state.baseCodeSnapshot !== code) {
+        state.baseCodeSnapshot = code;
+        state.params = extractTunableParams(code);
+        var bVec = {};
+        state.params.forEach(function (p) { bVec[p.name] = p.initial; });
+        state.baseVec = bVec;
+        if (!state.eliteVec) {
+          state.eliteVec = Object.assign({}, bVec);
+        }
+        if (!state.bestAiCode) state.bestAiCode = code;
+      }
+    }
+
+    function buildParamDiffHtml() {
+      if (!state.params.length || !state.baseVec || !state.eliteVec) return '';
+      var diffs = [];
+      state.params.forEach(function (p) {
+        var o = state.baseVec[p.name];
+        var n = state.eliteVec[p.name];
+        if (o !== undefined && n !== undefined && Math.abs(n - o) > 0.001) {
+          diffs.push('<code>' + escHtml(p.name) + ': ' + o + ' → <b>' + n + '</b></code>');
+        }
+      });
+      return diffs.length ? ('<div>Ajustes: ' + diffs.join(' · ') + '</div>') : '<div>Sem alteração paramétrica ainda.</div>';
+    }
+
+    function getActiveRobotDriveSpeed() {
+      var st = sim.getRobotState(0);
+      var cat = global.RoboStormCatalog || {};
+      var mot = (cat.MOTORS || []).find(function (m) { return m.id === (st.hwConfig && st.hwConfig.motorId); });
+      var drv = (cat.DRIVES || []).find(function (d) { return d.id === (st.hwConfig && st.hwConfig.driveId); });
+      return {
+        hwCfg: st.hwConfig,
+        speedPx: mot ? mot.speedPx : 142,
+        axleFwd: drv ? drv.axleFwd : -10
+      };
+    }
+
+    async function runOneGeneration(withNote) {
+      stopDuel();
+      stopLiveSwarm();
+      syncSourceCodeIfNeeded();
+
+      var env = buildEnv();
+      var hwStats = getActiveRobotDriveSpeed();
+      var popCount = Number(ui.popSelect ? ui.popSelect.value : 20) || 20;
+      var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
+
+      var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
+        popCount: popCount,
+        mutRate: mutRate,
+        mutStrength: 0.36,
+        preset: env.preset,
+        hwCfg: hwStats.hwCfg,
+        env: env,
+        speedPx: hwStats.speedPx,
+        axleFwd: hwStats.axleFwd,
+        ticks: 120
+      });
+
+      state.baseScore = res.baseScore;
+      state.causas = res.causas;
+      if (res.ok && (res.bestScore >= state.bestScore || state.generation === 1)) {
+        state.bestScore = res.bestScore;
+        state.eliteVec = res.bestVec;
+        state.bestAiCode = applyParamsToCode(
+          state.baseCodeSnapshot,
+          state.params,
+          state.eliteVec,
+          'Geração ' + state.generation + ' · Score ' + res.bestScore + ' pts'
+        );
+        state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+      }
+      state.history.push({ gen: state.generation, base: res.baseScore, best: state.bestScore });
+      state.generation++;
+
+      if (!res.ok) {
+        state.diagText = '<span style="color:#FCA5A5">Erro de sintaxe no código: ' + escHtml(res.error) + '. Use "Aperfeiçoar com Gemini" para corrigir automaticamente.</span>';
+      } else {
+        state.diagText = '<b>Geração ' + (state.generation - 1) + ':</b> Base ' + res.baseScore + ' pts vs IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+      }
+      if (withNote !== false) renderUI();
+      return res;
+    }
+
+    async function runTurbo(count) {
+      var n = count || 5;
+      if (ui.btnTurbo) ui.btnTurbo.disabled = true;
+      try {
+        for (var i = 0; i < n; i++) {
+          await runOneGeneration(false);
+          if (i % 2 === 1) renderUI();
+          await new Promise(function (r) { setTimeout(r, 0); });
+        }
+        renderUI();
+      } finally {
+        if (ui.btnTurbo) ui.btnTurbo.disabled = false;
+      }
+    }
+
+    function drawSwarmOverlay(ctx) {
+      if (!state.liveAgents || !state.liveAgents.length) return;
+      var best = state.liveAgents[0];
+      for (var i = 0; i < state.liveAgents.length; i++) {
+        if (state.liveAgents[i].score > best.score) best = state.liveAgents[i];
+      }
+
+      for (var j = 0; j < state.liveAgents.length; j++) {
+        var a = state.liveAgents[j];
+        var isBest = (a === best);
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.rotate(a.theta);
+        ctx.globalAlpha = isBest ? 0.95 : (a.isBase ? 0.72 : 0.28);
+        ctx.fillStyle = isBest ? '#38BDF8' : (a.isBase ? '#FF5A1F' : '#10B981');
+        ctx.strokeStyle = isBest ? '#ffffff' : '#0f172a';
+        ctx.lineWidth = isBest ? 1.8 : 1;
+        ctx.fillRect(-11, -9, 22, 18);
+        if (isBest || a.isBase) ctx.strokeRect(-11, -9, 22, 18);
+        ctx.restore();
+      }
+
+      if (best.trail && best.trail.length > 1) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(best.trail[0].x, best.trail[0].y);
+        for (var t = 1; t < best.trail.length; t++) ctx.lineTo(best.trail[t].x, best.trail[t].y);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = 'rgba(9, 16, 26, 0.86)';
+      ctx.fillRect(8, 8, 320, 22);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(8, 8, 320, 22);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 10.5px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ENXAME GEN ' + state.generation + ' · ' + state.liveAgents.length + ' ROBÔS · LÍDER: ' + Math.round(best.score) + ' pts', 15, 19);
+    }
+
+    function stopLiveSwarm() {
+      state.liveMode = false;
+      clearTimeout(state.liveTickHandle);
+      state.liveAgents.forEach(function (a) { a.aborted = true; });
+      state.liveAgents = [];
+      sim.setOverlayRenderer(null);
+    }
+
+    async function startLiveSwarm() {
+      stopDuel();
+      syncSourceCodeIfNeeded();
+      var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
+      if (!baseCompile.ok) {
+        state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aperfeiçoar com Gemini" primeiro: ' + escHtml(baseCompile.error) + '</span>';
+        renderUI();
+        return;
+      }
+
+      state.liveMode = true;
+      sim.setPaused(true);
+
+      var env = buildEnv();
+      var hwStats = getActiveRobotDriveSpeed();
+      var popCount = Number(ui.popSelect ? ui.popSelect.value : 20) || 20;
+      var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
+
+      async function spawnGen() {
+        if (!state.liveMode) return;
+        state.liveAgents = buildVirtualAgents(baseCompile, popCount, state.params, state.baseVec, state.eliteVec, mutRate, 0.36, hwStats.hwCfg, env.preset, env.initialPose);
+        state.liveTickIdx = 0;
+        var cache = {};
+        for (var i = 0; i < state.liveAgents.length; i++) {
+          var ag = state.liveAgents[i];
+          var cStr = applyParamsToCode(state.baseCodeSnapshot, state.params, ag.vec, '');
+          var comp = i === 0 ? baseCompile : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
+          cache[cStr] = comp;
+          if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, hwStats.axleFwd)) {
+            try { await ag.program.setup(); } catch (e) { ag.errCodigo++; }
+          }
+        }
+        sim.setOverlayRenderer(drawSwarmOverlay);
+        stepLiveFrame();
+      }
+
+      function stepLiveFrame() {
+        if (!state.liveMode) return;
+        for (var step = 0; step < 2; step++) {
+          for (var j = 0; j < state.liveAgents.length; j++) {
+            var a = state.liveAgents[j];
+            if (!a.program || a.aborted) continue;
+            stepVirtualAgent(a, 0.04, env, env.preset);
+            if (a.delayResolve) {
+              a.delayRemainingMs -= 40;
+              if (a.delayRemainingMs <= 0) {
+                var rFn = a.delayResolve;
+                a.delayResolve = null;
+                rFn();
+              }
+            } else if (!a.loopRunning) {
+              a.loopRunning = true;
+              (function (target) {
+                target.program.loop().then(
+                  function () { target.loopRunning = false; },
+                  function () { target.errCodigo++; target.loopRunning = false; }
+                );
+              })(a);
+            }
+          }
+          state.liveTickIdx++;
+        }
+
+        sim._drawFrame();
+
+        if (state.liveTickIdx >= 115) {
+          var bAg = state.liveAgents[0];
+          var bestAg = state.liveAgents[0];
+          state.liveAgents.forEach(function (ag) {
+            if (ag.score > bestAg.score) bestAg = ag;
+            ag.aborted = true;
+          });
+          state.baseScore = Math.round(bAg.score);
+          state.causas = {
+            base: { borda: bAg.errBorda, linha: bAg.errLinha, colisao: bAg.errColisao, travado: bAg.errTravado, codigo: bAg.errCodigo },
+            ia: { borda: bestAg.errBorda, linha: bestAg.errLinha, colisao: bestAg.errColisao, travado: bestAg.errTravado, codigo: bestAg.errCodigo }
+          };
+          if (bestAg.score >= state.bestScore || state.generation === 1) {
+            state.bestScore = Math.round(bestAg.score);
+            state.eliteVec = bestAg.vec;
+            state.bestAiCode = applyParamsToCode(state.baseCodeSnapshot, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
+            state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+          }
+          state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore });
+          state.generation++;
+          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+          renderUI();
+          state.liveTickHandle = setTimeout(spawnGen, 45);
+          return;
+        }
+        state.liveTickHandle = setTimeout(stepLiveFrame, 32);
+      }
+
+      spawnGen();
+      renderUI();
+    }
+
+    async function runGeminiImprovement() {
+      stopDuel();
+      stopLiveSwarm();
+      syncSourceCodeIfNeeded();
+
+      var key = ui.apiKeyInput ? ui.apiKeyInput.value.trim() : '';
+      if (!key) {
+        updateApiStatus('Cole sua chave Gemini API acima primeiro.', true);
+        if (ui.apiKeyInput) ui.apiKeyInput.focus();
+        return;
+      }
+
+      var env = buildEnv();
+      var hwStats = getActiveRobotDriveSpeed();
+      var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
+      var bench = null;
+      if (baseCompile.ok) {
+        bench = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
+          popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
+          speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
+        });
+        state.baseScore = bench.baseScore;
+        state.causas.base = bench.causas.base;
+      }
+
+      var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
+        ? state.bestAiCode
+        : state.baseCodeSnapshot;
+
+      if (ui.btnGemini) ui.btnGemini.disabled = true;
+      updateApiStatus('Consultando Gemini (' + (ui.modelSelect ? ui.modelSelect.value : 'gemini-2.5-flash') + ')...', false);
+
+      try {
+        var res = await refineCodeWithGemini({
+          apiKey: key,
+          model: ui.modelSelect ? ui.modelSelect.value : 'gemini-2.5-flash',
+          code: sourceToImprove,
+          preset: env.preset,
+          hwCfg: hwStats.hwCfg,
+          baseScore: state.baseScore,
+          bestScore: state.bestScore,
+          causas: state.causas.base,
+          compileError: baseCompile.ok ? '' : baseCompile.error,
+          serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
+          extraGoal: ui.promptExtra ? ui.promptExtra.value.trim() : ''
+        });
+
+        var gemParams = extractTunableParams(res.codigo_ino);
+        var gemVec = {};
+        gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
+        var evalGem = await runGenerationHeadless(res.codigo_ino, gemParams, gemVec, null, {
+          popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
+          speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
+        });
+
+        state.bestAiCode = res.codigo_ino;
+        state.bestScore = evalGem.baseScore;
+        state.causas.ia = evalGem.causas.base;
+        state.bestOrigin = 'Gemini (' + (ui.modelSelect ? ui.modelSelect.value.replace('gemini-', '') : 'AI') + ')';
+        state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore, gemini: true });
+        state.generation++;
+
+        var melHtml = Array.isArray(res.melhorias) && res.melhorias.length
+          ? ('<ul style="margin:4px 0 0 16px;padding:0">' + res.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
+          : '';
+        state.diagText = '<b>Gemini IA (' + state.baseScore + ' → ' + state.bestScore + ' pts):</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + melHtml;
+        updateApiStatus('Código Gemini pronto (' + state.bestScore + ' pts)! Carregue no Robô 2 ou Competir.', false);
+        renderUI();
+      } catch (err) {
+        updateApiStatus(err && err.message ? err.message : String(err), true);
+      } finally {
+        if (ui.btnGemini) ui.btnGemini.disabled = false;
+      }
+    }
+
+    function loadAiIntoRobot2() {
+      syncSourceCodeIfNeeded();
+      var aiCode = state.bestAiCode || state.baseCodeSnapshot;
+      if (!aiCode) return;
+      var hw1 = sim.getHardwareConfig(0);
+      var hw2 = {
+        driveId: hw1.driveId,
+        driveCustomized: hw1.driveCustomized,
+        motorId: hw1.motorId,
+        batteryId: hw1.batteryId,
+        sensorsCustomized: false
+      };
+      if (!sim.isSecondRobotEnabled()) {
+        sim.setSecondRobotEnabled(true, aiCode, hw2);
+      } else {
+        sim.setHardwareConfig(hw2, 1, true);
+        sim.applyCodeToRobot(1, aiCode);
+      }
+      if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
+    }
+
+    function drawDuelOverlay(ctx) {
+      if (!state.duelStats) return;
+      var st = state.duelStats;
+      ctx.fillStyle = 'rgba(7, 15, 28, 0.90)';
+      ctx.fillRect(8, 8, ARENA_W - 16, 28);
+      ctx.strokeStyle = state.duelActive ? '#FF5A1F' : '#10B981';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(8, 8, ARENA_W - 16, 28);
+
+      ctx.font = '700 10.5px monospace';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillText('R1 MEU CÓD: ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', 16, 22);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f8fafc';
+      var midTxt = state.duelActive
+        ? ('⚔ ' + state.duelRemainSec.toFixed(1) + 's')
+        : (st.winner === 0 ? 'EMPATE!' : (st.winner === 1 ? '🏆 VENCEU: MEU CÓD!' : '🏆 VENCEU: IA!'));
+      ctx.fillText(midTxt, ARENA_W / 2, 22);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FB923C';
+      ctx.fillText('R2 IA: ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', ARENA_W - 16, 22);
+    }
+
+    function stopDuel() {
+      state.duelActive = false;
+      cancelAnimationFrame(state.duelRafId);
+      if (!state.liveMode) sim.setOverlayRenderer(null);
+    }
+
+    function startDuel() {
+      stopLiveSwarm();
+      syncSourceCodeIfNeeded();
+      var codeR1 = state.baseCodeSnapshot;
+      var codeR2 = state.bestAiCode || applyParamsToCode(codeR1, state.params, state.eliteVec || state.baseVec, 'IA RoboStorm');
+      loadAiIntoRobot2();
+      sim.placeRobotsForDuel(codeR1, codeR2);
+
+      var info = sim.getArenaInfo();
+      state.duelActive = true;
+      state.duelRemainSec = 25;
+      state.duelLastTs = performance.now();
+      state.duelStats = {
+        preset: info.preset,
+        winner: 0,
+        r1: { pts: 0, errs: 0, cells: {}, prevInWhite: false, prevOnLine: true, prevX: sim.robots[0].x, prevY: sim.robots[0].y },
+        r2: { pts: 0, errs: 0, cells: {}, prevInWhite: false, prevOnLine: true, prevX: sim.robots[1].x, prevY: sim.robots[1].y }
+      };
+      sim.setOverlayRenderer(drawDuelOverlay);
+
+      function trackBot(rb, tracker, dt) {
+        var moved = Math.hypot(rb.x - tracker.prevX, rb.y - tracker.prevY);
+        tracker.prevX = rb.x; tracker.prevY = rb.y;
+        var lum = sim.sampleFloorLuminance(rb.x, rb.y);
+        var cKey = Math.floor(rb.x / 24) + ':' + Math.floor(rb.y / 24);
+        var isNew = !tracker.cells[cKey];
+        if (isNew) tracker.cells[cKey] = true;
+
+        if (state.duelStats.preset === 'sumo') {
+          var dC = Math.hypot(rb.x - ARENA_W / 2, rb.y - ARENA_H / 2);
+          if (dC > 138) {
+            if (!tracker.prevInWhite) tracker.errs++;
+            tracker.pts -= 28 * dt;
+            tracker.prevInWhite = true;
+          } else {
+            tracker.prevInWhite = false;
+            tracker.pts += (10 + Math.max(0, 1 - dC / 138) * 14) * dt;
+          }
+        } else if (state.duelStats.preset === 'segue-linha' || state.duelStats.preset === 'resgate') {
+          var onL = lum < 0.42;
+          if (onL) {
+            tracker.pts += moved * 0.65 + (isNew ? 6 : 0) + 5 * dt;
+            tracker.prevOnLine = true;
+          } else {
+            if (tracker.prevOnLine) { tracker.errs++; tracker.pts -= 10; }
+            tracker.prevOnLine = false;
+            tracker.pts -= 4 * dt;
+          }
+        } else {
+          var inW = lum > 0.72 || rb.x < 28 || rb.x > ARENA_W - 28 || rb.y < 28 || rb.y > ARENA_H - 28;
+          if (inW) {
+            if (!tracker.prevInWhite) { tracker.errs++; tracker.pts -= 12; }
+            tracker.prevInWhite = true;
+          } else {
+            tracker.prevInWhite = false;
+            tracker.pts += moved * 0.45 + (isNew ? 7 : 0) + 4 * dt;
+          }
+        }
+      }
+
+      function duelStep(now) {
+        if (!state.duelActive) return;
+        var dt = clamp((now - state.duelLastTs) / 1000, 0.005, 0.06);
+        state.duelLastTs = now;
+        state.duelRemainSec = Math.max(0, state.duelRemainSec - dt);
+
+        trackBot(sim.robots[0], state.duelStats.r1, dt);
+        trackBot(sim.robots[1], state.duelStats.r2, dt);
+
+        // Sumo knockout round reset
+        if (state.duelStats.preset === 'sumo') {
+          var d1 = Math.hypot(sim.robots[0].x - ARENA_W / 2, sim.robots[0].y - ARENA_H / 2);
+          var d2 = Math.hypot(sim.robots[1].x - ARENA_W / 2, sim.robots[1].y - ARENA_H / 2);
+          if (d1 > 148 || d2 > 148) {
+            if (d1 > 148) { state.duelStats.r2.pts += 60; state.duelStats.r1.errs++; }
+            if (d2 > 148) { state.duelStats.r1.pts += 60; state.duelStats.r2.errs++; }
+            sim.placeRobotsForDuel(codeR1, codeR2);
+            state.duelStats.r1.prevX = sim.robots[0].x; state.duelStats.r1.prevY = sim.robots[0].y;
+            state.duelStats.r2.prevX = sim.robots[1].x; state.duelStats.r2.prevY = sim.robots[1].y;
+          }
+        }
+
+        if (ui.kpiDuel) {
+          ui.kpiDuel.textContent = Math.round(state.duelStats.r1.pts) + ' × ' + Math.round(state.duelStats.r2.pts);
+        }
+
+        if (state.duelRemainSec <= 0) {
+          state.duelActive = false;
+          var p1 = Math.round(state.duelStats.r1.pts);
+          var p2 = Math.round(state.duelStats.r2.pts);
+          state.duelStats.winner = p1 === p2 ? 0 : (p1 > p2 ? 1 : 2);
+          state.diagText = '<b>Fim do Duelo (25s):</b> Seu Código <b>' + p1 + ' pts</b> (' + state.duelStats.r1.errs + ' erros) vs IA <b>' + p2 + ' pts</b> (' + state.duelStats.r2.errs + ' erros).';
+          sim._drawFrame();
+          renderUI();
+          return;
+        }
+        state.duelRafId = requestAnimationFrame(duelStep);
+      }
+
+      renderUI();
+      state.duelRafId = requestAnimationFrame(duelStep);
+    }
+
+    function resetTraining() {
+      stopDuel();
+      stopLiveSwarm();
+      state.generation = 1;
+      state.baseScore = 0;
+      state.bestScore = 0;
+      state.baseCodeSnapshot = '';
+      state.eliteVec = null;
+      state.bestAiCode = '';
+      state.bestOrigin = 'Evolutivo';
+      state.history = [];
+      state.duelStats = null;
+      state.causas = { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } };
+      state.diagText = 'Treino reiniciado. Use "+1 Ger", "Turbo +5" ou "Aperfeiçoar com Gemini".';
+      syncSourceCodeIfNeeded();
+      renderUI();
+    }
+
+    // Bind button events & hover tip-panel
+    var pane = document.getElementById('simTreinoPane');
+    if (pane && ui.tipTitle && ui.tipBody) {
+      pane.addEventListener('pointerover', function (e) {
+        var el = e.target.closest('[data-ai-tip]');
+        if (!el) return;
+        var tip = TIPS[el.getAttribute('data-ai-tip')] || TIPS.def;
+        ui.tipTitle.textContent = tip.t;
+        ui.tipBody.textContent = tip.b;
+      });
+    }
+
+    if (ui.btnLive) ui.btnLive.addEventListener('click', function () {
+      if (state.liveMode) { stopLiveSwarm(); renderUI(); }
+      else startLiveSwarm();
+    });
+    if (ui.btnGen1) ui.btnGen1.addEventListener('click', function () { runOneGeneration(true); });
+    if (ui.btnTurbo) ui.btnTurbo.addEventListener('click', function () { runTurbo(5); });
+    if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
+    if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
+    if (ui.btnLoadR2) ui.btnLoadR2.addEventListener('click', function () {
+      stopLiveSwarm();
+      loadAiIntoRobot2();
+      state.diagText = '<b>IA carregada no Robô 2!</b> Agora você vê os dois robôs juntos na arena e pode alternar entre "Robô 1" e "Robô 2" na barra superior.';
+      renderUI();
+    });
+    if (ui.btnDuel) ui.btnDuel.addEventListener('click', function () {
+      if (state.duelActive) { stopDuel(); renderUI(); }
+      else startDuel();
+    });
+    if (ui.btnSaveVer) ui.btnSaveVer.addEventListener('click', function () {
+      syncSourceCodeIfNeeded();
+      var codeToSave = state.bestAiCode || state.baseCodeSnapshot;
+      if (hooks.createNewVersionFromAI) {
+        hooks.createNewVersionFromAI(codeToSave, state.bestOrigin + ' · ' + state.bestScore + ' pts');
+      }
+    });
+
+    renderUI();
+
+    return {
+      stopAll: function () { stopDuel(); stopLiveSwarm(); renderUI(); },
+      onTabActivated: function () { syncSourceCodeIfNeeded(); renderUI(); },
+      reset: resetTraining,
+      runTurbo: runTurbo,
+      getState: function () { return state; }
+    };
+  }
+
+  global.RoboStormAILab = {
+    init: init,
+    extractTunableParams: extractTunableParams,
+    applyParamsToCode: applyParamsToCode,
+    runGenerationHeadless: runGenerationHeadless,
+    refineCodeWithGemini: refineCodeWithGemini,
+    extractJsonFromGeminiText: extractJsonFromGeminiText
+  };
+})(window);

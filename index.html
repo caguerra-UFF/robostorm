@@ -330,6 +330,27 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-sch-table th,.sim-sch-table td{text-align:left;padding:3px 5px;border-bottom:1px solid var(--linha);vertical-align:top}
 .sim-sch-table th{color:var(--fraca);text-transform:uppercase;font-size:9.5px}
 
+.sim-ai-wrap{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--bg);border:1px solid var(--linha);scrollbar-width:thin}
+.ai-tip-box{padding:5px 7px;background:var(--sup-2);border:1px solid color-mix(in srgb,var(--rs-blue) 40%,var(--linha));border-left:3px solid var(--rs-blue);font:400 10.5px/1.35 var(--sans);color:var(--tinta-2)}
+.ai-tip-box b{display:block;font:700 10.5px var(--mono);color:var(--rs-blue);margin-bottom:1px}
+.ai-api-box{padding:6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
+.ai-api-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center}
+.ai-input{height:24px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:500 10.5px var(--mono);min-width:0}
+.ai-input:focus{outline:none;border-color:var(--rs-accent)}
+.ai-api-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font:500 10px var(--mono);color:var(--fraca)}
+.ai-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.ai-kpi{padding:4px 6px;background:var(--sup-2);border:1px solid var(--linha);min-width:0}
+.ai-kpi small{display:block;font:600 9.5px var(--mono);color:var(--fraca);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-kpi b{display:block;font:700 12px var(--mono);color:var(--tinta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-chart-canvas{width:100%;height:112px;display:block;background:#07111e;border:1px solid var(--linha)}
+.ai-causas-table{width:100%;border-collapse:collapse;font:500 10px/1.3 var(--mono);color:var(--tinta-2);background:var(--sup-2);border:1px solid var(--linha)}
+.ai-causas-table th,.ai-causas-table td{padding:3px 6px;border-bottom:1px solid var(--linha);text-align:left}
+.ai-causas-table th.n,.ai-causas-table td.n{text-align:right;font-variant-numeric:tabular-nums}
+.ai-diag-box{padding:6px 8px;background:var(--sup-2);border:1px solid var(--linha);border-left:3px solid var(--rs-green);font:400 11px/1.4 var(--sans);color:var(--tinta-2)}
+.ai-diag-box code{font:500 10px var(--mono);background:var(--bg);padding:1px 4px;border:1px solid var(--linha)}
+.ai-duel-bar{display:flex;flex-wrap:wrap;gap:5px;padding-top:2px}
+.ai-duel-bar>*{flex:1 1 auto;justify-content:center}
+
 .sim-canvas-wrap{position:relative;width:100%;flex:1.65 1 140px;min-height:120px;background:#09101a;border:1px solid var(--linha);overflow:hidden}
 .sim-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:520/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
 .sim-legend{display:none}
@@ -553,8 +574,9 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="sim-col">
         <div class="sim-code-tabs" role="tablist" aria-label="Modo de visualização do código e esquema">
           <button type="button" class="sim-tab ativo" role="tab" aria-selected="true" data-code-tab="editor">Editor (.ino)</button>
-          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="comentado">Código comentado</button>
+          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="comentado">Comentado</button>
           <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="esquema">Esquema</button>
+          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="treino">⚡ Treino IA</button>
         </div>
 
         <div class="sim-code-pane" id="simEditorPane">
@@ -599,6 +621,73 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             <div id="simSchWarnWrap"></div>
             <div class="sim-sch-svg" id="simSchSvg"></div>
             <table class="sim-sch-table" id="simSchTable"></table>
+          </div>
+        </div>
+
+        <div class="sim-code-pane" id="simTreinoPane" hidden>
+          <div class="sim-bar">
+            <div class="sim-bar-group">
+              <button type="button" class="sim-btn" id="aiBtnLive" data-ai-tip="live">▶ Enxame</button>
+              <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1 Ger</button>
+              <button type="button" class="sim-btn-prim" id="aiBtnTurbo5" data-ai-tip="turbo5">⚡ Turbo +5</button>
+              <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" title="Reiniciar treino">↺</button>
+            </div>
+            <div class="sim-bar-group">
+              <select class="sim-select" id="aiPopSelect" aria-label="Tamanho do enxame">
+                <option value="16">16 robôs</option>
+                <option value="24" selected>24 robôs</option>
+                <option value="36">36 robôs</option>
+              </select>
+              <select class="sim-select" id="aiMutSelect" aria-label="Taxa de mutação">
+                <option value="0.15">Mut. Lenta</option>
+                <option value="0.28" selected>Mut. Média</option>
+                <option value="0.45">Mut. Rápida</option>
+              </select>
+            </div>
+          </div>
+          <div class="sim-ai-wrap">
+            <div class="ai-tip-box"><b id="aiTipTitle">Guia rápido do Treino IA</b><span id="aiTipBody">Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena ou use sua chave Gemini para reescrever o código, carregar no Robô 2 e competir!</span></div>
+
+            <div class="ai-api-box" data-ai-tip="api">
+              <div class="ai-api-row">
+                <input type="password" class="ai-input" id="aiApiKey" autocomplete="off" spellcheck="false" placeholder="Chave Gemini API (AIza...) — salva só aqui">
+                <select class="sim-select" id="aiModelSelect" aria-label="Modelo Gemini">
+                  <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+                  <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                </select>
+                <button type="button" class="sim-btn" id="aiApiClear" title="Limpar chave salva">Limpar</button>
+              </div>
+              <div class="ai-api-row" style="grid-template-columns:minmax(0,1fr) auto">
+                <input type="text" class="ai-input" id="aiPromptExtra" placeholder="Foco opcional (ex.: desviar antes da borda branca)">
+                <button type="button" class="sim-btn-prim" id="aiBtnGemini">✨ Aperfeiçoar com Gemini</button>
+              </div>
+              <div class="ai-api-foot"><span id="aiApiStatus">Sem chave (modo evolutivo offline ativo)</span></div>
+            </div>
+
+            <div class="ai-kpis">
+              <div class="ai-kpi"><small>Geração</small><b id="aiKpiGen">1</b></div>
+              <div class="ai-kpi"><small>Meu Código</small><b id="aiKpiBase">0 pts</b></div>
+              <div class="ai-kpi"><small>Melhor IA</small><b id="aiKpiBest">0 pts</b></div>
+              <div class="ai-kpi"><small>Erros (Meu → IA)</small><b id="aiKpiErrs">0 → 0</b></div>
+              <div class="ai-kpi"><small>Origem IA</small><b id="aiKpiStatus">Evolutivo</b></div>
+              <div class="ai-kpi"><small>Placar R1 × R2</small><b id="aiKpiDuel">Pronto</b></div>
+            </div>
+
+            <canvas class="ai-chart-canvas" id="aiChartCanvas" aria-label="Curva de evolução de pontuação"></canvas>
+
+            <table class="ai-causas-table">
+              <thead><tr><th>Causa do erro</th><th class="n">Meu Cód.</th><th class="n">IA</th></tr></thead>
+              <tbody id="aiCausasBody"></tbody>
+            </table>
+
+            <div class="ai-diag-box" id="aiDiagBox">Rode "+1 Ger", "Turbo +5" ou "Aperfeiçoar com Gemini".</div>
+
+            <div class="ai-duel-bar">
+              <button type="button" class="sim-btn" id="aiBtnLoadR2" data-ai-tip="loadR2">🤖 Carregar IA no Robô 2</button>
+              <button type="button" class="sim-btn-prim" id="aiBtnDuel" data-ai-tip="duel">🏆 Competir: Meu Código vs IA</button>
+              <button type="button" class="sim-btn" id="aiBtnSaveVer" data-ai-tip="saveVer">➕ Salvar Nova Versão</button>
+            </div>
           </div>
         </div>
       </div>
@@ -732,7 +821,8 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261206b"></script>
+<script src="assets/js/robo-sim.js?v=20261207"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207"></script>
 
 <script>
 (function () {
@@ -2041,6 +2131,10 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       renderSensorManagerUI(simInstance.getHardwareConfig(0));
       refreshSchematicView(true);
       syncMultiRobotPills();
+      if (typeof aiLabInstance !== 'undefined' && aiLabInstance) {
+        aiLabInstance.stopAll();
+        if (!preservePose) aiLabInstance.reset();
+      }
     }
   }
 
@@ -2264,6 +2358,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   var simEditorPane = document.getElementById('simEditorPane');
   var simComentadoPane = document.getElementById('simComentadoPane');
   var simEsquemaPane = document.getElementById('simEsquemaPane');
+  var simTreinoPane = document.getElementById('simTreinoPane');
   var dlgCodigoComentado = document.getElementById('dlgCodigoComentado');
   var simSchBoardEl = document.getElementById('simSchBoard');
   var simSchDriverEl = document.getElementById('simSchDriver');
@@ -2315,6 +2410,39 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     }
   }
 
+  var aiLabInstance = (window.RoboStormAILab && simInstance) ? window.RoboStormAILab.init({
+    sim: simInstance,
+    getEditorCode: function () { return dlgCodigoEditor.value; },
+    syncMultiRobotUI: function () {
+      if (!simInstance) return;
+      syncMultiRobotPills();
+      if (simInstance.selectedRobotIdx === 1) {
+        var st = simInstance.getRobotState(1);
+        dlgCodigoEditor.value = st.code || '';
+        refreshComentadoView();
+        renderSensorManagerUI(st.hwConfig);
+        refreshSchematicView(true);
+      }
+    },
+    createNewVersionFromAI: function (aiCode, note) {
+      var cur = currentCodeObj();
+      if (!cur.r || !cur.cv) return;
+      var num = cur.r.codigos.length + 1;
+      var baseName = (cur.cv.arquivo || 'codigo.ino').replace(/\.ino$/i, '');
+      cur.r.codigos.push({
+        versao: 'Versão ' + num + ' (IA)',
+        arquivo: baseName + '_ia_v' + num + '.ino',
+        comentario: 'Aperfeiçoado via Treino IA (' + (note || 'RoboStorm') + ')',
+        codigo: aiCode,
+        codigoOriginal: aiCode
+      });
+      saveData(categorias);
+      renderCat(activeCatId);
+      renderCodigoModal(modalCodeState.roboIdx, cur.r.codigos.length - 1, true);
+      setCodeTab('editor');
+    }
+  }) : null;
+
   function setCodeTab(tabName) {
     document.querySelectorAll('[data-code-tab]').forEach(function (btn) {
       var active = btn.getAttribute('data-code-tab') === tabName;
@@ -2324,8 +2452,10 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     simEditorPane.hidden = (tabName !== 'editor');
     simComentadoPane.hidden = (tabName !== 'comentado');
     simEsquemaPane.hidden = (tabName !== 'esquema');
+    simTreinoPane.hidden = (tabName !== 'treino');
     if (tabName === 'comentado') refreshComentadoView();
     if (tabName === 'esquema') refreshSchematicView(false);
+    if (tabName === 'treino' && aiLabInstance) aiLabInstance.onTabActivated();
   }
 
   [simSchBoardEl, simSchDriverEl].forEach(function (el) {
@@ -2595,6 +2725,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   document.getElementById('fecharFotos').addEventListener('click', function () { dlgFotos.close(); });
   dlgCodigo.addEventListener('close', function () {
     clearTimeout(editorTimer);
+    if (aiLabInstance) aiLabInstance.stopAll();
     if (simInstance) simInstance.stop();
   });
 
