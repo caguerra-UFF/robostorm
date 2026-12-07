@@ -221,6 +221,31 @@ html.embutido .modal.modal-cod .modal-topo{padding:5px 12px}
 .pop-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .pop-hint{margin:6px 0 0;font:500 10.5px var(--mono);color:var(--fraca)}
 
+/* Popups ampliados ao passar o mouse (3D girando + Galeria de Fotos) */
+[popover].hover-preview-pop{position:fixed;inset:auto;margin:0;padding:10px;background:var(--sup);border:1.5px solid var(--rs-accent);box-shadow:0 22px 54px rgba(0,0,0,.62);color:var(--tinta);z-index:60;opacity:0;transform:scale(.96);pointer-events:auto}
+@supports not selector(:popover-open){[popover].hover-preview-pop:not(.\:popover-open){display:none}}
+[popover].hover-preview-pop:is(:popover-open,.\:popover-open){display:flex;flex-direction:column;gap:8px;opacity:1;transform:scale(1)}
+@starting-style{[popover].hover-preview-pop:is(:popover-open,.\:popover-open){opacity:0;transform:scale(.95)}}
+@media(prefers-reduced-motion:no-preference){
+  [popover].hover-preview-pop{transition:opacity .2s ease,transform .2s ease,display .2s,overlay .2s;transition-behavior:allow-discrete}
+}
+#popPreview3d{width:min(460px,88vw)}
+.hover-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--linha)}
+.hover-preview-head b{font:700 13px var(--disp);color:var(--tinta);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hover-preview-meta{display:flex;align-items:center;gap:6px;flex-shrink:0;font:600 10.5px var(--mono);color:var(--fraca)}
+.hover-preview-badge{padding:2px 6px;background:var(--rs-accent);color:#fff;font:700 10px var(--mono);text-transform:uppercase}
+.hover-3d-stage{position:relative;width:100%;aspect-ratio:16/10;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--rs-blue) 18%,var(--sup-2)),var(--sup-2));border:1px solid var(--linha);overflow:hidden}
+.hover-3d-canvas{width:100%;height:100%;display:block;cursor:grab}
+.hover-3d-canvas:active{cursor:grabbing}
+#popPreviewFotos{width:min(560px,90vw);max-height:min(440px,84vh);overflow:auto;scrollbar-width:thin}
+.hover-fotos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.hover-foto-card{border:1px solid var(--linha);background:var(--sup-2);display:flex;flex-direction:column;transition:border-color .15s}
+.hover-foto-card:hover{border-color:var(--rs-accent)}
+.hover-foto-btn{display:block;width:100%;aspect-ratio:16/10;padding:0;border:0;background:var(--bg);overflow:hidden;cursor:pointer}
+.hover-foto-btn img{display:block;width:100%;height:100%;object-fit:cover}
+.hover-foto-rodape{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-top:1px solid var(--linha);font:600 11px var(--mono);color:var(--tinta)}
+.hover-foto-rodape a{color:var(--rs-accent);text-decoration:none;flex-shrink:0}
+
 /* Modais / Popups de Código e Fotos */
 dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
@@ -685,6 +710,27 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   <div class="modal-topo"><h3 id="dlgFotosTitulo">Fotos</h3><button type="button" id="fecharFotos" aria-label="Fechar">✕</button></div>
   <div class="modal-fotos-grid" id="dlgFotosGrid"></div>
 </dialog>
+
+<div id="popPreview3d" popover="hint" role="tooltip" class="hover-preview-pop" aria-label="Prévia 3D ampliada">
+  <div class="hover-preview-head">
+    <b id="popPreview3dTitle">Modelo 3D</b>
+    <div class="hover-preview-meta">
+      <span class="hover-preview-badge" id="popPreview3dMode">Conjunto</span>
+      <span>Arraste para girar</span>
+    </div>
+  </div>
+  <div class="hover-3d-stage">
+    <canvas class="hover-3d-canvas" id="popPreview3dCanvas"></canvas>
+  </div>
+</div>
+
+<div id="popPreviewFotos" popover="hint" role="tooltip" class="hover-preview-pop" aria-label="Prévia ampliada de fotos">
+  <div class="hover-preview-head">
+    <b id="popPreviewFotosTitle">Fotos</b>
+    <div class="hover-preview-meta"><span>Clique para ampliar em tela cheia</span></div>
+  </div>
+  <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
+</div>
 
 <script src="assets/js/robo-sim.js?v=20261206b"></script>
 
@@ -1649,7 +1695,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       var hasFotos = Array.isArray(r.fotos) && r.fotos.length > 0;
 
       var capaHtml = hasStlFiles
-        ? '<div class="robo-3d-wrap" data-stl-viewer=\'' + JSON.stringify(r.stlFiles).replace(/'/g, '&#39;') + '\'' + (hasFotos ? ' data-fallback-img="' + escHtml(r.fotos[0].url) + '"' : '') + '>' +
+        ? '<div class="robo-3d-wrap" data-stl-viewer=\'' + JSON.stringify(r.stlFiles).replace(/'/g, '&#39;') + '\' data-robo-nome="' + escHtml(r.nome) + '"' + (hasFotos ? ' data-fallback-img="' + escHtml(r.fotos[0].url) + '"' : '') + '>' +
             '<canvas class="robo-3d-canvas"></canvas>' +
             '<div class="robo-3d-bar"' + (r.stlFiles.length <= 1 ? ' hidden' : '') + '>' +
               '<button type="button" class="robo-3d-btn ativo" data-stl-mode="all">Conjunto</button>' +
@@ -1711,19 +1757,10 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 
       var fotosPopHtml = hasFotos
         ? '<div class="robo-acao-wrap">' +
-            '<button type="button" class="robo-acao-btn" data-open-fotos data-robo-idx="' + idx + '" title="Ver fotos para download">' +
+            '<button type="button" class="robo-acao-btn" data-open-fotos data-robo-idx="' + idx + '" aria-describedby="popPreviewFotos" title="Passe o mouse para prévia ampliada ou clique para abrir">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="m21 15-5-5L5 20"/></svg>' +
               '<span>Fotos (' + r.fotos.length + ')</span>' +
             '</button>' +
-            '<div class="robo-pop">' +
-              '<p class="pop-titulo">Galeria de Fotos</p>' +
-              '<div class="pop-thumbs">' +
-                r.fotos.map(function (ft) {
-                  return '<button type="button" class="pop-thumb" data-open-fotos data-robo-idx="' + idx + '" title="' + escHtml(ft.label) + '"><img src="' + escHtml(ft.url) + '" alt="' + escHtml(ft.label) + '" loading="lazy"></button>';
-                }).join('') +
-              '</div>' +
-              '<p class="pop-hint">Clique para ampliar e baixar</p>' +
-            '</div>' +
           '</div>'
         : '';
 
@@ -2020,10 +2057,147 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     }).join('');
   }
 
+  var popPreview3dEl = document.getElementById('popPreview3d');
+  var popPreviewFotosEl = document.getElementById('popPreviewFotos');
+  var popPreviewFotosTitleEl = document.getElementById('popPreviewFotosTitle');
+  var popPreviewFotosGridEl = document.getElementById('popPreviewFotosGrid');
+  var hasNativePopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+
+  function isHoverPopOpen(el) {
+    if (!el) return false;
+    return hasNativePopover ? el.matches(':popover-open') : el.classList.contains(':popover-open');
+  }
+
+  function hideHoverPop(el) {
+    if (!el || !isHoverPopOpen(el)) return;
+    if (hasNativePopover) {
+      try { el.hidePopover(); } catch (err) { el.classList.remove(':popover-open'); }
+    } else {
+      el.classList.remove(':popover-open');
+    }
+    if (el === popPreview3dEl && window.__rsStopPreview3d) {
+      window.__rsStopPreview3d();
+    }
+  }
+
+  function showHoverPop(el, anchorEl) {
+    if (!el || !anchorEl) return;
+    [popPreview3dEl, popPreviewFotosEl].forEach(function (other) {
+      if (other && other !== el) hideHoverPop(other);
+    });
+    if (!isHoverPopOpen(el)) {
+      if (hasNativePopover) {
+        try { el.showPopover(); } catch (err) { el.classList.add(':popover-open'); }
+      } else {
+        el.classList.add(':popover-open');
+      }
+    }
+    var r = anchorEl.getBoundingClientRect();
+    var pw = el.offsetWidth || 460;
+    var ph = el.offsetHeight || 300;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var x = r.right + 12;
+    if (x + pw > vw - 8) x = r.left - pw - 12;
+    if (x < 8) x = Math.max(8, Math.min(vw - pw - 8, (vw - pw) / 2));
+    var y = r.top;
+    if (y + ph > vh - 8) y = vh - ph - 8;
+    if (y < 8) y = 8;
+    el.style.left = Math.round(x) + 'px';
+    el.style.top = Math.round(y) + 'px';
+  }
+
+  function hideAllHoverPops() {
+    hideHoverPop(popPreview3dEl);
+    hideHoverPop(popPreviewFotosEl);
+  }
+
+  window.__rsHoverPop = {
+    show: showHoverPop,
+    hide: hideHoverPop,
+    hideAll: hideAllHoverPops,
+    el3d: popPreview3dEl,
+    elFotos: popPreviewFotosEl
+  };
+
+  var fotoHoverOpenTimer = 0;
+  var fotoHoverCloseTimer = 0;
+  var activeFotoBtn = null;
+
+  function openFotosHoverPreview(btn) {
+    var rIdx = Number(btn.getAttribute('data-robo-idx'));
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    var r = c && c.robos[rIdx];
+    if (!r || !Array.isArray(r.fotos) || !r.fotos.length) return;
+    activeFotoBtn = btn;
+    popPreviewFotosTitleEl.textContent = r.nome + ' · Fotos (' + r.fotos.length + ')';
+    popPreviewFotosGridEl.innerHTML = r.fotos.map(function (ft) {
+      return '<div class="hover-foto-card">' +
+        '<button type="button" class="hover-foto-btn" data-hover-open-fotos="' + rIdx + '" title="Ampliar ' + escHtml(ft.label) + '">' +
+          '<img src="' + escHtml(ft.url) + '" alt="' + escHtml(ft.label) + '">' +
+        '</button>' +
+        '<div class="hover-foto-rodape"><span>' + escHtml(ft.label) + '</span><a href="' + escHtml(ft.url) + '" download="' + escHtml(ft.file) + '">↓ JPG</a></div>' +
+      '</div>';
+    }).join('');
+    showHoverPop(popPreviewFotosEl, btn);
+  }
+
   var robosGrid = document.getElementById('robosGrid');
+  robosGrid.addEventListener('pointerover', function (e) {
+    if (e.pointerType === 'touch') return;
+    var btn = e.target.closest('[data-open-fotos]');
+    if (!btn || (e.relatedTarget && btn.contains(e.relatedTarget))) return;
+    clearTimeout(fotoHoverCloseTimer);
+    clearTimeout(fotoHoverOpenTimer);
+    fotoHoverOpenTimer = setTimeout(function () { openFotosHoverPreview(btn); }, 140);
+  });
+
+  robosGrid.addEventListener('pointerout', function (e) {
+    var btn = e.target.closest('[data-open-fotos]');
+    if (!btn || (e.relatedTarget && btn.contains(e.relatedTarget))) return;
+    clearTimeout(fotoHoverOpenTimer);
+    clearTimeout(fotoHoverCloseTimer);
+    fotoHoverCloseTimer = setTimeout(function () { hideHoverPop(popPreviewFotosEl); }, 180);
+  });
+
+  robosGrid.addEventListener('focusin', function (e) {
+    var btn = e.target.closest('[data-open-fotos]');
+    if (!btn) return;
+    clearTimeout(fotoHoverCloseTimer);
+    openFotosHoverPreview(btn);
+  });
+
+  robosGrid.addEventListener('focusout', function (e) {
+    var btn = e.target.closest('[data-open-fotos]');
+    if (!btn) return;
+    clearTimeout(fotoHoverCloseTimer);
+    fotoHoverCloseTimer = setTimeout(function () {
+      if (!popPreviewFotosEl.contains(document.activeElement)) hideHoverPop(popPreviewFotosEl);
+    }, 150);
+  });
+
+  popPreviewFotosEl.addEventListener('pointerenter', function () {
+    clearTimeout(fotoHoverCloseTimer);
+  });
+
+  popPreviewFotosEl.addEventListener('pointerleave', function () {
+    clearTimeout(fotoHoverCloseTimer);
+    fotoHoverCloseTimer = setTimeout(function () { hideHoverPop(popPreviewFotosEl); }, 180);
+  });
+
+  popPreviewFotosEl.addEventListener('click', function (e) {
+    var thumbBtn = e.target.closest('[data-hover-open-fotos]');
+    if (!thumbBtn) return;
+    var rIdx = Number(thumbBtn.getAttribute('data-hover-open-fotos'));
+    hideAllHoverPops();
+    renderFotosModal(rIdx);
+    dlgFotos.showModal();
+  });
+
   robosGrid.addEventListener('click', function (e) {
     var popBtn = e.target.closest('[data-pop-btn]');
     if (popBtn) {
+      hideAllHoverPops();
       var wrap = popBtn.closest('.robo-acao-wrap');
       document.querySelectorAll('.robo-acao-wrap.aberto').forEach(function (w) { if (w !== wrap) w.classList.remove('aberto'); });
       if (wrap) wrap.classList.toggle('aberto');
@@ -2031,6 +2205,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     }
     var codeBtn = e.target.closest('[data-open-code]');
     if (codeBtn) {
+      hideAllHoverPops();
       var rIdx = Number(codeBtn.getAttribute('data-robo-idx'));
       var vIdx = Number(codeBtn.getAttribute('data-ver-idx') || 0);
       var c = categorias.find(function (x) { return x.id === activeCatId; });
@@ -2043,6 +2218,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     }
     var fotoBtn = e.target.closest('[data-open-fotos]');
     if (fotoBtn) {
+      hideAllHoverPops();
       renderFotosModal(Number(fotoBtn.getAttribute('data-robo-idx')));
       dlgFotos.showModal();
     }
@@ -2477,6 +2653,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   });
 
   document.getElementById('btnVoltar').addEventListener('click', function () {
+    hideAllHoverPops();
     if (window.disposeRobostorm3DViewers) window.disposeRobostorm3DViewers();
     document.getElementById('catView').hidden = true;
     document.getElementById('hubView').hidden = false;
@@ -2531,8 +2708,176 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const activeViewers = [];
+let previewEngine = null;
+let previewHoverWrap = null;
+let previewOpenTimer = 0;
+let previewCloseTimer = 0;
+let previewBound = false;
+
+function stopPreviewEngine() {
+  if (previewEngine) previewEngine.stop();
+  previewHoverWrap = null;
+}
+window.__rsStopPreview3d = stopPreviewEngine;
+
+function ensurePreviewEngine() {
+  if (previewEngine) return previewEngine;
+  const pop = document.getElementById('popPreview3d');
+  const canvas = document.getElementById('popPreview3dCanvas');
+  const titleEl = document.getElementById('popPreview3dTitle');
+  const modeEl = document.getElementById('popPreview3dMode');
+  if (!pop || !canvas) return null;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 16 / 10, 0.1, 2000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 2.2;
+  controls.enablePan = false;
+  canvas.addEventListener('pointerdown', () => { controls.autoRotate = false; });
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.95));
+  const dir1 = new THREE.DirectionalLight(0xffffff, 1.3);
+  dir1.position.set(120, 180, 140);
+  scene.add(dir1);
+  const dir2 = new THREE.DirectionalLight(0xbae6fd, 0.8);
+  dir2.position.set(-120, 40, -100);
+  scene.add(dir2);
+
+  const group = new THREE.Group();
+  group.rotation.x = -Math.PI / 2;
+  scene.add(group);
+
+  let rafId = 0;
+  let running = false;
+
+  function resize() {
+    const stage = canvas.parentElement;
+    const w = (stage && stage.clientWidth) || 440;
+    const h = (stage && stage.clientHeight) || 275;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  function fitCamera() {
+    group.position.set(0, 0, 0);
+    group.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let hasVisible = false;
+    group.children.forEach((m) => {
+      if (m.visible) {
+        box.expandByObject(m);
+        hasVisible = true;
+      }
+    });
+    if (!hasVisible || box.isEmpty()) return;
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    group.position.sub(center);
+    const radius = Math.max(size.length() * 0.5, 10);
+    const dist = radius * 2.1;
+    camera.position.set(dist * 0.78, dist * 0.58, dist * 0.78);
+    camera.near = Math.max(0.1, dist * 0.01);
+    camera.far = dist * 20;
+    camera.updateProjectionMatrix();
+    controls.target.set(0, 0, 0);
+    controls.update();
+  }
+
+  function animate() {
+    if (!running) return;
+    rafId = requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  previewEngine = {
+    showFromCard(wrap) {
+      const api = wrap && wrap.__rs3d;
+      if (!api || !api.ready) return;
+      const st = api.getState();
+      const visibleMeshes = st.meshes.filter((m) => m && m.visible);
+      if (!visibleMeshes.length) return;
+
+      titleEl.textContent = st.title || 'Modelo 3D';
+      modeEl.textContent = st.modeLabel || 'Conjunto';
+      while (group.children.length) group.remove(group.children[0]);
+      visibleMeshes.forEach((src) => {
+        group.add(new THREE.Mesh(src.geometry, src.material));
+      });
+      controls.autoRotate = true;
+      if (window.__rsHoverPop) window.__rsHoverPop.show(pop, wrap);
+      resize();
+      fitCamera();
+      if (!running) {
+        running = true;
+        animate();
+      }
+    },
+    stop() {
+      running = false;
+      cancelAnimationFrame(rafId);
+    }
+  };
+  return previewEngine;
+}
+
+function bindHover3dEvents() {
+  if (previewBound) return;
+  const grid = document.getElementById('robosGrid');
+  const pop = document.getElementById('popPreview3d');
+  if (!grid || !pop) return;
+  previewBound = true;
+
+  grid.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const wrap = e.target.closest('.robo-3d-wrap[data-stl-viewer]');
+    if (!wrap || (e.relatedTarget && wrap.contains(e.relatedTarget))) return;
+    clearTimeout(previewCloseTimer);
+    clearTimeout(previewOpenTimer);
+    previewOpenTimer = setTimeout(() => {
+      previewHoverWrap = wrap;
+      const eng = ensurePreviewEngine();
+      if (eng) eng.showFromCard(wrap);
+    }, 160);
+  });
+
+  grid.addEventListener('pointerout', (e) => {
+    const wrap = e.target.closest('.robo-3d-wrap[data-stl-viewer]');
+    if (!wrap || (e.relatedTarget && wrap.contains(e.relatedTarget))) return;
+    clearTimeout(previewOpenTimer);
+    clearTimeout(previewCloseTimer);
+    previewCloseTimer = setTimeout(() => {
+      if (window.__rsHoverPop) window.__rsHoverPop.hide(pop);
+    }, 180);
+  });
+
+  pop.addEventListener('pointerenter', () => {
+    clearTimeout(previewCloseTimer);
+  });
+
+  pop.addEventListener('pointerleave', () => {
+    clearTimeout(previewCloseTimer);
+    previewCloseTimer = setTimeout(() => {
+      if (window.__rsHoverPop) window.__rsHoverPop.hide(pop);
+    }, 180);
+  });
+}
 
 window.disposeRobostorm3DViewers = function () {
+  clearTimeout(previewOpenTimer);
+  clearTimeout(previewCloseTimer);
+  if (window.__rsHoverPop) window.__rsHoverPop.hide(document.getElementById('popPreview3d'));
+  stopPreviewEngine();
   while (activeViewers.length) {
     const v = activeViewers.pop();
     v.dispose();
@@ -2541,6 +2886,7 @@ window.disposeRobostorm3DViewers = function () {
 
 window.initRobostorm3DViewers = function () {
   window.disposeRobostorm3DViewers();
+  bindHover3dEvents();
   const containers = document.querySelectorAll('.robo-3d-wrap[data-stl-viewer]');
   const loader = new STLLoader();
 
@@ -2548,6 +2894,10 @@ window.initRobostorm3DViewers = function () {
     const canvas = wrap.querySelector('.robo-3d-canvas');
     const status = wrap.querySelector('.robo-3d-status');
     const buttons = wrap.querySelectorAll('[data-stl-mode]');
+    const cardTitle = wrap.getAttribute('data-robo-nome') || 'Modelo 3D';
+    let currentMode = 'all';
+    let currentModeLabel = 'Conjunto';
+    let isLoaded = false;
     let files = [];
     try {
       files = JSON.parse(wrap.getAttribute('data-stl-viewer') || '[]');
@@ -2649,6 +2999,18 @@ window.initRobostorm3DViewers = function () {
       return mesh;
     }
 
+    wrap.__rs3d = {
+      get ready() { return isLoaded && !disposed; },
+      getState() {
+        return {
+          title: cardTitle,
+          mode: currentMode,
+          modeLabel: currentModeLabel,
+          meshes: meshes
+        };
+      }
+    };
+
     Promise.all(
       files.map((f, idx) =>
         new Promise((resolve, reject) => {
@@ -2671,9 +3033,13 @@ window.initRobostorm3DViewers = function () {
     )
       .then(() => {
         if (disposed) return;
+        isLoaded = true;
         status.hidden = true;
         status.style.display = 'none';
         fitCameraToVisible();
+        if (previewHoverWrap === wrap && previewEngine) {
+          previewEngine.showFromCard(wrap);
+        }
       })
       .catch(() => {
         if (disposed) return;
@@ -2691,12 +3057,17 @@ window.initRobostorm3DViewers = function () {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const mode = btn.getAttribute('data-stl-mode');
+        currentMode = mode;
+        currentModeLabel = btn.textContent.trim();
         buttons.forEach((b) => b.classList.toggle('ativo', b === btn));
         meshes.forEach((m, idx) => {
           if (!m) return;
           m.visible = mode === 'all' || String(idx) === mode;
         });
         fitCameraToVisible();
+        if (previewHoverWrap === wrap && previewEngine) {
+          previewEngine.showFromCard(wrap);
+        }
       });
     });
 
