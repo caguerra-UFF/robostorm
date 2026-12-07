@@ -536,8 +536,9 @@
     var env = opts.env;
     var speedPx = opts.speedPx || 142;
     var axleFwd = opts.axleFwd || -10;
-    var totalTicks = opts.ticks || 135; // ~5.4s virtuais a 40ms/tick
+    var totalTicks = opts.ticks || 210; // ~8.4s virtuais a 40ms/tick
     var dtSec = 0.04;
+    var evolveSource = opts.evolveCode || baseCode;
 
     var baseCompile = global.RoboStormTranspiler.transpileArduino(baseCode);
     if (!baseCompile.ok) {
@@ -557,7 +558,7 @@
 
     for (var i = 0; i < agents.length; i++) {
       var ag = agents[i];
-      var codeStr = applyParamsToCode(baseCode, paramsList, ag.vec, '');
+      var codeStr = i === 0 ? baseCode : applyParamsToCode(evolveSource, paramsList, ag.vec, '');
       var comp = i === 0 ? baseCompile : (compiledCache[codeStr] || global.RoboStormTranspiler.transpileArduino(codeStr));
       compiledCache[codeStr] = comp;
       if (!comp.ok) {
@@ -1004,6 +1005,7 @@
       eliteVec: null,
       params: [],
       baseCodeSnapshot: '',
+      evolveCode: '',
       lastAppliedR1Code: '',
       bestAiCode: '',
       bestOrigin: 'Evolutivo',
@@ -1243,6 +1245,7 @@
       }
       if (!state.baseCodeSnapshot || state.baseCodeSnapshot !== code) {
         state.baseCodeSnapshot = code;
+        state.evolveCode = code;
         state.lastAppliedR1Code = '';
         state.params = extractTunableParams(code);
         var bVec = {};
@@ -1290,7 +1293,9 @@
       var popCount = Number(ui.popSelect ? ui.popSelect.value : 20) || 20;
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
 
+      var evolveSource = state.evolveCode || state.baseCodeSnapshot;
       var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
+        evolveCode: evolveSource,
         popCount: popCount,
         mutRate: mutRate,
         mutStrength: 0.36,
@@ -1299,7 +1304,7 @@
         env: env,
         speedPx: hwStats.speedPx,
         axleFwd: hwStats.axleFwd,
-        ticks: 120
+        ticks: 210
       });
 
       state.baseScore = res.baseScore;
@@ -1308,7 +1313,7 @@
         state.bestScore = res.bestScore;
         state.eliteVec = res.bestVec;
         state.bestAiCode = applyParamsToCode(
-          state.baseCodeSnapshot,
+          evolveSource,
           state.params,
           state.eliteVec,
           'Geração ' + state.generation + ' · Score ' + res.bestScore + ' pts'
@@ -1382,7 +1387,9 @@
       ctx.font = '700 14px monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      var remLabel = state.liveGensLeft > 1 ? (' · FALTAM ' + state.liveGensLeft + ' GER') : '';
+      var remLabel = (Number.isFinite(state.liveGensLeft) && state.liveGensLeft > 1)
+        ? (' · FALTAM ' + state.liveGensLeft + ' GER')
+        : (state.liveRunKind === 'live' ? ' · CONTÍNUO' : '');
       ctx.fillText(
         'ENXAME GEN ' + state.generation + ' · ALVO: ' + targetLabel().toUpperCase() + ' · ' + state.liveAgents.length + ' ROBÔS · LÍDER: ' + Math.round(best.score) + ' pts' + remLabel,
         24, 29
@@ -1399,29 +1406,41 @@
       sim.setOverlayRenderer(null);
     }
 
+    var restartLiveOnPresetChange = null;
+
     async function startSwarmRun(runCfg) {
       var cfg = runCfg || {};
       var kind = cfg.kind || 'live';
-      if (state.liveMode && state.liveRunKind === kind) {
+      if (state.liveMode && state.liveRunKind === kind && !cfg.forceRestart) {
         stopLiveSwarm();
         renderUI();
         return;
       }
+      var keepGens = cfg.forceRestart ? state.liveGensLeft : (cfg.maxGens || Infinity);
+      var keepSteps = cfg.stepsPerFrame || state.liveStepsPerFrame || 3;
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
 
       var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
-      if (!baseCompile.ok) {
+      var evolveSource = state.evolveCode || state.baseCodeSnapshot;
+      var evolveCompile = evolveSource === state.baseCodeSnapshot
+        ? baseCompile
+        : global.RoboStormTranspiler.transpileArduino(evolveSource);
+      if (!baseCompile.ok && !evolveCompile.ok) {
         state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aperfeiçoar Código com IA" primeiro: ' + escHtml(baseCompile.error) + '</span>';
         renderUI();
         return;
       }
+      if (!evolveCompile.ok) {
+        evolveSource = state.baseCodeSnapshot;
+        evolveCompile = baseCompile;
+      }
 
       state.liveMode = true;
       state.liveRunKind = kind;
-      state.liveGensLeft = cfg.maxGens || Infinity;
-      state.liveStepsPerFrame = cfg.stepsPerFrame || 2;
+      state.liveGensLeft = keepGens;
+      state.liveStepsPerFrame = keepSteps;
       sim.setPaused(true);
 
       var env = buildEnv();
@@ -1431,26 +1450,59 @@
 
       async function spawnGen() {
         if (!state.liveMode) return;
-        state.liveAgents = buildVirtualAgents(baseCompile, popCount, state.params, state.baseVec, state.eliteVec, mutRate, 0.36, hwStats.hwCfg, env.preset, env.initialPose);
+        env = buildEnv();
+        hwStats = getActiveRobotDriveSpeed();
+        popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
+        mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
+        evolveSource = state.evolveCode || state.baseCodeSnapshot;
+        evolveCompile = evolveSource === state.baseCodeSnapshot
+          ? baseCompile
+          : global.RoboStormTranspiler.transpileArduino(evolveSource);
+        if (!evolveCompile.ok) evolveSource = state.baseCodeSnapshot;
+
+        state.liveAgents = buildVirtualAgents(
+          baseCompile.ok ? baseCompile : evolveCompile,
+          popCount,
+          state.params,
+          state.baseVec,
+          state.eliteVec,
+          mutRate,
+          0.36,
+          hwStats.hwCfg,
+          env.preset,
+          env.initialPose
+        );
         state.liveTickIdx = 0;
         var cache = {};
         for (var i = 0; i < state.liveAgents.length; i++) {
           var ag = state.liveAgents[i];
-          var cStr = applyParamsToCode(state.baseCodeSnapshot, state.params, ag.vec, '');
-          var comp = i === 0 ? baseCompile : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
+          var cStr = i === 0 ? state.baseCodeSnapshot : applyParamsToCode(evolveSource, state.params, ag.vec, '');
+          var comp = (i === 0 && baseCompile.ok)
+            ? baseCompile
+            : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
           cache[cStr] = comp;
           if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, hwStats.axleFwd)) {
             ag._inSetup = true;
             try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
+          } else if (!comp.ok) {
+            ag.errCodigo++;
           }
         }
         sim.setOverlayRenderer(drawSwarmOverlay);
         stepLiveFrame();
       }
 
+      restartLiveOnPresetChange = function () {
+        if (!state.liveMode) return;
+        clearTimeout(state.liveTickHandle);
+        state.liveAgents.forEach(function (a) { a.aborted = true; });
+        state.liveAgents = [];
+        spawnGen();
+      };
+
       function stepLiveFrame() {
         if (!state.liveMode) return;
-        var steps = state.liveStepsPerFrame || 2;
+        var steps = state.liveStepsPerFrame || 3;
         for (var step = 0; step < steps; step++) {
           for (var j = 0; j < state.liveAgents.length; j++) {
             var a = state.liveAgents[j];
@@ -1482,7 +1534,7 @@
 
         sim._drawFrame();
 
-        if (state.liveTickIdx >= 115) {
+        if (state.liveTickIdx >= 200) {
           var bAg = state.liveAgents[0];
           var bestAg = state.liveAgents[0];
           state.liveAgents.forEach(function (ag) {
@@ -1497,8 +1549,12 @@
           if (bestAg.score >= state.bestScore || state.generation === 1) {
             state.bestScore = Math.round(bestAg.score);
             state.eliteVec = bestAg.vec;
-            state.bestAiCode = applyParamsToCode(state.baseCodeSnapshot, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
-            state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+            state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
+            if (state.bestOrigin.indexOf('Evolutivo') === -1 && state.evolveCode !== state.baseCodeSnapshot) {
+              state.bestOrigin = state.bestOrigin.split(' +')[0] + ' + Evolutivo (Gen ' + state.generation + ')';
+            } else {
+              state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+            }
           }
           state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore });
           state.generation++;
@@ -1506,15 +1562,15 @@
 
           if (state.liveGensLeft <= 0) {
             applyBestCodeToTargetRobot();
-            state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' concluído → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+            state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
             stopLiveSwarm();
             renderUI();
             return;
           }
 
-          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' (' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
           renderUI();
-          state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 3 ? 25 : 45);
+          state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 4 ? 25 : 45);
           return;
         }
         state.liveTickHandle = setTimeout(stepLiveFrame, 28);
@@ -1525,7 +1581,7 @@
     }
 
     function startLiveSwarm() {
-      return startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 2 });
+      return startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 3 });
     }
 
     var activeAiAbort = null;
@@ -1579,7 +1635,7 @@
           refreshProgress();
           bench = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
             popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
-            speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
+            speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 210
           });
           state.baseScore = bench.baseScore;
           state.causas.base = bench.causas.base;
@@ -1589,7 +1645,7 @@
 
         var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
           ? state.bestAiCode
-          : state.baseCodeSnapshot;
+          : (state.evolveCode || state.baseCodeSnapshot);
 
         var res = await refineCodeWithGemini({
           apiKey: key,
@@ -1621,12 +1677,17 @@
         gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
         var evalGem = await runGenerationHeadless(res.codigo_ino, gemParams, gemVec, null, {
           popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
-          speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
+          speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 210
         });
 
         var pLabel = res._providerLabel || provInfo.label;
         var pModel = res._modelUsed || provInfo.model;
         state.bestAiCode = res.codigo_ino;
+        if (evalGem.ok) {
+          state.evolveCode = res.codigo_ino;
+          state.params = gemParams;
+          state.eliteVec = gemVec;
+        }
         state.bestScore = evalGem.baseScore;
         state.causas.ia = evalGem.causas.base;
         state.bestOrigin = pLabel + ' (' + pModel + ')';
@@ -1827,6 +1888,7 @@
       state.baseScore = 0;
       state.bestScore = 0;
       state.baseCodeSnapshot = '';
+      state.evolveCode = '';
       state.lastAppliedR1Code = '';
       state.eliteVec = null;
       state.bestAiCode = '';
@@ -1862,14 +1924,22 @@
 
     if (ui.targetR1) ui.targetR1.addEventListener('click', function () { selectTargetRobot(0); });
     if (ui.targetR2) ui.targetR2.addEventListener('click', function () { selectTargetRobot(1); });
+    var simPresetEl = document.getElementById('simPreset');
+    if (simPresetEl) {
+      simPresetEl.addEventListener('change', function () {
+        if (state.liveMode && restartLiveOnPresetChange) {
+          restartLiveOnPresetChange();
+        }
+      });
+    }
     if (ui.btnLive) ui.btnLive.addEventListener('click', function () {
-      startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 2 });
+      startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 3 });
     });
     if (ui.btnGen1) ui.btnGen1.addEventListener('click', function () {
-      startSwarmRun({ kind: 'gen1', maxGens: 1, stepsPerFrame: 2 });
+      startSwarmRun({ kind: 'gen1', maxGens: 1, stepsPerFrame: 3 });
     });
     if (ui.btnTurbo) ui.btnTurbo.addEventListener('click', function () {
-      startSwarmRun({ kind: 'turbo5', maxGens: 5, stepsPerFrame: 6 });
+      startSwarmRun({ kind: 'turbo5', maxGens: 5, stepsPerFrame: 8 });
     });
     if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
     if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
