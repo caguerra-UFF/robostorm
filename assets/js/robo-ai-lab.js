@@ -59,6 +59,569 @@
     return preset === 'labirinto' || preset === 'slalom';
   }
 
+  function hybridKindForPreset(preset) {
+    if (isLinePreset(preset)) return 'line';
+    if (isObstaclePreset(preset)) return 'maze';
+    if (preset === 'sumo') return 'sumo';
+    return 'futebol';
+  }
+
+  function buildFig8Waypoints() {
+    var pts = [];
+    for (var k = 1; k <= 12; k++) {
+      var t = -Math.PI / 4 + (k / 12) * Math.PI * 2;
+      pts.push([
+        Math.round(450 + 345 * Math.sin(t)),
+        Math.round(294 + 195 * Math.sin(2 * t))
+      ]);
+    }
+    return pts;
+  }
+
+  var TRACK_WAYPOINTS = {
+    'segue-linha': [[350,100],[560,100],[740,100],[805,195],[725,305],[635,400],[745,488],[520,488],[300,488],[150,475],[90,295],[140,100],[250,100]],
+    'segue-linha-8': buildFig8Waypoints(),
+    'segue-linha-90': [[300,95],[430,95],[430,220],[620,220],[620,95],[795,95],[795,295],[795,495],[540,495],[540,365],[330,365],[330,495],[110,495],[110,295],[110,95],[185,95]],
+    'segue-linha-gap': [[400,100],[630,100],[790,195],[824,294],[790,395],[630,488],[400,488],[150,455],[76,294],[150,130],[240,100]],
+    'resgate': [[95,300],[95,105],[350,105],[350,290],[350,475],[615,475],[615,290],[615,115],[780,115]],
+    'labirinto': [[135,280],[135,105],[360,105],[360,310],[360,480],[570,480],[570,290],[570,105],[785,105],[785,310],[790,495]],
+    'slalom': [[240,310],[370,250],[500,325],[630,245],[755,310],[835,310]]
+  };
+
+  function getWaypointsForPreset(preset, pose) {
+    var base = TRACK_WAYPOINTS[preset] || null;
+    if (!base || !base.length) return base;
+    if (!pose || !/^segue-linha/.test(preset || '')) return base;
+    var cos = Math.cos(pose.theta || 0);
+    var sin = Math.sin(pose.theta || 0);
+    var bestIdx = 0;
+    var bestCost = 1e9;
+    for (var i = 0; i < base.length; i++) {
+      var dx = base[i][0] - pose.x;
+      var dy = base[i][1] - pose.y;
+      var dist = Math.hypot(dx, dy);
+      var ahead = dx * cos + dy * sin;
+      var cost = dist + (ahead > 8 ? 0 : 1200);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx === 0) return base;
+    return base.slice(bestIdx).concat(base.slice(0, bestIdx));
+  }
+
+  var GENOME_SPECS = {
+    line: [
+      { k: 'velBase', min: 110, max: 235, def: 175 },
+      { k: 'kp', min: 75, max: 295, def: 185 },
+      { k: 'kd', min: 0, max: 180, def: 55 },
+      { k: 'velPivoFrente', min: 115, max: 245, def: 175 },
+      { k: 'velPivoRe', min: 65, max: 220, def: 120 },
+      { k: 'tempoGapMs', min: 0, max: 700, def: 50 },
+      { k: 'limite', min: 320, max: 680, def: 500 },
+      { k: 'distObsCm', min: 14, max: 38, def: 22 }
+    ],
+    maze: [
+      { k: 'velBase', min: 140, max: 215, def: 185 },
+      { k: 'velGiro', min: 120, max: 165, def: 148 },
+      { k: 'velRe', min: 115, max: 205, def: 150 },
+      { k: 'tempoReMs', min: 115, max: 215, def: 150 },
+      { k: 'tempoPeekMs', min: 220, max: 300, def: 280 },
+      { k: 'distFrontCm', min: 28, max: 46, def: 35 },
+      { k: 'limite', min: 300, max: 680, def: 450 }
+    ],
+    sumo: [
+      { k: 'velBusca', min: 95, max: 225, def: 145 },
+      { k: 'velAtaque', min: 180, max: 255, def: 245 },
+      { k: 'velRe', min: 140, max: 255, def: 205 },
+      { k: 'tempoReMs', min: 100, max: 320, def: 210 },
+      { k: 'tempoGiroMs', min: 120, max: 380, def: 230 },
+      { k: 'distAlvoCm', min: 40, max: 145, def: 95 },
+      { k: 'limite', min: 300, max: 680, def: 450 }
+    ],
+    futebol: [
+      { k: 'velBase', min: 140, max: 255, def: 215 },
+      { k: 'velRe', min: 120, max: 245, def: 165 },
+      { k: 'velCurva', min: 120, max: 245, def: 180 },
+      { k: 'tempoReMs', min: 60, max: 240, def: 130 },
+      { k: 'tempoCurvaMs', min: 80, max: 340, def: 190 },
+      { k: 'limite', min: 300, max: 680, def: 450 }
+    ]
+  };
+
+  function defaultGenomeForPreset(preset) {
+    var kind = hybridKindForPreset(preset);
+    var spec = GENOME_SPECS[kind] || GENOME_SPECS.line;
+    var g = { _kind: kind };
+    spec.forEach(function (s) {
+      g[s.k] = (kind === 'line' && s.k === 'tempoGapMs' && preset === 'segue-linha-gap') ? 420 : s.def;
+    });
+    return g;
+  }
+
+  function mutateGenome(parentA, parentB, preset, mutRate, mutStrength) {
+    var kind = hybridKindForPreset(preset);
+    var spec = GENOME_SPECS[kind] || GENOME_SPECS.line;
+    var g = { _kind: kind };
+    spec.forEach(function (s) {
+      var vA = (parentA && parentA[s.k] !== undefined) ? parentA[s.k] : s.def;
+      var vB = (parentB && parentB[s.k] !== undefined) ? parentB[s.k] : vA;
+      var v = Math.random() < 0.5 ? vA : vB;
+      if (Math.random() < (mutRate || 0.35)) {
+        var span = (s.max - s.min) * (mutStrength || 0.35);
+        v += (Math.random() * 2 - 1) * span;
+      }
+      g[s.k] = Math.round(clamp(v, s.min, s.max));
+    });
+    return g;
+  }
+
+  function ensureSensorSetForHybrid(sensorsList, preset, allowAddSensors) {
+    var list = cloneSensorSpecs(sensorsList);
+    if (!allowAddSensors) return list;
+    var hasUs = list.some(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; });
+    if ((isObstaclePreset(preset) || preset === 'resgate' || preset === 'sumo') && !hasUs) {
+      list.push({ typeId: 'hcsr04', pin: 'D12', mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
+    }
+    var irCount = list.filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; }).length;
+    if (isLinePreset(preset) && irCount < 3) {
+      var used = {};
+      list.forEach(function (s) { used[s.pin] = true; });
+      ['A0', 'A1', 'A2'].forEach(function (pin, idx) {
+        if (!used[pin] && irCount < 3) {
+          list.push({ typeId: 'tcrt5000', pin: pin, mode: 'analog', fwd: 22, lat: (idx - 1) * 16, angleDeg: 0 });
+          irCount++;
+        }
+      });
+    }
+    return list;
+  }
+
+  function stepHybridAgent(agent, dtSec, env, preset) {
+    var g = agent.genome;
+    if (!g) return;
+    var dtMs = dtSec * 1000;
+    var irList = [];
+    var distCm = 165;
+    var maxAbsLat = 16;
+
+    for (var i = 0; i < agent.sensors.length; i++) {
+      var s = agent.sensors[i];
+      var cos = Math.cos(agent.theta), sin = Math.sin(agent.theta);
+      var wx = agent.x + cos * s.fwd - sin * s.lat;
+      var wy = agent.y + sin * s.fwd + cos * s.lat;
+      if (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a') {
+        var lum = env.sampleFloor(wx, wy);
+        var val = Math.round(clamp(910 - lum * 790, 25, 1000));
+        irList.push({ lat: s.lat || 0, val: val });
+        if (Math.abs(s.lat || 0) > maxAbsLat) maxAbsLat = Math.abs(s.lat || 0);
+      } else if (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80') {
+        var rayTh = agent.theta + ((s.angleDeg || 0) * Math.PI) / 180;
+        var c = env.raycast(wx, wy, rayTh, 165);
+        if (c < distCm) distCm = c;
+      }
+    }
+
+    var vE = 0, vD = 0;
+    if (g._kind === 'line') {
+      if (preset === 'resgate' && distCm > 0 && distCm < g.distObsCm && !agent._evadeStep) {
+        agent._evadeStep = 1;
+        agent._evadeMs = 260;
+      }
+      if (agent._evadeStep) {
+        agent._evadeMs -= dtMs;
+        if (agent._evadeStep === 1) { vE = 155; vD = -155; if (agent._evadeMs <= 0) { agent._evadeStep = 2; agent._evadeMs = 340; } }
+        else if (agent._evadeStep === 2) { vE = 165; vD = 165; if (agent._evadeMs <= 0) { agent._evadeStep = 3; agent._evadeMs = 240; } }
+        else { vE = -155; vD = 155; if (agent._evadeMs <= 0) { agent._evadeStep = 0; } }
+        agent.leftPower = clamp(vE / 255, -1, 1);
+        agent.rightPower = clamp(vD / 255, -1, 1);
+        return;
+      }
+
+      var ativos = 0, somaPesos = 0;
+      for (var k = 0; k < irList.length; k++) {
+        if (irList[k].val > g.limite) {
+          ativos++;
+          somaPesos += clamp(irList[k].lat / (maxAbsLat || 16), -1, 1) * 100;
+        }
+      }
+      if (ativos > 0) {
+        agent._emGap = false;
+        agent._lostMs = 0;
+        var err = somaPesos / ativos;
+        if (Math.abs(err) >= 5) agent._ultimoLado = err > 0 ? 1 : -1;
+        var deriv = err - (agent._prevErr || 0);
+        agent._prevErr = err;
+        var corr = (err * g.kp) / 100 + (deriv * g.kd) / 100;
+        vE = g.velBase + corr;
+        vD = g.velBase - corr;
+      } else {
+        if (!agent._emGap) { agent._emGap = true; agent._lostMs = 0; }
+        agent._lostMs += dtMs;
+        if (agent._lostMs <= g.tempoGapMs) {
+          vE = g.velBase; vD = g.velBase;
+        } else if ((agent._ultimoLado || 1) >= 0) {
+          vE = g.velPivoFrente; vD = -g.velPivoRe;
+        } else {
+          vE = -g.velPivoRe; vD = g.velPivoFrente;
+        }
+      }
+    } else if (g._kind === 'maze') {
+      var irWhite = irList.some(function (x) { return x.val < g.limite; });
+      if (!agent._mState) agent._mState = 0;
+      if (agent._mState === 1) {
+        agent._mTimer -= dtMs;
+        if (agent._mTimer <= 0) {
+          agent._mState = 2;
+          agent._mTimer = g.tempoPeekMs;
+          vE = -g.velGiro; vD = g.velGiro;
+        } else {
+          vE = -g.velRe; vD = -g.velRe;
+        }
+      } else if (agent._mState === 2) {
+        agent._mTimer -= dtMs;
+        if (agent._mTimer <= 0) {
+          agent._distE = distCm;
+          agent._mState = 3;
+          agent._mTimer = g.tempoPeekMs * 2;
+          vE = g.velGiro; vD = -g.velGiro;
+        } else {
+          vE = -g.velGiro; vD = g.velGiro;
+        }
+      } else if (agent._mState === 3) {
+        agent._mTimer -= dtMs;
+        if (agent._mTimer <= 0) {
+          agent._distD = distCm;
+          if (agent._distE > agent._distD + 4) {
+            agent._mState = 4;
+            agent._mTimer = g.tempoPeekMs * 2;
+            vE = -g.velGiro; vD = g.velGiro;
+          } else {
+            agent._mState = 0;
+            vE = g.velBase; vD = g.velBase;
+          }
+        } else {
+          vE = g.velGiro; vD = -g.velGiro;
+        }
+      } else if (agent._mState === 4) {
+        agent._mTimer -= dtMs;
+        if (agent._mTimer <= 0) {
+          agent._mState = 0;
+          vE = g.velBase; vD = g.velBase;
+        } else {
+          vE = -g.velGiro; vD = g.velGiro;
+        }
+      } else {
+        if ((distCm > 0 && distCm < g.distFrontCm) || irWhite) {
+          agent._mState = 1;
+          agent._mTimer = g.tempoReMs;
+          vE = -g.velRe; vD = -g.velRe;
+        } else {
+          vE = g.velBase; vD = g.velBase;
+        }
+      }
+    } else if (g._kind === 'sumo') {
+      var bordaSumo = irList.some(function (x) { return x.val < g.limite; });
+      if (agent._sTimer > 0) {
+        agent._sTimer -= dtMs;
+        if (agent._sPhase === 1) { vE = -g.velRe; vD = -g.velRe; if (agent._sTimer <= 0) { agent._sPhase = 2; agent._sTimer = g.tempoGiroMs; } }
+        else { vE = g.velBusca; vD = -g.velBusca; }
+      } else if (bordaSumo) {
+        agent._sPhase = 1; agent._sTimer = g.tempoReMs;
+        vE = -g.velRe; vD = -g.velRe;
+      } else if (distCm > 0 && distCm < g.distAlvoCm) {
+        vE = g.velAtaque; vD = g.velAtaque;
+      } else {
+        vE = g.velBusca; vD = -g.velBusca;
+      }
+    } else {
+      var leftW = irList.some(function (x) { return x.lat <= 0 && x.val < g.limite; });
+      var rightW = irList.some(function (x) { return x.lat > 0 && x.val < g.limite; });
+      if (agent._fTimer > 0) {
+        agent._fTimer -= dtMs;
+        if (agent._fPhase === 1) { vE = -g.velRe; vD = -g.velRe; if (agent._fTimer <= 0) { agent._fPhase = 2; agent._fTimer = g.tempoCurvaMs; } }
+        else { vE = agent._fDir >= 0 ? g.velCurva : -g.velCurva; vD = -vE; }
+      } else if (leftW || rightW) {
+        agent._fPhase = 1; agent._fTimer = g.tempoReMs; agent._fDir = rightW && !leftW ? -1 : 1;
+        vE = -g.velRe; vD = -g.velRe;
+      } else {
+        vE = g.velBase; vD = g.velBase;
+      }
+    }
+
+    agent.leftPower = clamp(vE / 255, -1, 1);
+    agent.rightPower = clamp(vD / 255, -1, 1);
+  }
+
+  function detectMotorHeaderForCode(baseCode, sensors) {
+    var usesAf = /\bAF_DCMotor\b/.test(baseCode || '');
+    var irPins = (sensors || []).filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; });
+    if (!irPins.length) irPins = [{ pin: 'A0', lat: -16 }, { pin: 'A1', lat: 0 }, { pin: 'A2', lat: 16 }];
+    var usPin = null;
+    for (var i = 0; i < (sensors || []).length; i++) {
+      if (sensors[i].typeId === 'hcsr04' || sensors[i].typeId === 'vl53l0x' || sensors[i].typeId === 'e18d80') {
+        usPin = sensors[i].pin || 'D12';
+        break;
+      }
+    }
+    var trigPin = '11';
+    var echoNum = usPin ? String(usPin).replace(/^D/i, '') : '12';
+    if (echoNum === '11') trigPin = '10';
+
+    var decls = [];
+    var setupLines = ['  Serial.begin(9600);'];
+    var moverFn = [];
+
+    if (usesAf) {
+      decls.push('#include <AFMotor.h>', 'AF_DCMotor motorE(1);', 'AF_DCMotor motorD(3);');
+      moverFn = [
+        'void mover(int e, int d) {',
+        '  e = constrain(e, -255, 255);',
+        '  d = constrain(d, -255, 255);',
+        '  motorE.setSpeed(abs(e));',
+        '  motorE.run(e >= 0 ? FORWARD : BACKWARD);',
+        '  motorD.setSpeed(abs(d));',
+        '  motorD.run(d >= 0 ? FORWARD : BACKWARD);',
+        '}'
+      ];
+    } else {
+      decls.push('const int IN1 = 5;', 'const int IN2 = 6;', 'const int IN3 = 9;', 'const int IN4 = 10;');
+      setupLines.push('  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);', '  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);');
+      moverFn = [
+        'void mover(int e, int d) {',
+        '  e = constrain(e, -255, 255);',
+        '  d = constrain(d, -255, 255);',
+        '  if (e >= 0) { analogWrite(IN1, e); digitalWrite(IN2, LOW); } else { digitalWrite(IN1, LOW); analogWrite(IN2, -e); }',
+        '  if (d >= 0) { analogWrite(IN3, d); digitalWrite(IN4, LOW); } else { digitalWrite(IN3, LOW); analogWrite(IN4, -d); }',
+        '}'
+      ];
+    }
+
+    return { irPins: irPins, usPin: usPin, trigPin: trigPin, echoNum: echoNum, decls: decls, setupLines: setupLines, moverFn: moverFn };
+  }
+
+  function compileHybridPolicyToArduino(genome, baseCode, preset, sensors, tagNote) {
+    var kind = (genome && genome._kind) || hybridKindForPreset(preset);
+    var g = genome || defaultGenomeForPreset(preset);
+    var hw = detectMotorHeaderForCode(baseCode, sensors);
+    var lines = ['// ' + (tagNote || ('IA RoboStorm - ' + preset))];
+    lines = lines.concat(hw.decls, '');
+
+    if (kind === 'line') {
+      var maxLat = 16;
+      hw.irPins.forEach(function (s) { if (Math.abs(s.lat || 0) > maxLat) maxLat = Math.abs(s.lat || 0); });
+      var pinArr = hw.irPins.map(function (s) { return s.pin; });
+      var wArr = hw.irPins.map(function (s) { return Math.round(clamp((s.lat || 0) / (maxLat || 16), -1, 1) * 100); });
+      lines.push(
+        'int velBase = ' + g.velBase + ';',
+        'int kp = ' + g.kp + ';',
+        'int kd = ' + g.kd + ';',
+        'int velPivoFrente = ' + g.velPivoFrente + ';',
+        'int velPivoRe = ' + g.velPivoRe + ';',
+        'int tempoGapMs = ' + g.tempoGapMs + ';',
+        'int limite = ' + g.limite + ';',
+        'int ultimoLado = 1;',
+        'int erroAnterior = 0;',
+        'unsigned long semLinhaDesde = 0;',
+        'int emGap = 0;'
+      );
+      if (hw.usPin) {
+        lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';', 'int distObsCm = ' + (g.distObsCm || 22) + ';');
+        hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
+      }
+      lines.push('', 'void setup() {', hw.setupLines.join('\n'), '}', '', hw.moverFn.join('\n'), '', 'void loop() {');
+      if (hw.usPin && preset === 'resgate') {
+        lines.push(
+          '  int dist = pulseIn(ECHO, HIGH) / 58;',
+          '  if (dist > 0 && dist < distObsCm) {',
+          '    mover(155, -155); delay(260);',
+          '    mover(165, 165); delay(340);',
+          '    mover(-155, 155); delay(240);',
+          '    return;',
+          '  }'
+        );
+      }
+      lines.push('  int ativos = 0;', '  int soma = 0;');
+      for (var ri = 0; ri < pinArr.length; ri++) {
+        lines.push('  if (analogRead(' + pinArr[ri] + ') > limite) { soma += ' + wArr[ri] + '; ativos++; }');
+      }
+      lines.push(
+        '  if (ativos > 0) {',
+        '    emGap = 0;',
+        '    int erro = soma / ativos;',
+        '    if (abs(erro) >= 5) ultimoLado = erro > 0 ? 1 : -1;',
+        '    int deriv = erro - erroAnterior;',
+        '    erroAnterior = erro;',
+        '    int corr = (erro * kp) / 100 + (deriv * kd) / 100;',
+        '    mover(velBase + corr, velBase - corr);',
+        '  } else {',
+        '    if (emGap == 0) { emGap = 1; semLinhaDesde = millis(); }',
+        '    if (millis() - semLinhaDesde <= tempoGapMs) {',
+        '      mover(velBase, velBase);',
+        '    } else if (ultimoLado >= 0) {',
+        '      mover(velPivoFrente, -velPivoRe);',
+        '    } else {',
+        '      mover(-velPivoRe, velPivoFrente);',
+        '    }',
+        '  }',
+        '}'
+      );
+      return lines.join('\n');
+    }
+
+    if (kind === 'maze') {
+      var hasUsMaze = Boolean(hw.usPin);
+      if (hasUsMaze) {
+        lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';');
+        hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
+      }
+      var mPins = hw.irPins.slice(0, 3).map(function (s) { return s.pin; });
+      lines.push(
+        'int velBase = ' + g.velBase + ';',
+        'int velGiro = ' + g.velGiro + ';',
+        'int velRe = ' + g.velRe + ';',
+        'int tempoReMs = ' + g.tempoReMs + ';',
+        'int tempoPeekMs = ' + g.tempoPeekMs + ';',
+        'int distFrontCm = ' + g.distFrontCm + ';',
+        'int limite = ' + g.limite + ';',
+        '',
+        'void setup() {',
+        hw.setupLines.join('\n'),
+        '}',
+        '',
+        hw.moverFn.join('\n'),
+        ''
+      );
+      if (hasUsMaze) {
+        lines.push(
+          'int mState = 0;',
+          'unsigned long mFim = 0;',
+          'int distE = 0;',
+          'int distD = 0;',
+          '',
+          'int lerDistCm() {',
+          '  digitalWrite(TRIG, HIGH);',
+          '  digitalWrite(TRIG, LOW);',
+          '  return pulseIn(ECHO, HIGH) / 58;',
+          '}',
+          '',
+          'void loop() {',
+          '  unsigned long agora = millis();',
+          '  if (mState == 0) {',
+          '    int dist = lerDistCm();',
+          '    bool borda = ' + mPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+          '    if ((dist > 0 && dist < distFrontCm) || borda) {',
+          '      mState = 1; mFim = agora + tempoReMs;',
+          '      mover(-velRe, -velRe);',
+          '    } else {',
+          '      mover(velBase, velBase);',
+          '    }',
+          '  } else if (mState == 1) {',
+          '    mover(-velRe, -velRe);',
+          '    if (agora >= mFim) { mState = 2; mFim = agora + tempoPeekMs; mover(-velGiro, velGiro); }',
+          '  } else if (mState == 2) {',
+          '    mover(-velGiro, velGiro);',
+          '    if (agora >= mFim) { distE = lerDistCm(); mState = 3; mFim = agora + tempoPeekMs * 2; mover(velGiro, -velGiro); }',
+          '  } else if (mState == 3) {',
+          '    mover(velGiro, -velGiro);',
+          '    if (agora >= mFim) {',
+          '      distD = lerDistCm();',
+          '      if (distE > distD + 4) { mState = 4; mFim = agora + tempoPeekMs * 2; mover(-velGiro, velGiro); }',
+          '      else { mState = 0; mover(velBase, velBase); }',
+          '    }',
+          '  } else {',
+          '    mover(-velGiro, velGiro);',
+          '    if (agora >= mFim) { mState = 0; mover(velBase, velBase); }',
+          '  }',
+          '}'
+        );
+      } else {
+        lines.push(
+          'int passoGiro = 0;',
+          'void loop() {',
+          '  bool borda = ' + mPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+          '  if (borda) {',
+          '    mover(-velRe, -velRe); delay(tempoReMs);',
+          '    if (passoGiro % 2 == 0) mover(velGiro, -velGiro); else mover(-velGiro, velGiro);',
+          '    delay(tempoPeekMs); passoGiro++;',
+          '  } else { mover(velBase, velBase); }',
+          '}'
+        );
+      }
+      return lines.join('\n');
+    }
+
+    if (kind === 'sumo') {
+      var sPins = hw.irPins.slice(0, 3).map(function (s) { return s.pin; });
+      lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';');
+      hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
+      lines.push(
+        'int velBusca = ' + g.velBusca + ';',
+        'int velAtaque = ' + g.velAtaque + ';',
+        'int velRe = ' + g.velRe + ';',
+        'int tempoReMs = ' + g.tempoReMs + ';',
+        'int tempoGiroMs = ' + g.tempoGiroMs + ';',
+        'int distAlvoCm = ' + g.distAlvoCm + ';',
+        'int limite = ' + g.limite + ';',
+        'int sPhase = 0;',
+        'unsigned long sFim = 0;',
+        '',
+        'void setup() {', hw.setupLines.join('\n'), '}',
+        '',
+        hw.moverFn.join('\n'),
+        '',
+        'void loop() {',
+        '  unsigned long agora = millis();',
+        '  bool borda = ' + sPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+        '  int dist = pulseIn(ECHO, HIGH) / 58;',
+        '  if (sPhase == 1) {',
+        '    mover(-velRe, -velRe);',
+        '    if (agora >= sFim) { sPhase = 2; sFim = agora + tempoGiroMs; mover(velBusca, -velBusca); }',
+        '  } else if (sPhase == 2) {',
+        '    mover(velBusca, -velBusca);',
+        '    if (agora >= sFim) { sPhase = 0; }',
+        '  } else if (borda) {',
+        '    sPhase = 1; sFim = agora + tempoReMs; mover(-velRe, -velRe);',
+        '  } else if (dist > 0 && dist < distAlvoCm) {',
+        '    mover(velAtaque, velAtaque);',
+        '  } else {',
+        '    mover(velBusca, -velBusca);',
+        '  }',
+        '}'
+      );
+      return lines.join('\n');
+    }
+
+    var fE = hw.irPins.filter(function (s) { return (s.lat || 0) <= 0; }).map(function (s) { return s.pin; });
+    var fD = hw.irPins.filter(function (s) { return (s.lat || 0) > 0; }).map(function (s) { return s.pin; });
+    if (!fE.length) fE = ['A0'];
+    if (!fD.length) fD = ['A2'];
+    lines.push(
+      'int velBase = ' + g.velBase + ';',
+      'int velRe = ' + g.velRe + ';',
+      'int velCurva = ' + g.velCurva + ';',
+      'int tempoReMs = ' + g.tempoReMs + ';',
+      'int tempoCurvaMs = ' + g.tempoCurvaMs + ';',
+      'int limite = ' + g.limite + ';',
+      '',
+      'void setup() {', hw.setupLines.join('\n'), '}',
+      '',
+      hw.moverFn.join('\n'),
+      '',
+      'void loop() {',
+      '  bool bE = ' + fE.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+      '  bool bD = ' + fD.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+      '  if (bE || bD) {',
+      '    mover(-velRe, -velRe); delay(tempoReMs);',
+      '    if (bE && !bD) mover(velCurva, -velCurva); else mover(-velCurva, velCurva);',
+      '    delay(tempoCurvaMs);',
+      '  } else { mover(velBase, velBase); }',
+      '}'
+    );
+    return lines.join('\n');
+  }
+
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
   }
@@ -199,40 +762,64 @@
 
   function buildVirtualAgents(compiled, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, poseFn, freeOpts) {
     var optsF = freeOpts || {};
-    var freedom = optsF.freedom || { params: true, logic: true, sensorPos: false, addSensors: false, drive: false };
+    var freedom = optsF.freedom || { params: true, logic: false, sensorPos: false, addSensors: false, drive: false };
     var allowParams = freedom.params !== false;
+    var allowHybrid = Boolean(optsF.hybridMode);
     var allowSensorPos = Boolean(freedom.sensorPos);
     var allowDrive = Boolean(freedom.drive);
 
     var baseSensorsSpec = (hwCfg && Array.isArray(hwCfg.sensors)) ? cloneSensorSpecs(hwCfg.sensors) : [];
+    var hybridBaseSensors = allowHybrid
+      ? ensureSensorSetForHybrid(baseSensorsSpec, preset, Boolean(freedom.addSensors))
+      : baseSensorsSpec;
     var eliteSensorsSpec = (allowSensorPos && Array.isArray(optsF.eliteSensors) && optsF.eliteSensors.length)
       ? cloneSensorSpecs(optsF.eliteSensors)
-      : baseSensorsSpec;
+      : hybridBaseSensors;
     var baseDriveId = (hwCfg && hwCfg.driveId) || '2wd-traseira';
     var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
+
+    var elitePool = Array.isArray(optsF.elitePool) && optsF.elitePool.length ? optsF.elitePool : null;
+    var defGenome = allowHybrid ? defaultGenomeForPreset(preset) : null;
+    var wps = getWaypointsForPreset(preset);
 
     var agents = [];
     for (var i = 0; i < popCount; i++) {
       var vec = {};
-      if (i === 0) {
-        paramsList.forEach(function (p) { vec[p.name] = p.initial; });
-      } else if (i === 1 && eliteVec) {
-        paramsList.forEach(function (p) { vec[p.name] = eliteVec[p.name]; });
-      } else if (!allowParams) {
-        var frozen = eliteVec || baseVec;
-        paramsList.forEach(function (p) { vec[p.name] = frozen && frozen[p.name] !== undefined ? frozen[p.name] : p.initial; });
+      var genome = null;
+      var isHybridAgent = allowHybrid && i > 0;
+
+      if (isHybridAgent) {
+        if (i === 1) {
+          genome = Object.assign({}, elitePool ? elitePool[0] : defGenome);
+        } else if (i === 2 && elitePool && elitePool[1]) {
+          genome = Object.assign({}, elitePool[1]);
+        } else {
+          var pA = elitePool ? elitePool[Math.floor(Math.random() * Math.min(elitePool.length, 3))] : defGenome;
+          var pB = elitePool ? elitePool[Math.floor(Math.random() * elitePool.length)] : defGenome;
+          var isWild = i >= Math.floor(popCount * 0.72);
+          genome = mutateGenome(pA, pB, preset, isWild ? Math.max(0.7, mutRate) : Math.max(0.35, mutRate), isWild ? Math.max(0.55, mutStrength) : mutStrength);
+        }
       } else {
-        var center = eliteVec || baseVec;
-        paramsList.forEach(function (p) {
-          var v = center[p.name];
-          if (Math.random() < mutRate || paramsList.length <= 2) {
-            var span = (p.max - p.min) * mutStrength;
-            var sign = (i % 2 === 0) ? 1 : -1;
-            var delta = (Math.random() * 2 - 1) * span * 0.7 + sign * span * 0.15;
-            v = clamp(v + delta, p.min, p.max);
-          }
-          vec[p.name] = p.isFloat ? Math.round(v * 100) / 100 : Math.round(v);
-        });
+        if (i === 0) {
+          paramsList.forEach(function (p) { vec[p.name] = p.initial; });
+        } else if (i === 1 && eliteVec) {
+          paramsList.forEach(function (p) { vec[p.name] = eliteVec[p.name]; });
+        } else if (!allowParams) {
+          var frozen = eliteVec || baseVec;
+          paramsList.forEach(function (p) { vec[p.name] = frozen && frozen[p.name] !== undefined ? frozen[p.name] : p.initial; });
+        } else {
+          var center = eliteVec || baseVec;
+          paramsList.forEach(function (p) {
+            var v = center[p.name];
+            if (Math.random() < mutRate || paramsList.length <= 2) {
+              var span = (p.max - p.min) * mutStrength;
+              var sign = (i % 2 === 0) ? 1 : -1;
+              var delta = (Math.random() * 2 - 1) * span * 0.7 + sign * span * 0.15;
+              v = clamp(v + delta, p.min, p.max);
+            }
+            vec[p.name] = p.isFloat ? Math.round(v * 100) / 100 : Math.round(v);
+          });
+        }
       }
 
       var agentSensors = i === 0
@@ -253,13 +840,18 @@
       }
 
       var pose = poseFn ? poseFn(i, popCount) : { x: ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
-      var jitterX = i <= 1 ? 0 : (Math.random() - 0.5) * 6;
-      var jitterY = i <= 1 ? 0 : (Math.random() - 0.5) * 6;
+      var agentWps = getWaypointsForPreset(preset, pose);
+      var jitterX = (i <= 1 || isHybridAgent) ? 0 : (Math.random() - 0.5) * 6;
+      var jitterY = (i <= 1 || isHybridAgent) ? 0 : (Math.random() - 0.5) * 6;
+      var firstWpDist = (agentWps && agentWps[0]) ? Math.hypot(pose.x - agentWps[0][0], pose.y - agentWps[0][1]) : null;
 
       agents.push({
         idx: i,
         isBase: i === 0,
-        isBestPrev: i === 1 && Boolean(eliteVec),
+        isBestPrev: i === 1 && (Boolean(eliteVec) || Boolean(elitePool)),
+        isHybrid: isHybridAgent,
+        genome: genome,
+        waypoints: agentWps,
         x: pose.x + jitterX,
         y: pose.y + jitterY,
         theta: pose.theta,
@@ -267,6 +859,11 @@
         startY: pose.y,
         maxProgressX: pose.x,
         reachedGoal: false,
+        wpIdx: 0,
+        maxWpReached: 0,
+        laps: 0,
+        completed: false,
+        prevWpDist: firstWpDist,
         vec: vec,
         driveId: agentDriveId,
         axleFwd: axleFwdForDrive(agentDriveId),
@@ -468,9 +1065,10 @@
   function stepVirtualAgent(agent, dtSec, env, preset) {
     var dtMs = dtSec * 1000;
     if (agent._advanceClock) agent._advanceClock(dtMs);
+    if (agent.isHybrid) stepHybridAgent(agent, dtSec, env, preset);
 
     var speedPx = agent._speedPx || 142;
-    var axleFwd = agent._axleFwd || -10;
+    var axleFwd = agent._axleFwd !== undefined ? agent._axleFwd : -10;
     var vL = agent.leftPower * speedPx;
     var vR = agent.rightPower * speedPx;
     var v = (vL + vR) * 0.5;
@@ -551,10 +1149,10 @@
       var onTrack = lum < 0.42;
       if (onTrack) {
         agent.onLineTicks++;
-        agent.score += 1.6 + moved * 0.28 + (newCell ? 4.8 : 0);
+        agent.score += 1.2 + moved * 0.22 + (newCell ? 3.5 : 0);
       } else {
         if (agent.prevOnLine) agent.errLinha++;
-        agent.score -= 0.45;
+        agent.score -= 0.75;
       }
       agent.prevOnLine = onTrack;
       if (wallHit || obsHit) agent.score -= 6;
@@ -565,7 +1163,7 @@
         if (!agent.prevInBorder) agent.errBorda++;
         agent.score -= 5.5;
       } else {
-        agent.score += 1.6 + Math.max(0, 1 - distCenter / 224) * 0.8 + moved * 0.08;
+        agent.score += 1.6 + Math.max(0, 1 - distCenter / 224) * 0.8 + moved * 0.08 + (obsHit ? 2.2 : 0);
       }
       agent.prevInBorder = outBorder;
     } else if (isObstaclePreset(preset)) {
@@ -574,15 +1172,16 @@
         if (!agent.prevInBorder) agent.errBorda++;
         agent.score -= 5.0;
       } else {
-        agent.score += 0.35 + (v > 10 ? (moved * 0.25 + (newCell ? 4.2 : 0)) : 0.05);
+        agent.score += 0.3 + (v > 10 ? (moved * 0.2 + (newCell ? 3.5 : 0)) : 0.05);
       }
       if (agent.x > agent.maxProgressX) {
-        agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.4 : 1.2);
+        agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.2 : 1.0);
         agent.maxProgressX = agent.x;
       }
       if (preset === 'labirinto' && !agent.reachedGoal && agent.x >= 735 && agent.x <= 845 && agent.y >= 455 && agent.y <= 537) {
         agent.reachedGoal = true;
-        agent.score += 400;
+        agent.completed = true;
+        agent.score += 550;
       }
       agent.prevInBorder = inWhiteObs;
       if (wallHit || obsHit) agent.score -= 8.0;
@@ -601,6 +1200,36 @@
       if (wallHit) agent.score -= 4.0;
     }
 
+    // Fitness shaping por waypoints sequenciais
+    var wps = agent.waypoints || getWaypointsForPreset(preset);
+    if (wps && wps.length) {
+      var curWp = wps[agent.wpIdx % wps.length];
+      var dWp = Math.hypot(agent.x - curWp[0], agent.y - curWp[1]);
+      if (agent.prevWpDist !== null && dWp < agent.prevWpDist) {
+        agent.score += (agent.prevWpDist - dWp) * 0.55;
+      }
+      var captureRadius = isLinePreset(preset) ? 46 : 56;
+      var lineOk = !isLinePreset(preset) || lum < 0.42 || dWp <= 34;
+      var canAdvanceWp = (!agent.completed || /^segue-linha/.test(preset));
+      if (canAdvanceWp && dWp <= captureRadius && lineOk) {
+        agent.wpIdx++;
+        if (agent.wpIdx > agent.maxWpReached) agent.maxWpReached = agent.wpIdx;
+        agent.score += 150;
+        if (agent.wpIdx >= wps.length) {
+          agent.completed = true;
+          agent.score += 600;
+          if (/^segue-linha/.test(preset)) {
+            agent.laps++;
+            agent.wpIdx = 0;
+          } else {
+            agent.wpIdx = wps.length - 1;
+          }
+        }
+      }
+      var nextWp = wps[agent.wpIdx % wps.length];
+      agent.prevWpDist = Math.hypot(agent.x - nextWp[0], agent.y - nextWp[1]);
+    }
+
     // Penalidades leves por erro discreto
     if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= 6;
   }
@@ -614,12 +1243,13 @@
     var env = opts.env;
     var speedPx = opts.speedPx || 142;
     var axleFwd = opts.axleFwd || -10;
-    var totalTicks = opts.ticks || 210; // ~8.4s virtuais a 40ms/tick
+    var hybridMode = Boolean(opts.hybridMode);
+    var totalTicks = opts.ticks || (hybridMode ? 700 : 210);
     var dtSec = 0.04;
     var evolveSource = opts.evolveCode || baseCode;
 
     var baseCompile = global.RoboStormTranspiler.transpileArduino(baseCode);
-    if (!baseCompile.ok) {
+    if (!baseCompile.ok && !hybridMode) {
       return {
         ok: false,
         error: baseCompile.error,
@@ -633,6 +1263,8 @@
 
     var agents = buildVirtualAgents(baseCompile, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, env.initialPose, {
       freedom: opts.freedom,
+      hybridMode: hybridMode,
+      elitePool: opts.elitePool,
       eliteSensors: opts.eliteSensors,
       eliteDriveId: opts.eliteDriveId
     });
@@ -640,14 +1272,21 @@
 
     for (var i = 0; i < agents.length; i++) {
       var ag = agents[i];
+      var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : axleFwd;
+      if (ag.isHybrid) {
+        ag._speedPx = speedPx;
+        ag._axleFwd = agAxle;
+        continue;
+      }
       var codeStr = i === 0 ? baseCode : applyParamsToCode(evolveSource, paramsList, ag.vec, '');
-      var comp = i === 0 ? baseCompile : (compiledCache[codeStr] || global.RoboStormTranspiler.transpileArduino(codeStr));
+      var comp = (i === 0 && baseCompile.ok)
+        ? baseCompile
+        : (compiledCache[codeStr] || global.RoboStormTranspiler.transpileArduino(codeStr));
       compiledCache[codeStr] = comp;
       if (!comp.ok) {
         ag.errCodigo++;
         continue;
       }
-      var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : axleFwd;
       if (attachVirtualProgram(ag, comp, env, speedPx, agAxle)) {
         ag._inSetup = true;
         try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
@@ -657,10 +1296,11 @@
     for (var tick = 0; tick < totalTicks; tick++) {
       for (var j = 0; j < agents.length; j++) {
         var a = agents[j];
-        if (!a.program || a.aborted) continue;
+        if ((!a.program && !a.isHybrid) || a.aborted) continue;
         if (a._resetGuard) a._resetGuard();
         stepVirtualAgent(a, dtSec, env, preset);
 
+        if (a.isHybrid) continue;
         if (a.delayResolve) {
           a.delayRemainingMs -= dtSec * 1000;
           if (a.delayRemainingMs <= 0) {
@@ -681,8 +1321,7 @@
           })(a);
         }
       }
-      await Promise.resolve();
-      if (tick % 20 === 19) await Promise.resolve();
+      for (var mf = 0; mf < 6; mf++) await Promise.resolve();
     }
 
     agents.forEach(function (a) { a.aborted = true; });
@@ -693,6 +1332,29 @@
       if (agents[k].score > bestAg.score) bestAg = agents[k];
     }
 
+    var sortedGenomes = agents
+      .filter(function (a) { return a.isHybrid && a.genome; })
+      .sort(function (a, b) { return b.score - a.score; });
+    var elitePool = sortedGenomes.slice(0, 2).map(function (a) { return Object.assign({}, a.genome); });
+    if (!elitePool.length && opts.elitePool && opts.elitePool.length) {
+      elitePool = opts.elitePool.map(function (g) { return Object.assign({}, g); });
+    }
+
+    var bestCodeOut = baseCode;
+    if (bestAg.isHybrid && bestAg.genome) {
+      var candCode = compileHybridPolicyToArduino(
+        bestAg.genome,
+        evolveSource,
+        preset,
+        bestAg.sensors,
+        'IA RoboStorm (' + preset + ') · Score ' + Math.round(bestAg.score) + ' pts'
+      );
+      var chk = global.RoboStormTranspiler.transpileArduino(candCode);
+      if (chk.ok) bestCodeOut = candCode;
+    }
+
+    var wpsTotal = ((bestAg && bestAg.waypoints) || getWaypointsForPreset(preset) || []).length;
+
     return {
       ok: true,
       agents: agents,
@@ -701,8 +1363,14 @@
       baseScore: Math.round(baseAg.score),
       bestScore: Math.round(bestAg.score),
       bestVec: bestAg.vec,
+      bestGenome: bestAg.genome ? Object.assign({}, bestAg.genome) : null,
+      elitePool: elitePool,
+      bestCode: bestCodeOut,
       bestSensors: bestAg.sensors,
       bestDriveId: bestAg.driveId,
+      completed: Boolean(bestAg.completed),
+      maxWpReached: bestAg.maxWpReached || 0,
+      wpTotal: wpsTotal,
       causas: {
         base: {
           borda: baseAg.errBorda,
@@ -849,6 +1517,9 @@
       permLines,
       '',
       'REGRAS DO SIMULADOR ROBOSTORM (muito importante para compilar no simulador e no Arduino real):',
+      '- POLARIDADE IR EXATA: piso BRANCO retorna analogRead ≈ 130 (< 500, digital 0); faixa/piso PRETO retorna analogRead ≈ 850 (> 500, digital 1). Nunca inverta!',
+      '- DIREÇÃO DIFERENCIAL DOS MOTORES: vE > vD gira o robô para a DIREITA; vD > vE gira para a ESQUERDA; vE == vD > 0 anda para FRENTE.',
+      '- ULTRASSOM HC-SR04: distância em cm é `pulseIn(ECHO, HIGH) / 58` (após pulso em TRIG).',
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
       '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
       '- Evite delay() dentro de setup() e mantenha o código .ino curto e direto (máximo ~70 linhas, sem comentários longos) para caber no JSON sem truncar.',
@@ -1095,6 +1766,7 @@
       btnGen1: document.getElementById('aiBtnGen1'),
       btnTurbo: document.getElementById('aiBtnTurbo5'),
       btnReset: document.getElementById('aiBtnReset'),
+      modeBadge: document.getElementById('aiModeBadge'),
       popSelect: document.getElementById('aiPopSelect'),
       mutSelect: document.getElementById('aiMutSelect'),
       apiKeyInput: document.getElementById('aiApiKey'),
@@ -1124,6 +1796,11 @@
       bestScore: 0,
       baseVec: null,
       eliteVec: null,
+      bestGenome: null,
+      elitePool: null,
+      completed: false,
+      maxWpReached: 0,
+      wpTotal: 0,
       bestSensors: null,
       bestDriveId: null,
       apiAddedSensors: false,
@@ -1139,7 +1816,7 @@
       liveMode: false,
       liveRunKind: '',
       liveGensLeft: 0,
-      liveStepsPerFrame: 2,
+      liveStepsPerFrame: 10,
       liveTickHandle: 0,
       liveAgents: [],
       liveTickIdx: 0,
@@ -1149,7 +1826,7 @@
       duelLastTs: 0,
       duelRemainSec: 25,
       duelStats: null,
-      diagText: 'Escolha acima o robô alvo e clique em <b>+1 Ger</b>, <b>⚡ Turbo +5</b> ou <b>▶ Enxame</b> para ver o treino na arena.'
+      diagText: 'Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b> para evoluir na arena.'
     };
 
     try {
@@ -1364,7 +2041,7 @@
         ui.btnLoadR2.textContent = state.targetRobot === 0 ? '🤖 Aplicar IA no Robô 1' : '🤖 Aplicar IA no Robô 2';
       }
       if (ui.btnLive) {
-        ui.btnLive.textContent = (state.liveMode && state.liveRunKind === 'live') ? '⏸ Pausar enxame' : '▶ Enxame';
+        ui.btnLive.textContent = (state.liveMode && state.liveRunKind === 'live') ? '⏸ Pausar' : '▶ Treinar';
         ui.btnLive.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'live');
       }
       if (ui.btnGen1) {
@@ -1373,6 +2050,10 @@
       if (ui.btnTurbo) {
         ui.btnTurbo.textContent = (state.liveMode && state.liveRunKind === 'turbo5') ? ('⚡ Turbo (' + state.liveGensLeft + ')') : '⚡ Turbo +5';
         ui.btnTurbo.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'turbo5');
+      }
+      if (ui.modeBadge) {
+        var frMode = getFreedom();
+        ui.modeBadge.textContent = frMode.logic !== false ? 'Neuro → .ino' : 'Só Parâmetros';
       }
       if (ui.btnDuel) {
         ui.btnDuel.textContent = state.duelActive ? '⏹ Parar Duelo' : '🏆 Competir: Meu Código vs IA';
@@ -1410,21 +2091,36 @@
     }
 
     function buildParamDiffHtml() {
-      if (!state.params.length || !state.baseVec || !state.eliteVec) return '';
       var diffs = [];
-      state.params.forEach(function (p) {
-        var o = state.baseVec[p.name];
-        var n = state.eliteVec[p.name];
-        if (o !== undefined && n !== undefined && Math.abs(n - o) > 0.001) {
-          diffs.push('<code>' + escHtml(p.name) + ': ' + o + ' → <b>' + n + '</b></code>');
+      if (state.bestGenome) {
+        var g = state.bestGenome;
+        if (g._kind === 'line') {
+          diffs.push('<code>PD+Gap: vel ' + g.velBase + ' · kp ' + g.kp + ' · kd ' + g.kd + ' · gap ' + g.tempoGapMs + 'ms</code>');
+        } else if (g._kind === 'maze') {
+          diffs.push('<code>Labirinto: vel ' + g.velBase + ' · dist ' + g.distFrontCm + 'cm · peek ' + g.tempoPeekMs + 'ms</code>');
+        } else if (g._kind === 'sumo') {
+          diffs.push('<code>Sumô: atq ' + g.velAtaque + ' · busca ' + g.velBusca + ' · dist ' + g.distAlvoCm + 'cm</code>');
+        } else {
+          diffs.push('<code>Navegação: vel ' + g.velBase + ' · curva ' + g.velCurva + ' · limite ' + g.limite + '</code>');
         }
-      });
+        if (state.wpTotal > 0) {
+          diffs.push('<code>Checkpoints: <b>' + (state.completed ? (state.wpTotal + '/' + state.wpTotal + ' ✓') : (state.maxWpReached + '/' + state.wpTotal)) + '</b></code>');
+        }
+      } else if (state.params.length && state.baseVec && state.eliteVec) {
+        state.params.forEach(function (p) {
+          var o = state.baseVec[p.name];
+          var n = state.eliteVec[p.name];
+          if (o !== undefined && n !== undefined && Math.abs(n - o) > 0.001) {
+            diffs.push('<code>' + escHtml(p.name) + ': ' + o + ' → <b>' + n + '</b></code>');
+          }
+        });
+      }
       if (state.bestDriveId && state.baseDriveId && state.bestDriveId !== state.baseDriveId) {
         diffs.push('<code>Rodas: ' + escHtml(state.baseDriveId) + ' → <b>' + escHtml(state.bestDriveId) + '</b></code>');
       }
       var fr = getFreedom();
-      if (fr.sensorPos && state.bestSensors && state.bestSensors.length) {
-        diffs.push('<code>Sensores: <b>pos. otimizada</b></code>');
+      if ((fr.sensorPos || fr.addSensors) && state.bestSensors && state.bestSensors.length) {
+        diffs.push('<code>Sensores: <b>' + state.bestSensors.length + ' ativos</b></code>');
       }
       return diffs.length ? ('<div>Ajustes: ' + diffs.join(' · ') + '</div>') : '<div>Sem alteração paramétrica ainda.</div>';
     }
@@ -1453,6 +2149,7 @@
 
       var evolveSource = state.evolveCode || state.baseCodeSnapshot;
       var fr = getFreedom();
+      var isHybridMode = (fr.logic !== false);
       if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
       var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
         evolveCode: evolveSource,
@@ -1464,30 +2161,45 @@
         env: env,
         speedPx: hwStats.speedPx,
         axleFwd: hwStats.axleFwd,
-        ticks: 210,
+        ticks: isHybridMode ? 700 : 210,
         freedom: fr,
+        hybridMode: isHybridMode,
+        elitePool: state.elitePool,
         eliteSensors: state.bestSensors,
         eliteDriveId: state.bestDriveId
       });
 
       state.baseScore = res.baseScore;
       state.causas = res.causas;
+      if (res.ok && res.elitePool && res.elitePool.length && (res.bestScore >= state.bestScore || !state.elitePool)) {
+        state.elitePool = res.elitePool;
+      }
       if (res.ok && (res.bestScore > state.bestScore || state.generation === 1)) {
         state.bestScore = res.bestScore;
         state.stagnantGens = 0;
         state.eliteVec = res.bestVec;
-        if (fr.sensorPos && res.bestSensors) {
+        state.maxWpReached = res.maxWpReached || 0;
+        state.wpTotal = res.wpTotal || 0;
+        if (res.completed) state.completed = true;
+        if ((fr.sensorPos || isHybridMode) && res.bestSensors) {
           state.bestSensors = cloneSensorSpecs(res.bestSensors);
-          state.apiAddedSensors = false;
+          state.apiAddedSensors = Boolean(fr.addSensors && isHybridMode);
         }
         if (fr.drive && res.bestDriveId) state.bestDriveId = res.bestDriveId;
-        state.bestAiCode = applyParamsToCode(
-          evolveSource,
-          state.params,
-          state.eliteVec,
-          'Geração ' + state.generation + ' · Score ' + res.bestScore + ' pts'
-        );
-        state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+        if (isHybridMode && res.bestGenome && res.bestCode) {
+          state.bestGenome = res.bestGenome;
+          state.bestAiCode = res.bestCode;
+          state.bestOrigin = (res.completed ? 'Neuro Completo' : 'Neuro') + ' (Gen ' + state.generation + ')';
+        } else {
+          state.bestGenome = null;
+          state.bestAiCode = applyParamsToCode(
+            evolveSource,
+            state.params,
+            state.eliteVec,
+            'Geração ' + state.generation + ' · Score ' + res.bestScore + ' pts'
+          );
+          state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+        }
       } else {
         state.stagnantGens++;
       }
@@ -1528,6 +2240,22 @@
         if (state.liveAgents[i].score > best.score) best = state.liveAgents[i];
       }
 
+      var info = sim.getArenaInfo ? sim.getArenaInfo() : null;
+      var curPreset = info ? info.preset : '';
+      var wps = best.waypoints || getWaypointsForPreset(curPreset);
+      if (wps && wps.length) {
+        for (var w = 0; w < wps.length; w++) {
+          var passed = best.completed || (w < (best.maxWpReached || 0));
+          ctx.beginPath();
+          ctx.arc(wps[w][0], wps[w][1], passed ? 5.5 : 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = passed ? 'rgba(52, 211, 153, 0.85)' : 'rgba(56, 189, 248, 0.25)';
+          ctx.fill();
+          ctx.strokeStyle = passed ? '#10B981' : 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+
       for (var j = 0; j < state.liveAgents.length; j++) {
         var a = state.liveAgents[j];
         var isBest = (a === best);
@@ -1554,18 +2282,21 @@
 
       ctx.fillStyle = 'rgba(9, 16, 26, 0.90)';
       ctx.fillRect(14, 12, ARENA_W - 28, 34);
-      ctx.strokeStyle = '#38BDF8';
+      ctx.strokeStyle = best.completed ? '#34D399' : '#38BDF8';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(14, 12, ARENA_W - 28, 34);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '700 14px monospace';
+      ctx.fillStyle = best.completed ? '#6EE7B7' : '#e2e8f0';
+      ctx.font = '700 13.5px monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
+      var cpTxt = (wps && wps.length)
+        ? (best.completed ? (' · ✓ PROVA COMPLETA!') : (' · CP ' + (best.maxWpReached || 0) + '/' + wps.length))
+        : '';
       var remLabel = (Number.isFinite(state.liveGensLeft) && state.liveGensLeft > 1)
         ? (' · FALTAM ' + state.liveGensLeft + ' GER')
         : (state.liveRunKind === 'live' ? ' · CONTÍNUO' : '');
       ctx.fillText(
-        'ENXAME GEN ' + state.generation + ' · ALVO: ' + targetLabel().toUpperCase() + ' · ' + state.liveAgents.length + ' ROBÔS · LÍDER: ' + Math.round(best.score) + ' pts' + remLabel,
+        'GEN ' + state.generation + ' · ' + targetLabel().toUpperCase() + ' · LÍDER: ' + Math.round(best.score) + ' pts' + cpTxt + remLabel,
         24, 29
       );
     }
@@ -1621,6 +2352,8 @@
       var hwStats = getActiveRobotDriveSpeed();
       var popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
+      var isHybridGen = true;
+      var liveMaxTicks = 700;
 
       async function spawnGen() {
         if (!state.liveMode) return;
@@ -1635,6 +2368,11 @@
         if (!evolveCompile.ok) evolveSource = state.baseCodeSnapshot;
 
         var fr = getFreedom();
+        isHybridGen = (fr.logic !== false);
+        liveMaxTicks = isHybridGen ? 700 : 210;
+        if (!cfg.stepsPerFrame) {
+          state.liveStepsPerFrame = isHybridGen ? (kind === 'turbo5' ? 24 : 10) : (kind === 'turbo5' ? 8 : 3);
+        }
         if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         state.liveAgents = buildVirtualAgents(
           baseCompile.ok ? baseCompile : evolveCompile,
@@ -1649,6 +2387,8 @@
           env.initialPose,
           {
             freedom: fr,
+            hybridMode: isHybridGen,
+            elitePool: state.elitePool,
             eliteSensors: state.bestSensors,
             eliteDriveId: state.bestDriveId
           }
@@ -1657,12 +2397,17 @@
         var cache = {};
         for (var i = 0; i < state.liveAgents.length; i++) {
           var ag = state.liveAgents[i];
+          var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : hwStats.axleFwd;
+          if (ag.isHybrid) {
+            ag._speedPx = hwStats.speedPx;
+            ag._axleFwd = agAxle;
+            continue;
+          }
           var cStr = i === 0 ? state.baseCodeSnapshot : applyParamsToCode(evolveSource, state.params, ag.vec, '');
           var comp = (i === 0 && baseCompile.ok)
             ? baseCompile
             : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
           cache[cStr] = comp;
-          var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : hwStats.axleFwd;
           if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, agAxle)) {
             ag._inSetup = true;
             try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
@@ -1685,13 +2430,14 @@
 
       function stepLiveFrame() {
         if (!state.liveMode) return;
-        var steps = state.liveStepsPerFrame || 3;
+        var steps = state.liveStepsPerFrame || (isHybridGen ? 10 : 3);
         for (var step = 0; step < steps; step++) {
           for (var j = 0; j < state.liveAgents.length; j++) {
             var a = state.liveAgents[j];
-            if (!a.program || a.aborted) continue;
+            if ((!a.program && !a.isHybrid) || a.aborted) continue;
             if (a._resetGuard) a._resetGuard();
             stepVirtualAgent(a, 0.04, env, env.preset);
+            if (a.isHybrid) continue;
             if (a.delayResolve) {
               a.delayRemainingMs -= 40;
               if (a.delayRemainingMs <= 0) {
@@ -1713,39 +2459,66 @@
             }
           }
           state.liveTickIdx++;
+          if (state.liveTickIdx >= liveMaxTicks) break;
         }
 
         sim._drawFrame();
 
-        if (state.liveTickIdx >= 200) {
+        if (state.liveTickIdx >= liveMaxTicks) {
           var bAg = state.liveAgents[0];
           var bestAg = state.liveAgents[0];
           state.liveAgents.forEach(function (ag) {
             if (ag.score > bestAg.score) bestAg = ag;
             ag.aborted = true;
           });
+          var sortedGenomes = state.liveAgents
+            .filter(function (a) { return a.isHybrid && a.genome; })
+            .sort(function (a, b) { return b.score - a.score; });
+          if (sortedGenomes.length && (bestAg.score >= state.bestScore || !state.elitePool)) {
+            state.elitePool = sortedGenomes.slice(0, 2).map(function (a) { return Object.assign({}, a.genome); });
+          }
+
           state.baseScore = Math.round(bAg.score);
           state.causas = {
             base: { borda: bAg.errBorda, linha: bAg.errLinha, colisao: bAg.errColisao, travado: bAg.errTravado, codigo: bAg.errCodigo },
             ia: { borda: bestAg.errBorda, linha: bestAg.errLinha, colisao: bestAg.errColisao, travado: bestAg.errTravado, codigo: bestAg.errCodigo }
           };
           var frStag = getFreedom();
+          var wpsNow = getWaypointsForPreset(env.preset) || [];
           if (bestAg.score > state.bestScore || state.generation === 1) {
             state.bestScore = Math.round(bestAg.score);
             state.stagnantGens = 0;
             state.eliteVec = bestAg.vec;
-            if (frStag.sensorPos && bestAg.sensors) {
+            state.maxWpReached = bestAg.maxWpReached || 0;
+            state.wpTotal = wpsNow.length;
+            if (bestAg.completed) state.completed = true;
+            if ((frStag.sensorPos || isHybridGen) && bestAg.sensors) {
               state.bestSensors = cloneSensorSpecs(bestAg.sensors);
-              state.apiAddedSensors = false;
+              state.apiAddedSensors = Boolean(frStag.addSensors && isHybridGen);
             }
             if (frStag.drive && bestAg.driveId) {
               state.bestDriveId = bestAg.driveId;
             }
-            state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
-            if (state.bestOrigin.indexOf('Evolutivo') === -1 && state.evolveCode !== state.baseCodeSnapshot) {
-              state.bestOrigin = state.bestOrigin.split(' +')[0] + ' + Evolutivo (Gen ' + state.generation + ')';
+            if (isHybridGen && bestAg.isHybrid && bestAg.genome) {
+              state.bestGenome = Object.assign({}, bestAg.genome);
+              var genCode = compileHybridPolicyToArduino(
+                bestAg.genome,
+                evolveSource,
+                env.preset,
+                bestAg.sensors,
+                'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts'
+              );
+              var genCheck = global.RoboStormTranspiler.transpileArduino(genCode);
+              if (genCheck.ok) state.bestAiCode = genCode;
+              state.bestOrigin = (bestAg.completed ? 'Neuro Completo' : 'Neuro') + ' (Gen ' + state.generation + ')';
             } else {
-              state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+              state.bestGenome = null;
+              state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
+              if (state.bestOrigin.indexOf('Evolutivo') === -1 && state.evolveCode !== state.baseCodeSnapshot) {
+                state.bestOrigin = state.bestOrigin.split(' +')[0] + ' + Evolutivo (Gen ' + state.generation + ')';
+              } else {
+                state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+              }
             }
           } else {
             state.stagnantGens++;
@@ -1754,21 +2527,24 @@
           state.generation++;
           state.liveGensLeft--;
 
-          var liveStagWarn = state.stagnantGens >= 3
-            ? '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + state.stagnantGens + ' gerações: os parâmetros atingiram o teto nesta lógica. Clique em <b>✨ Aperfeiçoar Código com IA</b> para reescrever a lógica' + (frStag.addSensors ? ' e adicionar sensores' : '') + '!</div>'
+          var cpSummary = state.wpTotal > 0
+            ? (' · ' + (state.completed ? '✓ PROVA COMPLETA!' : ('CP ' + state.maxWpReached + '/' + state.wpTotal)))
+            : '';
+          var liveStagWarn = (!isHybridGen && state.stagnantGens >= 3)
+            ? '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + state.stagnantGens + ' gerações no modo Só Parâmetros. Marque <b>Lógica (.ino)</b> ou clique em <b>✨ Aperfeiçoar Código com IA</b>!</div>'
             : '';
 
           if (state.liveGensLeft <= 0) {
             applyBestCodeToTargetRobot();
-            state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml() + liveStagWarn;
+            state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
             stopLiveSwarm();
             renderUI();
             return;
           }
 
-          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml() + liveStagWarn;
+          state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
           renderUI();
-          state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 4 ? 25 : 45);
+          state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 8 ? 20 : 40);
           return;
         }
         state.liveTickHandle = setTimeout(stepLiveFrame, 28);
@@ -1779,7 +2555,7 @@
     }
 
     function startLiveSwarm() {
-      return startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 3 });
+      return startSwarmRun({ kind: 'live', maxGens: Infinity });
     }
 
     var activeAiAbort = null;
@@ -1833,7 +2609,7 @@
           refreshProgress();
           bench = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
             popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
-            speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 210
+            speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 700, hybridMode: false
           });
           state.baseScore = bench.baseScore;
           state.causas.base = bench.causas.base;
@@ -1841,90 +2617,125 @@
 
         if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
 
+        var prevChampionScore = state.generation > 1 ? Math.max(state.bestScore, state.baseScore) : state.baseScore;
         var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
           ? state.bestAiCode
           : (state.evolveCode || state.baseCodeSnapshot);
 
         var frApi = getFreedom();
         if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
-        var res = await refineCodeWithGemini({
-          apiKey: key,
-          model: selModel,
-          code: sourceToImprove,
-          preset: env.preset,
-          hwCfg: hwStats.hwCfg,
-          freedom: frApi,
-          baseScore: state.baseScore,
-          bestScore: state.bestScore,
-          causas: state.causas.base,
-          compileError: baseCompile.ok ? '' : baseCompile.error,
-          serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
-          extraGoal: ui.promptExtra ? ui.promptExtra.value.trim() : '',
-          timeoutMs: 45000,
-          signal: thisAbort.signal,
-          onProgress: function (msg) {
-            stageMsg = msg;
+
+        var userExtraGoal = ui.promptExtra ? ui.promptExtra.value.trim() : '';
+        var retryHint = '';
+        var accepted = null;
+
+        for (var attempt = 0; attempt < 2; attempt++) {
+          var res = await refineCodeWithGemini({
+            apiKey: key,
+            model: selModel,
+            code: sourceToImprove,
+            preset: env.preset,
+            hwCfg: hwStats.hwCfg,
+            freedom: frApi,
+            baseScore: state.baseScore,
+            bestScore: state.bestScore,
+            causas: state.causas.base,
+            compileError: baseCompile.ok ? '' : baseCompile.error,
+            serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
+            extraGoal: [userExtraGoal, retryHint].filter(Boolean).join('\n'),
+            timeoutMs: 45000,
+            signal: thisAbort.signal,
+            onProgress: function (msg) {
+              stageMsg = (attempt > 0 ? '[Tentativa 2] ' : '') + msg;
+              refreshProgress();
+            }
+          });
+
+          if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
+
+          stageMsg = (attempt > 0 ? '[Tentativa 2] ' : '') + 'Avaliando código na arena...';
+          refreshProgress();
+
+          var evalHwCfg = {
+            driveId: (frApi.drive && res.tracao_id && DRIVE_CHOICES.some(function (d) { return d.id === res.tracao_id; }))
+              ? res.tracao_id
+              : hwStats.hwCfg.driveId,
+            sensors: hwStats.hwCfg.sensors
+          };
+          if (frApi.addSensors && global.RoboStormTranspiler.detectMetadata) {
+            var metaNew = global.RoboStormTranspiler.detectMetadata(res.codigo_ino);
+            if (metaNew && Array.isArray(metaNew.detectedSensors) && metaNew.detectedSensors.length) {
+              evalHwCfg.sensors = metaNew.detectedSensors.map(function (s, idx) {
+                var existing = (hwStats.hwCfg.sensors || []).find(function (e) { return e.pin === s.pin; });
+                if (existing) return existing;
+                var span = 32;
+                var t = metaNew.detectedSensors.length <= 1 ? 0 : (idx / (metaNew.detectedSensors.length - 1)) - 0.5;
+                return { typeId: s.typeId, pin: s.pin, mode: s.mode, fwd: 22, lat: Math.round(t * span * 10) / 10, angleDeg: 0 };
+              });
+            }
+          }
+          var evalAxle = axleFwdForDrive(evalHwCfg.driveId);
+
+          var gemParams = extractTunableParams(res.codigo_ino);
+          var gemVec = {};
+          gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
+          var evalGem = await runGenerationHeadless(res.codigo_ino, gemParams, gemVec, null, {
+            popCount: 2, mutRate: 0, preset: env.preset, hwCfg: evalHwCfg, env: env,
+            speedPx: hwStats.speedPx, axleFwd: evalAxle, ticks: 700, hybridMode: false
+          });
+
+          accepted = { res: res, evalHwCfg: evalHwCfg, gemParams: gemParams, gemVec: gemVec, evalGem: evalGem };
+          if (evalGem.ok && evalGem.baseScore >= prevChampionScore) break;
+
+          if (attempt === 0) {
+            var cErr = (evalGem.causas && evalGem.causas.base) || {};
+            retryHint = 'CORREÇÃO OBRIGATÓRIA: sua resposta anterior pontuou ' + evalGem.baseScore +
+              ' pts (pior que o campeão atual ' + prevChampionScore + ' pts). Erros: borda=' + (cErr.borda || 0) +
+              ', linha=' + (cErr.linha || 0) + ', colisao=' + (cErr.colisao || 0) + ', travado=' + (cErr.travado || 0) +
+              ', codigo=' + (cErr.codigo || 0) + '. Verifique polaridade IR (PRETO > 500, BRANCO < 500) e direção (vE > vD = direita) e gere um código melhor.';
+            stageMsg = 'Score ' + evalGem.baseScore + ' pts < ' + prevChampionScore + ' pts. Refazendo consulta...';
             refreshProgress();
           }
-        });
-
-        if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
-
-        stageMsg = 'Avaliando código na arena...';
-        refreshProgress();
-
-        var evalHwCfg = {
-          driveId: (frApi.drive && res.tracao_id && DRIVE_CHOICES.some(function (d) { return d.id === res.tracao_id; }))
-            ? res.tracao_id
-            : hwStats.hwCfg.driveId,
-          sensors: hwStats.hwCfg.sensors
-        };
-        if (frApi.addSensors && global.RoboStormTranspiler.detectMetadata) {
-          var metaNew = global.RoboStormTranspiler.detectMetadata(res.codigo_ino);
-          if (metaNew && Array.isArray(metaNew.detectedSensors) && metaNew.detectedSensors.length) {
-            evalHwCfg.sensors = metaNew.detectedSensors.map(function (s, idx) {
-              var existing = (hwStats.hwCfg.sensors || []).find(function (e) { return e.pin === s.pin; });
-              if (existing) return existing;
-              var span = 32;
-              var t = metaNew.detectedSensors.length <= 1 ? 0 : (idx / (metaNew.detectedSensors.length - 1)) - 0.5;
-              return { typeId: s.typeId, pin: s.pin, mode: s.mode, fwd: 22, lat: Math.round(t * span * 10) / 10, angleDeg: 0 };
-            });
-          }
         }
-        var evalAxle = axleFwdForDrive(evalHwCfg.driveId);
 
-        var gemParams = extractTunableParams(res.codigo_ino);
-        var gemVec = {};
-        gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
-        var evalGem = await runGenerationHeadless(res.codigo_ino, gemParams, gemVec, null, {
-          popCount: 2, mutRate: 0, preset: env.preset, hwCfg: evalHwCfg, env: env,
-          speedPx: hwStats.speedPx, axleFwd: evalAxle, ticks: 210
-        });
+        var resFinal = accepted.res;
+        var evalHwFinal = accepted.evalHwCfg;
+        var gemParamsFinal = accepted.gemParams;
+        var gemVecFinal = accepted.gemVec;
+        var evalGemFinal = accepted.evalGem;
+        var pLabel = resFinal._providerLabel || provInfo.label;
+        var pModel = resFinal._modelUsed || provInfo.model;
 
-        var pLabel = res._providerLabel || provInfo.label;
-        var pModel = res._modelUsed || provInfo.model;
-        state.bestAiCode = res.codigo_ino;
-        if (frApi.drive && evalHwCfg.driveId) state.bestDriveId = evalHwCfg.driveId;
+        if (!evalGemFinal.ok || evalGemFinal.baseScore < prevChampionScore) {
+          state.diagText = '<span style="color:#FBBF24">⚠ ' + escHtml(pLabel) + ' gerou código com ' + evalGemFinal.baseScore + ' pts (inferior ao campeão atual ' + prevChampionScore + ' pts). Campeão mantido sem sobrescrever!</span>';
+          updateApiStatus('Código ' + pLabel + ' descartado (' + evalGemFinal.baseScore + ' pts < ' + prevChampionScore + ' pts). Campeão mantido.', true);
+          renderUI();
+          return;
+        }
+
+        state.bestAiCode = resFinal.codigo_ino;
+        state.bestGenome = null;
+        if (frApi.drive && evalHwFinal.driveId) state.bestDriveId = evalHwFinal.driveId;
         if (frApi.addSensors) state.apiAddedSensors = true;
-        if (evalGem.ok) {
-          state.evolveCode = res.codigo_ino;
-          state.params = gemParams;
-          state.eliteVec = gemVec;
+        if (evalGemFinal.ok) {
+          state.evolveCode = resFinal.codigo_ino;
+          state.params = gemParamsFinal;
+          state.eliteVec = gemVecFinal;
         }
-        state.bestScore = evalGem.baseScore;
+        state.bestScore = evalGemFinal.baseScore;
         state.stagnantGens = 0;
-        state.causas.ia = evalGem.causas.base;
+        state.causas.ia = evalGemFinal.causas.base;
         state.bestOrigin = pLabel + ' (' + pModel + ')';
         state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore, gemini: true });
         state.generation++;
 
-        var sensorSyncInfo = (frApi.addSensors && evalHwCfg.sensors && evalHwCfg.sensors.length)
-          ? ('<div>Sensores ativos: <code>' + evalHwCfg.sensors.map(function (s) { return s.pin + '(' + s.typeId + ')'; }).join(', ') + '</code></div>')
+        var sensorSyncInfo = (frApi.addSensors && evalHwFinal.sensors && evalHwFinal.sensors.length)
+          ? ('<div>Sensores ativos: <code>' + evalHwFinal.sensors.map(function (s) { return s.pin + '(' + s.typeId + ')'; }).join(', ') + '</code></div>')
           : '';
-        var melHtml = Array.isArray(res.melhorias) && res.melhorias.length
-          ? ('<ul style="margin:4px 0 0 16px;padding:0">' + res.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
+        var melHtml = Array.isArray(resFinal.melhorias) && resFinal.melhorias.length
+          ? ('<ul style="margin:4px 0 0 16px;padding:0">' + resFinal.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
           : '';
-        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + sensorSyncInfo + melHtml;
+        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(resFinal.diagnostico || 'Código aperfeiçoado.') + sensorSyncInfo + melHtml;
         applyBestCodeToTargetRobot();
         updateApiStatus('Código ' + pLabel + ' aplicado no ' + targetLabel() + ' (' + state.bestScore + ' pts)!', false);
         renderUI();
@@ -2145,6 +2956,11 @@
       state.evolveCode = '';
       state.lastAppliedR1Code = '';
       state.eliteVec = null;
+      state.bestGenome = null;
+      state.elitePool = null;
+      state.completed = false;
+      state.maxWpReached = 0;
+      state.wpTotal = 0;
       state.bestSensors = null;
       state.bestDriveId = null;
       state.apiAddedSensors = false;
@@ -2154,7 +2970,7 @@
       state.history = [];
       state.duelStats = null;
       state.causas = { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } };
-      state.diagText = 'Treino reiniciado. Escolha o robô alvo e clique em <b>+1 Ger</b>, <b>⚡ Turbo +5</b> ou <b>▶ Enxame</b>.';
+      state.diagText = 'Treino reiniciado. Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b>.';
       syncSourceCodeIfNeeded();
       renderUI();
     }
@@ -2191,19 +3007,29 @@
     var simPresetEl = document.getElementById('simPreset');
     if (simPresetEl) {
       simPresetEl.addEventListener('change', function () {
+        state.elitePool = null;
+        state.bestGenome = null;
+        state.completed = false;
+        state.maxWpReached = 0;
+        state.wpTotal = 0;
+        state.bestScore = 0;
+        state.stagnantGens = 0;
+        state.history = [];
         if (state.liveMode && restartLiveOnPresetChange) {
           restartLiveOnPresetChange();
+        } else {
+          renderUI();
         }
       });
     }
     if (ui.btnLive) ui.btnLive.addEventListener('click', function () {
-      startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 3 });
+      startSwarmRun({ kind: 'live', maxGens: Infinity });
     });
     if (ui.btnGen1) ui.btnGen1.addEventListener('click', function () {
-      startSwarmRun({ kind: 'gen1', maxGens: 1, stepsPerFrame: 3 });
+      startSwarmRun({ kind: 'gen1', maxGens: 1 });
     });
     if (ui.btnTurbo) ui.btnTurbo.addEventListener('click', function () {
-      startSwarmRun({ kind: 'turbo5', maxGens: 5, stepsPerFrame: 8 });
+      startSwarmRun({ kind: 'turbo5', maxGens: 5 });
     });
     if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
     if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
@@ -2251,6 +3077,9 @@
     extractTunableParams: extractTunableParams,
     applyParamsToCode: applyParamsToCode,
     runGenerationHeadless: runGenerationHeadless,
+    compileHybridPolicyToArduino: compileHybridPolicyToArduino,
+    getWaypointsForPreset: getWaypointsForPreset,
+    defaultGenomeForPreset: defaultGenomeForPreset,
     refineCodeWithGemini: refineCodeWithGemini,
     extractJsonFromGeminiText: extractJsonFromGeminiText
   };

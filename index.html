@@ -338,6 +338,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .ai-chk{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;white-space:nowrap}
 .ai-chk input{margin:0;accent-color:var(--rs-accent);cursor:pointer}
 .ai-step-lbl{font:700 9.5px var(--mono);color:var(--rs-blue);text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+.ai-mode-badge{padding:2px 6px;border:1px solid #38BDF8;background:rgba(56,189,248,.12);color:#38BDF8;font:700 9.5px var(--mono);white-space:nowrap}
 .ai-api-box{padding:6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
 .ai-api-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center}
 .ai-input{height:24px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:500 10.5px var(--mono);min-width:0}
@@ -632,10 +633,11 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         <div class="sim-code-pane" id="simTreinoPane" hidden>
           <div class="sim-bar">
             <div class="sim-bar-group">
-              <button type="button" class="sim-btn" id="aiBtnLive" data-ai-tip="live">▶ Enxame</button>
-              <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1 Ger</button>
+              <button type="button" class="sim-btn" id="aiBtnLive" data-ai-tip="live">▶ Treinar</button>
               <button type="button" class="sim-btn-prim" id="aiBtnTurbo5" data-ai-tip="turbo5">⚡ Turbo +5</button>
+              <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1</button>
               <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" title="Reiniciar treino">↺</button>
+              <span class="ai-mode-badge" id="aiModeBadge" title="Modo de evolução ativa">Neuro → .ino</span>
             </div>
             <div class="sim-bar-group">
               <select class="sim-select" id="aiPopSelect" aria-label="Tamanho do enxame">
@@ -706,7 +708,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
               <tbody id="aiCausasBody"></tbody>
             </table>
 
-            <div class="ai-diag-box" id="aiDiagBox">Rode "+1 Ger", "Turbo +5" ou "Aperfeiçoar Código com IA".</div>
+            <div class="ai-diag-box" id="aiDiagBox">Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b> para evoluir na arena.</div>
 
             <div class="ai-duel-bar">
               <button type="button" class="sim-btn" id="aiBtnLoadR2" data-ai-tip="loadR2">🤖 Carregar IA no Robô 2</button>
@@ -852,7 +854,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207g"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207h"></script>
 
 <script>
 (function () {
