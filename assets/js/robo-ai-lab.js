@@ -5,9 +5,17 @@
   var LEGACY_STORAGE_API_KEY = 'robostorm_gemini_api_key';
   var STORAGE_MODEL = 'robostorm_ai_model';
   var LEGACY_STORAGE_MODEL = 'robostorm_gemini_model';
-  var ARENA_W = 520;
-  var ARENA_H = 340;
+  var ARENA_W = 900;
+  var ARENA_H = 588;
   var WHEELBASE = 34;
+
+  function isLinePreset(preset) {
+    return /^segue-linha|^resgate/.test(preset || '');
+  }
+
+  function isObstaclePreset(preset) {
+    return preset === 'labirinto' || preset === 'slalom';
+  }
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -415,19 +423,26 @@
     agent.x = clamp(rawX, 22, ARENA_W - 22);
     agent.y = clamp(rawY, 22, ARENA_H - 22);
 
-    // Obstacle collision check
+    // Obstacle collision check (AABB círculo vs retângulo)
     var obsHit = false;
     if (env.obstacles && env.obstacles.length) {
       for (var oi = 0; oi < env.obstacles.length; oi++) {
         var ob = env.obstacles[oi];
-        var dx = agent.x - ob.x;
-        var dy = agent.y - ob.y;
-        var halfW = ob.w * 0.5 + 16;
-        var halfH = ob.h * 0.5 + 16;
-        if (Math.abs(dx) < halfW && Math.abs(dy) < halfH) {
+        var minDist = 18;
+        var halfW = ob.w * 0.5;
+        var halfH = ob.h * 0.5;
+        var cx = clamp(agent.x, ob.x - halfW, ob.x + halfW);
+        var cy = clamp(agent.y, ob.y - halfH, ob.y + halfH);
+        var dx = agent.x - cx;
+        var dy = agent.y - cy;
+        var dist = Math.hypot(dx, dy);
+        if (dist < minDist) {
           obsHit = true;
-          if (Math.abs(dx) > Math.abs(dy)) agent.x = ob.x + (dx >= 0 ? halfW : -halfW);
-          else agent.y = ob.y + (dy >= 0 ? halfH : -halfH);
+          var nx = dist > 0.001 ? dx / dist : (agent.x >= ob.x ? 1 : -1);
+          var ny = dist > 0.001 ? dy / dist : 0;
+          var overlap = dist > 0.001 ? (minDist - dist) : minDist;
+          agent.x = clamp(agent.x + nx * overlap, 22, ARENA_W - 22);
+          agent.y = clamp(agent.y + ny * overlap, 22, ARENA_H - 22);
         }
       }
     }
@@ -437,7 +452,7 @@
 
     if (agent.trail.length === 0 || Math.hypot(agent.x - agent.trail[agent.trail.length - 1].x, agent.y - agent.trail[agent.trail.length - 1].y) > 5) {
       agent.trail.push({ x: agent.x, y: agent.y });
-      if (agent.trail.length > 90) agent.trail.shift();
+      if (agent.trail.length > 110) agent.trail.shift();
     }
 
     if (wallHit || obsHit) {
@@ -459,15 +474,15 @@
     }
 
     var lum = env.sampleFloor(agent.x, agent.y);
-    var cellKey = Math.floor(agent.x / 24) + ':' + Math.floor(agent.y / 24);
+    var cellKey = Math.floor(agent.x / 28) + ':' + Math.floor(agent.y / 28);
     var newCell = !agent.visitedCells[cellKey];
     if (newCell) agent.visitedCells[cellKey] = true;
 
-    if (preset === 'segue-linha' || preset === 'resgate') {
+    if (isLinePreset(preset)) {
       var onTrack = lum < 0.42;
       if (onTrack) {
         agent.onLineTicks++;
-        agent.score += 1.5 + moved * 0.28 + (newCell ? 4.5 : 0);
+        agent.score += 1.6 + moved * 0.28 + (newCell ? 4.8 : 0);
       } else {
         if (agent.prevOnLine) agent.errLinha++;
         agent.score -= 0.45;
@@ -476,17 +491,27 @@
       if (wallHit || obsHit) agent.score -= 6;
     } else if (preset === 'sumo') {
       var distCenter = Math.hypot(agent.x - ARENA_W / 2, agent.y - ARENA_H / 2);
-      var outBorder = distCenter > 136;
+      var outBorder = distCenter > 224;
       if (outBorder) {
         if (!agent.prevInBorder) agent.errBorda++;
         agent.score -= 5.5;
       } else {
-        agent.score += 1.6 + Math.max(0, 1 - distCenter / 136) * 0.8 + moved * 0.08;
+        agent.score += 1.6 + Math.max(0, 1 - distCenter / 224) * 0.8 + moved * 0.08;
       }
       agent.prevInBorder = outBorder;
+    } else if (isObstaclePreset(preset)) {
+      var inWhiteObs = lum > 0.72 || agent.x < 36 || agent.x > ARENA_W - 36 || agent.y < 36 || agent.y > ARENA_H - 36;
+      if (inWhiteObs) {
+        if (!agent.prevInBorder) agent.errBorda++;
+        agent.score -= 5.0;
+      } else {
+        agent.score += 0.45 + (v > 10 ? (moved * 0.32 + (newCell ? 6.5 : 0)) : 0.1);
+      }
+      agent.prevInBorder = inWhiteObs;
+      if (wallHit || obsHit) agent.score -= 7.5;
     } else {
       // Futebol / Desvio de branco
-      var inWhite = lum > 0.72 || agent.x < 28 || agent.x > ARENA_W - 28 || agent.y < 28 || agent.y > ARENA_H - 28;
+      var inWhite = lum > 0.72 || agent.x < 38 || agent.x > ARENA_W - 38 || agent.y < 38 || agent.y > ARENA_H - 38;
       if (inWhite) {
         if (!agent.prevInBorder) agent.errBorda++;
         agent.score -= 5.0;
@@ -923,14 +948,15 @@
   // ==================== 4. CONTROLADOR DE UI + COMPETIÇÃO R1 VS R2 ====================
 
   var TIPS = {
-    def: { t: 'Guia rápido do Treino IA', b: 'Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena (offline) ou use sua chave API (DeepSeek / Gemini / OpenAI) para reescrever o código, carregar no Robô 2 e competir!' },
-    live: { t: 'Enxame ao Vivo na Arena', b: 'Simula dezenas de variantes do seu código simultaneamente na arena. Ciano = líder IA; tracejado azul = seu código original.' },
-    gen1: { t: '+1 Geração', b: 'Executa uma geração completa na arena e evolui os parâmetros que reduziram os erros.' },
-    turbo5: { t: 'Turbo +5 Gerações', b: 'Roda 5 gerações em lote para achar rapidamente velocidades, tempos e limites com menos erros.' },
-    reset: { t: 'Reiniciar Treino', b: 'Zera o histórico, a geração e o melhor cérebro desta sessão mantendo o código atual do editor.' },
-    api: { t: 'IA via API (DeepSeek / Gemini / OpenAI)', b: 'Sua chave fica salva apenas no navegador (localStorage), detecta o provedor automaticamente e envia código + métricas de erro para a IA corrigir a lógica.' },
-    loadR2: { t: 'Carregar IA no Robô 2', b: 'Ativa o Robô 2 (laranja) na arena usando o melhor código gerado pela IA nesta sessão para comparação visual.' },
-    duel: { t: 'Modo Competição: Meu Código vs IA', b: 'Coloca Robô 1 (seu código) contra Robô 2 (código aperfeiçoado por IA) em partida cronometrada com placar em tempo real na arena!' },
+    def: { t: 'Guia rápido do Treino IA', b: 'Escolha acima qual robô recebe o treino (Robô 2 para duelar ou Robô 1), rode +1 Ger / Turbo +5 / Enxame para ver todos os robôs treinando na arena, ou use sua chave API.' },
+    target: { t: 'Robô Alvo do Treinamento', b: 'Define antes de treinar quem recebe o código otimizado: Robô 2 (laranja, ideal para competir contra seu Robô 1) ou Robô 1 (principal).' },
+    live: { t: 'Enxame Contínuo na Arena', b: 'Simula dezenas de variantes ao vivo na arena até você pausar. Ciano = líder IA; laranja = seu código base; verde = enxame.' },
+    gen1: { t: '+1 Geração em Enxame', b: 'Anima 1 geração inteira de enxame na tela, mede os erros na arena e aplica a melhoria no robô selecionado.' },
+    turbo5: { t: 'Turbo +5 Gerações em Enxame', b: 'Passa 5 gerações rápidas em enxame diretamente na tela, evoluindo velocidades, tempos e limites para o robô alvo.' },
+    reset: { t: 'Reiniciar Treino', b: 'Zera o histórico, a geração e o melhor cérebro desta sessão mantendo o código base original.' },
+    api: { t: 'IA via API (DeepSeek / Gemini / OpenAI)', b: 'Sua chave fica salva apenas no navegador (localStorage), detecta o provedor automaticamente e envia código + erros para aplicar no robô alvo.' },
+    loadR2: { t: 'Aplicar IA no Robô Alvo', b: 'Aplica imediatamente o melhor código gerado pela IA nesta sessão no robô escolhido lá no topo (Robô 2 ou Robô 1).' },
+    duel: { t: 'Modo Competição: Meu Código vs IA', b: 'Coloca Robô 1 (seu código original) contra Robô 2 (código aperfeiçoado por IA) em partida cronometrada com placar em tempo real na arena!' },
     saveVer: { t: 'Salvar IA como Nova Versão', b: 'Adiciona o código aperfeiçoado como uma nova versão no cartão do robô sem sobrescrever seu código original.' }
   };
 
@@ -941,6 +967,8 @@
     var ui = {
       tipTitle: document.getElementById('aiTipTitle'),
       tipBody: document.getElementById('aiTipBody'),
+      targetR1: document.getElementById('aiTargetR1'),
+      targetR2: document.getElementById('aiTargetR2'),
       btnLive: document.getElementById('aiBtnLive'),
       btnGen1: document.getElementById('aiBtnGen1'),
       btnTurbo: document.getElementById('aiBtnTurbo5'),
@@ -968,6 +996,7 @@
     };
 
     var state = {
+      targetRobot: 1, // 1 = Robô 2 (padrão), 0 = Robô 1
       generation: 1,
       baseScore: 0,
       bestScore: 0,
@@ -975,11 +1004,15 @@
       eliteVec: null,
       params: [],
       baseCodeSnapshot: '',
+      lastAppliedR1Code: '',
       bestAiCode: '',
       bestOrigin: 'Evolutivo',
       history: [], // [{ gen, base, best, gemini? }]
       causas: { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } },
       liveMode: false,
+      liveRunKind: '',
+      liveGensLeft: 0,
+      liveStepsPerFrame: 2,
       liveTickHandle: 0,
       liveAgents: [],
       liveTickIdx: 0,
@@ -988,7 +1021,7 @@
       duelLastTs: 0,
       duelRemainSec: 25,
       duelStats: null,
-      diagText: 'Rode "+1 Ger", "Turbo +5" ou clique em "Aperfeiçoar Código com IA" para diagnosticar erros.'
+      diagText: 'Escolha acima o robô alvo e clique em <b>+1 Ger</b>, <b>⚡ Turbo +5</b> ou <b>▶ Enxame</b> para ver o treino na arena.'
     };
 
     // Restore stored API key & model cleanly (com migração da chave legada Gemini)
@@ -1156,7 +1189,7 @@
       if (ui.kpiBest) ui.kpiBest.textContent = state.bestScore + ' pts';
       if (ui.kpiErrs) ui.kpiErrs.textContent = sumErrs(state.causas.base) + ' → ' + sumErrs(state.causas.ia);
       if (ui.kpiStatus) {
-        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? 'Enxame ativo' : state.bestOrigin);
+        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? 'Enxame (' + targetLabel() + ')' : state.bestOrigin);
       }
       if (ui.kpiDuel) {
         if (state.duelStats) {
@@ -1166,9 +1199,27 @@
         }
       }
       if (ui.diagBox) ui.diagBox.innerHTML = state.diagText;
+      if (ui.targetR1) {
+        ui.targetR1.classList.toggle('ativo', state.targetRobot === 0);
+        ui.targetR1.setAttribute('aria-pressed', String(state.targetRobot === 0));
+      }
+      if (ui.targetR2) {
+        ui.targetR2.classList.toggle('ativo', state.targetRobot === 1);
+        ui.targetR2.setAttribute('aria-pressed', String(state.targetRobot === 1));
+      }
+      if (ui.btnLoadR2) {
+        ui.btnLoadR2.textContent = state.targetRobot === 0 ? '🤖 Aplicar IA no Robô 1' : '🤖 Aplicar IA no Robô 2';
+      }
       if (ui.btnLive) {
-        ui.btnLive.textContent = state.liveMode ? '⏸ Pausar enxame' : '▶ Enxame';
-        ui.btnLive.classList.toggle('ativo', state.liveMode);
+        ui.btnLive.textContent = (state.liveMode && state.liveRunKind === 'live') ? '⏸ Pausar enxame' : '▶ Enxame';
+        ui.btnLive.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'live');
+      }
+      if (ui.btnGen1) {
+        ui.btnGen1.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'gen1');
+      }
+      if (ui.btnTurbo) {
+        ui.btnTurbo.textContent = (state.liveMode && state.liveRunKind === 'turbo5') ? ('⚡ Turbo (' + state.liveGensLeft + ')') : '⚡ Turbo +5';
+        ui.btnTurbo.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'turbo5');
       }
       if (ui.btnDuel) {
         ui.btnDuel.textContent = state.duelActive ? '⏹ Parar Duelo' : '🏆 Competir: Meu Código vs IA';
@@ -1178,10 +1229,21 @@
       drawChart();
     }
 
+    function targetLabel() {
+      return state.targetRobot === 0 ? 'Robô 1' : 'Robô 2';
+    }
+
     function syncSourceCodeIfNeeded() {
-      var code = hooks.getEditorCode ? hooks.getEditorCode() : '';
+      var st0 = sim.getRobotState ? sim.getRobotState(0) : null;
+      var code = (st0 && typeof st0.code === 'string' && st0.code)
+        ? st0.code
+        : (hooks.getEditorCode ? hooks.getEditorCode() : '');
+      if (state.lastAppliedR1Code && code === state.lastAppliedR1Code && state.baseCodeSnapshot) {
+        return;
+      }
       if (!state.baseCodeSnapshot || state.baseCodeSnapshot !== code) {
         state.baseCodeSnapshot = code;
+        state.lastAppliedR1Code = '';
         state.params = extractTunableParams(code);
         var bVec = {};
         state.params.forEach(function (p) { bVec[p.name] = p.initial; });
@@ -1293,47 +1355,62 @@
         ctx.save();
         ctx.translate(a.x, a.y);
         ctx.rotate(a.theta);
-        ctx.globalAlpha = isBest ? 0.95 : (a.isBase ? 0.72 : 0.28);
+        ctx.globalAlpha = isBest ? 0.96 : (a.isBase ? 0.78 : 0.34);
         ctx.fillStyle = isBest ? '#38BDF8' : (a.isBase ? '#FF5A1F' : '#10B981');
         ctx.strokeStyle = isBest ? '#ffffff' : '#0f172a';
-        ctx.lineWidth = isBest ? 1.8 : 1;
-        ctx.fillRect(-11, -9, 22, 18);
-        if (isBest || a.isBase) ctx.strokeRect(-11, -9, 22, 18);
+        ctx.lineWidth = isBest ? 2.2 : 1.1;
+        ctx.fillRect(-14, -11, 28, 22);
+        if (isBest || a.isBase) ctx.strokeRect(-14, -11, 28, 22);
         ctx.restore();
       }
 
       if (best.trail && best.trail.length > 1) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(best.trail[0].x, best.trail[0].y);
         for (var t = 1; t < best.trail.length; t++) ctx.lineTo(best.trail[t].x, best.trail[t].y);
         ctx.stroke();
       }
 
-      ctx.fillStyle = 'rgba(9, 16, 26, 0.86)';
-      ctx.fillRect(8, 8, 320, 22);
+      ctx.fillStyle = 'rgba(9, 16, 26, 0.90)';
+      ctx.fillRect(14, 12, ARENA_W - 28, 34);
       ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(8, 8, 320, 22);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(14, 12, ARENA_W - 28, 34);
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = '700 10.5px monospace';
+      ctx.font = '700 14px monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('ENXAME GEN ' + state.generation + ' · ' + state.liveAgents.length + ' ROBÔS · LÍDER: ' + Math.round(best.score) + ' pts', 15, 19);
+      var remLabel = state.liveGensLeft > 1 ? (' · FALTAM ' + state.liveGensLeft + ' GER') : '';
+      ctx.fillText(
+        'ENXAME GEN ' + state.generation + ' · ALVO: ' + targetLabel().toUpperCase() + ' · ' + state.liveAgents.length + ' ROBÔS · LÍDER: ' + Math.round(best.score) + ' pts' + remLabel,
+        24, 29
+      );
     }
 
     function stopLiveSwarm() {
       state.liveMode = false;
+      state.liveRunKind = '';
+      state.liveGensLeft = 0;
       clearTimeout(state.liveTickHandle);
       state.liveAgents.forEach(function (a) { a.aborted = true; });
       state.liveAgents = [];
       sim.setOverlayRenderer(null);
     }
 
-    async function startLiveSwarm() {
+    async function startSwarmRun(runCfg) {
+      var cfg = runCfg || {};
+      var kind = cfg.kind || 'live';
+      if (state.liveMode && state.liveRunKind === kind) {
+        stopLiveSwarm();
+        renderUI();
+        return;
+      }
       stopDuel();
+      stopLiveSwarm();
       syncSourceCodeIfNeeded();
+
       var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
       if (!baseCompile.ok) {
         state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aperfeiçoar Código com IA" primeiro: ' + escHtml(baseCompile.error) + '</span>';
@@ -1342,11 +1419,14 @@
       }
 
       state.liveMode = true;
+      state.liveRunKind = kind;
+      state.liveGensLeft = cfg.maxGens || Infinity;
+      state.liveStepsPerFrame = cfg.stepsPerFrame || 2;
       sim.setPaused(true);
 
       var env = buildEnv();
       var hwStats = getActiveRobotDriveSpeed();
-      var popCount = Number(ui.popSelect ? ui.popSelect.value : 20) || 20;
+      var popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
 
       async function spawnGen() {
@@ -1370,7 +1450,8 @@
 
       function stepLiveFrame() {
         if (!state.liveMode) return;
-        for (var step = 0; step < 2; step++) {
+        var steps = state.liveStepsPerFrame || 2;
+        for (var step = 0; step < steps; step++) {
           for (var j = 0; j < state.liveAgents.length; j++) {
             var a = state.liveAgents[j];
             if (!a.program || a.aborted) continue;
@@ -1421,16 +1502,30 @@
           }
           state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore });
           state.generation++;
-          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+          state.liveGensLeft--;
+
+          if (state.liveGensLeft <= 0) {
+            applyBestCodeToTargetRobot();
+            state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' concluído → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+            stopLiveSwarm();
+            renderUI();
+            return;
+          }
+
+          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' (' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
           renderUI();
-          state.liveTickHandle = setTimeout(spawnGen, 45);
+          state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 3 ? 25 : 45);
           return;
         }
-        state.liveTickHandle = setTimeout(stepLiveFrame, 32);
+        state.liveTickHandle = setTimeout(stepLiveFrame, 28);
       }
 
       spawnGen();
       renderUI();
+    }
+
+    function startLiveSwarm() {
+      return startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 2 });
     }
 
     var activeAiAbort = null;
@@ -1541,8 +1636,9 @@
         var melHtml = Array.isArray(res.melhorias) && res.melhorias.length
           ? ('<ul style="margin:4px 0 0 16px;padding:0">' + res.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
           : '';
-        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts):</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + melHtml;
-        updateApiStatus('Código ' + pLabel + ' pronto (' + state.bestScore + ' pts)! Carregue no Robô 2 ou Competir.', false);
+        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + melHtml;
+        applyBestCodeToTargetRobot();
+        updateApiStatus('Código ' + pLabel + ' aplicado no ' + targetLabel() + ' (' + state.bestScore + ' pts)!', false);
         renderUI();
       } catch (err) {
         updateApiStatus(err && err.message ? err.message : String(err), true);
@@ -1553,10 +1649,16 @@
       }
     }
 
-    function loadAiIntoRobot2() {
+    function applyBestCodeToTargetRobot() {
       syncSourceCodeIfNeeded();
       var aiCode = state.bestAiCode || state.baseCodeSnapshot;
       if (!aiCode) return;
+      if (state.targetRobot === 0) {
+        state.lastAppliedR1Code = aiCode;
+        sim.applyCodeToRobot(0, aiCode);
+        if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
+        return;
+      }
       var hw1 = sim.getHardwareConfig(0);
       var hw2 = {
         driveId: hw1.driveId,
@@ -1574,31 +1676,38 @@
       if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
     }
 
+    function loadAiIntoRobot2() {
+      var prev = state.targetRobot;
+      state.targetRobot = 1;
+      applyBestCodeToTargetRobot();
+      state.targetRobot = prev;
+    }
+
     function drawDuelOverlay(ctx) {
       if (!state.duelStats) return;
       var st = state.duelStats;
       ctx.fillStyle = 'rgba(7, 15, 28, 0.90)';
-      ctx.fillRect(8, 8, ARENA_W - 16, 28);
+      ctx.fillRect(14, 12, ARENA_W - 28, 36);
       ctx.strokeStyle = state.duelActive ? '#FF5A1F' : '#10B981';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(8, 8, ARENA_W - 16, 28);
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(14, 12, ARENA_W - 28, 36);
 
-      ctx.font = '700 10.5px monospace';
+      ctx.font = '700 14px monospace';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#38BDF8';
-      ctx.fillText('R1 MEU CÓD: ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', 16, 22);
+      ctx.fillText('R1 MEU CÓD: ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', 26, 30);
 
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f8fafc';
       var midTxt = state.duelActive
         ? ('⚔ ' + state.duelRemainSec.toFixed(1) + 's')
         : (st.winner === 0 ? 'EMPATE!' : (st.winner === 1 ? '🏆 VENCEU: MEU CÓD!' : '🏆 VENCEU: IA!'));
-      ctx.fillText(midTxt, ARENA_W / 2, 22);
+      ctx.fillText(midTxt, ARENA_W / 2, 30);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FB923C';
-      ctx.fillText('R2 IA: ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', ARENA_W - 16, 22);
+      ctx.fillText('R2 IA: ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', ARENA_W - 26, 30);
     }
 
     function stopDuel() {
@@ -1631,21 +1740,21 @@
         var moved = Math.hypot(rb.x - tracker.prevX, rb.y - tracker.prevY);
         tracker.prevX = rb.x; tracker.prevY = rb.y;
         var lum = sim.sampleFloorLuminance(rb.x, rb.y);
-        var cKey = Math.floor(rb.x / 24) + ':' + Math.floor(rb.y / 24);
+        var cKey = Math.floor(rb.x / 28) + ':' + Math.floor(rb.y / 28);
         var isNew = !tracker.cells[cKey];
         if (isNew) tracker.cells[cKey] = true;
 
         if (state.duelStats.preset === 'sumo') {
           var dC = Math.hypot(rb.x - ARENA_W / 2, rb.y - ARENA_H / 2);
-          if (dC > 138) {
+          if (dC > 224) {
             if (!tracker.prevInWhite) tracker.errs++;
             tracker.pts -= 28 * dt;
             tracker.prevInWhite = true;
           } else {
             tracker.prevInWhite = false;
-            tracker.pts += (10 + Math.max(0, 1 - dC / 138) * 14) * dt;
+            tracker.pts += (10 + Math.max(0, 1 - dC / 224) * 14) * dt;
           }
-        } else if (state.duelStats.preset === 'segue-linha' || state.duelStats.preset === 'resgate') {
+        } else if (isLinePreset(state.duelStats.preset)) {
           var onL = lum < 0.42;
           if (onL) {
             tracker.pts += moved * 0.65 + (isNew ? 6 : 0) + 5 * dt;
@@ -1656,7 +1765,7 @@
             tracker.pts -= 4 * dt;
           }
         } else {
-          var inW = lum > 0.72 || rb.x < 28 || rb.x > ARENA_W - 28 || rb.y < 28 || rb.y > ARENA_H - 28;
+          var inW = lum > 0.72 || rb.x < 38 || rb.x > ARENA_W - 38 || rb.y < 38 || rb.y > ARENA_H - 38;
           if (inW) {
             if (!tracker.prevInWhite) { tracker.errs++; tracker.pts -= 12; }
             tracker.prevInWhite = true;
@@ -1680,9 +1789,9 @@
         if (state.duelStats.preset === 'sumo') {
           var d1 = Math.hypot(sim.robots[0].x - ARENA_W / 2, sim.robots[0].y - ARENA_H / 2);
           var d2 = Math.hypot(sim.robots[1].x - ARENA_W / 2, sim.robots[1].y - ARENA_H / 2);
-          if (d1 > 148 || d2 > 148) {
-            if (d1 > 148) { state.duelStats.r2.pts += 60; state.duelStats.r1.errs++; }
-            if (d2 > 148) { state.duelStats.r1.pts += 60; state.duelStats.r2.errs++; }
+          if (d1 > 246 || d2 > 246) {
+            if (d1 > 246) { state.duelStats.r2.pts += 60; state.duelStats.r1.errs++; }
+            if (d2 > 246) { state.duelStats.r1.pts += 60; state.duelStats.r2.errs++; }
             sim.placeRobotsForDuel(codeR1, codeR2);
             state.duelStats.r1.prevX = sim.robots[0].x; state.duelStats.r1.prevY = sim.robots[0].y;
             state.duelStats.r2.prevX = sim.robots[1].x; state.duelStats.r2.prevY = sim.robots[1].y;
@@ -1718,13 +1827,14 @@
       state.baseScore = 0;
       state.bestScore = 0;
       state.baseCodeSnapshot = '';
+      state.lastAppliedR1Code = '';
       state.eliteVec = null;
       state.bestAiCode = '';
       state.bestOrigin = 'Evolutivo';
       state.history = [];
       state.duelStats = null;
       state.causas = { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } };
-      state.diagText = 'Treino reiniciado. Use "+1 Ger", "Turbo +5" ou "Aperfeiçoar Código com IA".';
+      state.diagText = 'Treino reiniciado. Escolha o robô alvo e clique em <b>+1 Ger</b>, <b>⚡ Turbo +5</b> ou <b>▶ Enxame</b>.';
       syncSourceCodeIfNeeded();
       renderUI();
     }
@@ -1741,18 +1851,34 @@
       });
     }
 
+    function selectTargetRobot(idx) {
+      state.targetRobot = idx === 0 ? 0 : 1;
+      if (state.targetRobot === 1 && !sim.isSecondRobotEnabled()) {
+        loadAiIntoRobot2();
+      }
+      state.diagText = '<b>Alvo selecionado: ' + targetLabel() + '.</b> Todos os treinos em enxame e melhorias por IA serão aplicados nele.';
+      renderUI();
+    }
+
+    if (ui.targetR1) ui.targetR1.addEventListener('click', function () { selectTargetRobot(0); });
+    if (ui.targetR2) ui.targetR2.addEventListener('click', function () { selectTargetRobot(1); });
     if (ui.btnLive) ui.btnLive.addEventListener('click', function () {
-      if (state.liveMode) { stopLiveSwarm(); renderUI(); }
-      else startLiveSwarm();
+      startSwarmRun({ kind: 'live', maxGens: Infinity, stepsPerFrame: 2 });
     });
-    if (ui.btnGen1) ui.btnGen1.addEventListener('click', function () { runOneGeneration(true); });
-    if (ui.btnTurbo) ui.btnTurbo.addEventListener('click', function () { runTurbo(5); });
+    if (ui.btnGen1) ui.btnGen1.addEventListener('click', function () {
+      startSwarmRun({ kind: 'gen1', maxGens: 1, stepsPerFrame: 2 });
+    });
+    if (ui.btnTurbo) ui.btnTurbo.addEventListener('click', function () {
+      startSwarmRun({ kind: 'turbo5', maxGens: 5, stepsPerFrame: 6 });
+    });
     if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
     if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
     if (ui.btnLoadR2) ui.btnLoadR2.addEventListener('click', function () {
       stopLiveSwarm();
-      loadAiIntoRobot2();
-      state.diagText = '<b>IA carregada no Robô 2!</b> Agora você vê os dois robôs juntos na arena e pode alternar entre "Robô 1" e "Robô 2" na barra superior.';
+      applyBestCodeToTargetRobot();
+      state.diagText = state.targetRobot === 0
+        ? '<b>IA aplicada no Robô 1!</b> Teste agora o robô principal na arena ou edite o código.'
+        : '<b>IA aplicada no Robô 2!</b> Agora você vê os dois robôs juntos na arena e pode alternar entre "Robô 1" e "Robô 2" na barra superior.';
       renderUI();
     });
     if (ui.btnDuel) ui.btnDuel.addEventListener('click', function () {

@@ -664,8 +664,8 @@
 
   // ==================== 2. ARENAS & SIMULADOR 2D MULTI-ROBÔ ====================
 
-  var ARENA_W = 520;
-  var ARENA_H = 340;
+  var ARENA_W = 900;
+  var ARENA_H = 588;
   var WHEELBASE = 34;
   var XRAY_W = 260;
   var XRAY_H = 340;
@@ -681,55 +681,158 @@
       ctx.fillStyle = '#f3f6fb';
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
       ctx.strokeStyle = '#11161f';
-      ctx.lineWidth = 18;
+      ctx.lineWidth = 10;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(125, 76);
-      ctx.lineTo(395, 76);
-      ctx.bezierCurveTo(475, 76, 475, 165, 390, 172);
-      ctx.bezierCurveTo(320, 178, 310, 264, 395, 264);
-      ctx.lineTo(145, 264);
-      ctx.bezierCurveTo(55, 264, 55, 76, 125, 76);
+      ctx.moveTo(140, 100);
+      ctx.lineTo(740, 100);
+      ctx.bezierCurveTo(845, 100, 845, 290, 725, 305);
+      ctx.bezierCurveTo(605, 320, 605, 488, 745, 488);
+      ctx.lineTo(175, 488);
+      ctx.bezierCurveTo(65, 488, 65, 100, 140, 100);
       ctx.closePath();
       ctx.stroke();
+    } else if (preset === 'segue-linha-8') {
+      ctx.fillStyle = '#f3f6fb';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.strokeStyle = '#11161f';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      var steps = 180;
+      for (var s = 0; s <= steps; s++) {
+        var t = (s / steps) * Math.PI * 2;
+        var px = 450 + 345 * Math.sin(t);
+        var py = 294 + 195 * Math.sin(2 * t);
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else if (preset === 'segue-linha-90') {
+      ctx.fillStyle = '#f3f6fb';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.strokeStyle = '#11161f';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'square';
+      ctx.lineJoin = 'miter';
+      ctx.beginPath();
+      ctx.moveTo(110, 95);
+      ctx.lineTo(430, 95);
+      ctx.lineTo(430, 220);
+      ctx.lineTo(620, 220);
+      ctx.lineTo(620, 95);
+      ctx.lineTo(795, 95);
+      ctx.lineTo(795, 495);
+      ctx.lineTo(540, 495);
+      ctx.lineTo(540, 365);
+      ctx.lineTo(330, 365);
+      ctx.lineTo(330, 495);
+      ctx.lineTo(110, 495);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (preset === 'segue-linha-gap') {
+      ctx.fillStyle = '#f3f6fb';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.strokeStyle = '#11161f';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(270, 100);
+      ctx.lineTo(630, 100);
+      ctx.arc(630, 294, 194, -Math.PI / 2, Math.PI / 2, false);
+      ctx.lineTo(270, 488);
+      ctx.arc(270, 294, 194, Math.PI / 2, Math.PI * 1.5, false);
+      ctx.closePath();
+      ctx.stroke();
+      // Falhas (gaps) na pista para testar memória/recuperação
+      ctx.fillStyle = '#f3f6fb';
+      ctx.fillRect(485, 84, 44, 32);
+      ctx.fillRect(510, 472, 44, 32);
+      ctx.fillRect(280, 472, 38, 32);
     } else if (preset === 'sumo') {
       ctx.fillStyle = '#e8edf5';
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(ARENA_W / 2, ARENA_H / 2, 150, 0, Math.PI * 2);
+      ctx.arc(ARENA_W / 2, ARENA_H / 2, 248, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#11151d';
       ctx.beginPath();
-      ctx.arc(ARENA_W / 2, ARENA_H / 2, 134, 0, Math.PI * 2);
+      ctx.arc(ARENA_W / 2, ARENA_H / 2, 224, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#1a2232';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ARENA_W / 2 - 42, ARENA_H / 2);
+      ctx.lineTo(ARENA_W / 2 + 42, ARENA_H / 2);
+      ctx.moveTo(ARENA_W / 2, ARENA_H / 2 - 42);
+      ctx.lineTo(ARENA_W / 2, ARENA_H / 2 + 42);
+      ctx.stroke();
     } else if (preset === 'resgate') {
       ctx.fillStyle = '#f3f6fb';
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
       ctx.strokeStyle = '#11161f';
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 10;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(64, 265);
-      ctx.lineTo(64, 82);
-      ctx.lineTo(220, 82);
-      ctx.lineTo(220, 240);
-      ctx.lineTo(395, 240);
-      ctx.lineTo(395, 95);
+      ctx.moveTo(95, 510);
+      ctx.lineTo(95, 105);
+      ctx.lineTo(350, 105);
+      ctx.lineTo(350, 475);
+      ctx.lineTo(615, 475);
+      ctx.lineTo(615, 115);
+      ctx.lineTo(755, 115);
       ctx.stroke();
       ctx.fillStyle = '#171c26';
-      ctx.fillRect(352, 46, 98, 72);
+      ctx.fillRect(710, 56, 145, 118);
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
-      ctx.strokeRect(356, 50, 90, 64);
+      ctx.strokeRect(715, 61, 135, 108);
+    } else if (preset === 'labirinto') {
+      ctx.fillStyle = '#11151d';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.fillStyle = '#14332d';
+      ctx.fillRect(735, 455, 110, 82);
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(735, 455, 110, 82);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 32;
+      ctx.strokeRect(16, 16, ARENA_W - 32, ARENA_H - 32);
+    } else if (preset === 'slalom') {
+      ctx.fillStyle = '#11151d';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.strokeStyle = '#1b2434';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 12]);
+      ctx.beginPath();
+      ctx.moveTo(110, 294);
+      ctx.lineTo(800, 294);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 32;
+      ctx.strokeRect(16, 16, ARENA_W - 32, ARENA_H - 32);
     } else {
       ctx.fillStyle = '#11151d';
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.strokeStyle = '#1b2332';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ARENA_W / 2, 36);
+      ctx.lineTo(ARENA_W / 2, ARENA_H - 36);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ARENA_W / 2, ARENA_H / 2, 85, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 28;
-      ctx.strokeRect(14, 14, ARENA_W - 28, ARENA_H - 28);
+      ctx.lineWidth = 36;
+      ctx.strokeRect(18, 18, ARENA_W - 36, ARENA_H - 36);
     }
 
     ctx.restore();
@@ -737,30 +840,68 @@
 
   function initialPoseForPreset(preset, roboIdx, twoRobots) {
     if (preset === 'segue-linha') {
-      if (roboIdx === 1) return { x: 265, y: 264, theta: Math.PI };
-      return { x: 185, y: 76, theta: 0 };
+      if (roboIdx === 1) return { x: 560, y: 488, theta: Math.PI };
+      return { x: 250, y: 100, theta: 0 };
+    }
+    if (preset === 'segue-linha-8') {
+      if (roboIdx === 1) return { x: 694, y: 99, theta: Math.PI };
+      return { x: 206, y: 99, theta: 0 };
+    }
+    if (preset === 'segue-linha-90') {
+      if (roboIdx === 1) return { x: 700, y: 495, theta: Math.PI };
+      return { x: 185, y: 95, theta: 0 };
+    }
+    if (preset === 'segue-linha-gap') {
+      if (roboIdx === 1) return { x: 600, y: 488, theta: Math.PI };
+      return { x: 240, y: 100, theta: 0 };
     }
     if (preset === 'sumo') {
-      if (roboIdx === 1) return { x: 326, y: ARENA_H / 2 - 10, theta: Math.PI - 0.15 };
-      return { x: 192, y: ARENA_H / 2 + 12, theta: -0.15 };
+      if (roboIdx === 1) return { x: 585, y: 280, theta: Math.PI - 0.08 };
+      return { x: 315, y: 308, theta: -0.08 };
     }
     if (preset === 'resgate') {
-      if (roboIdx === 1) return { x: 220, y: 150, theta: Math.PI / 2 };
-      return { x: 64, y: 245, theta: -Math.PI / 2 };
+      if (roboIdx === 1) return { x: 350, y: 210, theta: Math.PI / 2 };
+      return { x: 95, y: 485, theta: -Math.PI / 2 };
     }
-    if (roboIdx === 1) return { x: ARENA_W / 2 + 80, y: ARENA_H / 2 - 20, theta: Math.PI - 0.42 };
-    return { x: twoRobots ? ARENA_W / 2 - 80 : ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
+    if (preset === 'labirinto') {
+      if (roboIdx === 1) return { x: 135, y: 390, theta: -Math.PI / 2 };
+      return { x: 135, y: 485, theta: -Math.PI / 2 };
+    }
+    if (preset === 'slalom') {
+      if (roboIdx === 1) return { x: 110, y: 350, theta: 0 };
+      return { x: 110, y: 245, theta: 0 };
+    }
+    if (roboIdx === 1) return { x: 580, y: 268, theta: Math.PI - 0.32 };
+    return { x: twoRobots ? 320 : 390, y: 310, theta: -0.32 };
   }
 
   function initialObstaclesForPreset(preset, twoRobots) {
     if (preset === 'sumo') {
       if (twoRobots) return [];
-      return [{ x: 328, y: ARENA_H / 2, w: 38, h: 38, movable: true, label: 'Rival' }];
+      return [{ x: 575, y: 280, w: 42, h: 42, movable: true, label: 'Rival' }];
     }
     if (preset === 'resgate') {
       return [
-        { x: 145, y: 82, w: 32, h: 32, movable: true, label: 'Obs' },
-        { x: 300, y: 240, w: 32, h: 32, movable: true, label: 'Obs' }
+        { x: 225, y: 105, w: 34, h: 34, movable: true, label: 'Obs' },
+        { x: 485, y: 475, w: 34, h: 34, movable: true, label: 'Obs' },
+        { x: 615, y: 295, w: 34, h: 34, movable: true, label: 'Obs' }
+      ];
+    }
+    if (preset === 'labirinto') {
+      return [
+        { x: 255, y: 375, w: 24, h: 360, movable: false, label: 'Parede' },
+        { x: 465, y: 215, w: 24, h: 360, movable: false, label: 'Parede' },
+        { x: 675, y: 375, w: 24, h: 360, movable: false, label: 'Parede' }
+      ];
+    }
+    if (preset === 'slalom') {
+      return [
+        { x: 240, y: 205, w: 36, h: 36, movable: false, label: 'Cone' },
+        { x: 370, y: 385, w: 36, h: 36, movable: false, label: 'Cone' },
+        { x: 500, y: 205, w: 36, h: 36, movable: false, label: 'Cone' },
+        { x: 630, y: 385, w: 36, h: 36, movable: false, label: 'Cone' },
+        { x: 755, y: 220, w: 36, h: 36, movable: false, label: 'Cone' },
+        { x: 755, y: 400, w: 36, h: 36, movable: false, label: 'Cone' }
       ];
     }
     return [];
@@ -1436,11 +1577,20 @@
 
     var p0, p1;
     if (this.preset === 'segue-linha') {
-      p0 = { x: 160, y: 76, theta: 0 };
-      p1 = { x: 215, y: 76, theta: 0 };
+      p0 = { x: 210, y: 100, theta: 0 };
+      p1 = { x: 300, y: 100, theta: 0 };
+    } else if (this.preset === 'segue-linha-8') {
+      p0 = { x: 206, y: 99, theta: 0 };
+      p1 = { x: 694, y: 99, theta: Math.PI };
+    } else if (this.preset === 'segue-linha-90') {
+      p0 = { x: 170, y: 95, theta: 0 };
+      p1 = { x: 260, y: 95, theta: 0 };
+    } else if (this.preset === 'segue-linha-gap') {
+      p0 = { x: 210, y: 100, theta: 0 };
+      p1 = { x: 300, y: 100, theta: 0 };
     } else if (this.preset === 'resgate') {
-      p0 = { x: 64, y: 245, theta: -Math.PI / 2 };
-      p1 = { x: 64, y: 202, theta: -Math.PI / 2 };
+      p0 = { x: 95, y: 495, theta: -Math.PI / 2 };
+      p1 = { x: 95, y: 415, theta: -Math.PI / 2 };
     } else {
       p0 = initialPoseForPreset(this.preset, 0, true);
       p1 = initialPoseForPreset(this.preset, 1, true);
@@ -2511,17 +2661,28 @@
 
       for (var i = 0; i < this.obstacles.length; i++) {
         var ob = this.obstacles[i];
-        var dx = r.x - ob.x;
-        var dy = r.y - ob.y;
-        var minDist = 20 + ob.w * 0.45;
-        var dist = Math.hypot(dx, dy) || 0.001;
+        var minDist = 18;
+        var halfW = ob.w * 0.5;
+        var halfH = ob.h * 0.5;
+        var cx = clamp(r.x, ob.x - halfW, ob.x + halfW);
+        var cy = clamp(r.y, ob.y - halfH, ob.y + halfH);
+        var dx = r.x - cx;
+        var dy = r.y - cy;
+        var dist = Math.hypot(dx, dy);
         if (dist < minDist) {
-          var overlap = minDist - dist;
-          var nx = dx / dist;
-          var ny = dy / dist;
+          var nx, ny, overlap;
+          if (dist > 0.001) {
+            nx = dx / dist;
+            ny = dy / dist;
+            overlap = minDist - dist;
+          } else {
+            nx = r.x >= ob.x ? 1 : -1;
+            ny = 0;
+            overlap = minDist;
+          }
           if (ob.movable) {
-            ob.x = clamp(ob.x - nx * overlap * 0.75, 22, ARENA_W - 22);
-            ob.y = clamp(ob.y - ny * overlap * 0.75, 22, ARENA_H - 22);
+            ob.x = clamp(ob.x - nx * overlap * 0.75, halfW + 22, ARENA_W - halfW - 22);
+            ob.y = clamp(ob.y - ny * overlap * 0.75, halfH + 22, ARENA_H - halfH - 22);
             r.x = clamp(r.x + nx * overlap * 0.25, 22, ARENA_W - 22);
             r.y = clamp(r.y + ny * overlap * 0.25, 22, ARENA_H - 22);
           } else {
@@ -2791,13 +2952,13 @@
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
     ctx.lineWidth = 1;
-    for (var gx = 40; gx < ARENA_W; gx += 40) {
+    for (var gx = 50; gx < ARENA_W; gx += 50) {
       ctx.beginPath();
       ctx.moveTo(gx, 0);
       ctx.lineTo(gx, ARENA_H);
       ctx.stroke();
     }
-    for (var gy = 40; gy < ARENA_H; gy += 40) {
+    for (var gy = 50; gy < ARENA_H; gy += 50) {
       ctx.beginPath();
       ctx.moveTo(0, gy);
       ctx.lineTo(ARENA_W, gy);
@@ -2819,18 +2980,19 @@
 
     for (var i = 0; i < this.obstacles.length; i++) {
       var ob = this.obstacles[i];
+      var isWall = !ob.movable && (ob.w >= 40 || ob.h >= 40);
       ctx.save();
       ctx.translate(ob.x, ob.y);
-      ctx.fillStyle = '#FF5A1F';
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = isWall ? '#334155' : (ob.label === 'Cone' ? '#F59E0B' : '#FF5A1F');
+      ctx.strokeStyle = isWall ? '#94a3b8' : '#fff';
+      ctx.lineWidth = 1.6;
       ctx.fillRect(-ob.w / 2, -ob.h / 2, ob.w, ob.h);
       ctx.strokeRect(-ob.w / 2, -ob.h / 2, ob.w, ob.h);
       ctx.fillStyle = '#fff';
-      ctx.font = '700 10px monospace';
+      ctx.font = '700 10.5px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ob.label || 'OBS', 0, 0);
+      ctx.fillText(isWall ? '' : (ob.label || 'OBS'), 0, 0);
       ctx.restore();
     }
 

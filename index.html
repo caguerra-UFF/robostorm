@@ -330,7 +330,9 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-sch-table th,.sim-sch-table td{text-align:left;padding:3px 5px;border-bottom:1px solid var(--linha);vertical-align:top}
 .sim-sch-table th{color:var(--fraca);text-transform:uppercase;font-size:9.5px}
 
-.sim-ai-wrap{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--bg);border:1px solid var(--linha);scrollbar-width:thin}
+.sim-ai-wrap{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding:6px;background:var(--bg);border:1px solid var(--linha);scrollbar-width:thin}
+.ai-target-bar{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;padding:4px 6px;background:var(--sup-2);border:1px solid var(--linha);font:600 10.5px var(--mono);color:var(--tinta-2)}
+.ai-target-bar .sim-bar-group{gap:4px}
 .ai-tip-box{padding:5px 7px;background:var(--sup-2);border:1px solid color-mix(in srgb,var(--rs-blue) 40%,var(--linha));border-left:3px solid var(--rs-blue);font:400 10.5px/1.35 var(--sans);color:var(--tinta-2)}
 .ai-tip-box b{display:block;font:700 10.5px var(--mono);color:var(--rs-blue);margin-bottom:1px}
 .ai-api-box{padding:6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
@@ -352,7 +354,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .ai-duel-bar>*{flex:1 1 auto;justify-content:center}
 
 .sim-canvas-wrap{position:relative;width:100%;flex:1.65 1 140px;min-height:120px;background:#09101a;border:1px solid var(--linha);overflow:hidden}
-.sim-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:520/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
+.sim-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:900/588;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
 .sim-legend{display:none}
 .sim-telemetria{flex-shrink:0;padding:4px 7px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px}
 .sim-tele-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -646,7 +648,14 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             </div>
           </div>
           <div class="sim-ai-wrap">
-            <div class="ai-tip-box"><b id="aiTipTitle">Guia rápido do Treino IA</b><span id="aiTipBody">Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena ou use sua chave API (DeepSeek, Gemini ou OpenAI) para reescrever o código, carregar no Robô 2 e competir!</span></div>
+            <div class="ai-target-bar" data-ai-tip="target">
+              <span>Alvo do treino:</span>
+              <div class="sim-bar-group">
+                <button type="button" class="sim-btn ativo" id="aiTargetR2" aria-pressed="true">Robô 2 (IA · duela c/ R1)</button>
+                <button type="button" class="sim-btn" id="aiTargetR1" aria-pressed="false">Robô 1 (Principal)</button>
+              </div>
+            </div>
+            <div class="ai-tip-box"><b id="aiTipTitle">Guia rápido do Treino IA</b><span id="aiTipBody">Escolha acima qual robô recebe o treino (Robô 2 para duelar ou Robô 1), clique em +1 Ger / Turbo +5 / Enxame para ver os robôs na arena, ou use sua chave API!</span></div>
 
             <div class="ai-api-box" data-ai-tip="api">
               <div class="ai-api-row">
@@ -706,9 +715,14 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
           <div class="sim-bar-group">
             <select class="sim-select" id="simPreset" aria-label="Cenário da arena">
               <option value="futebol">Arena: Futebol (Desvio)</option>
-              <option value="segue-linha">Arena: Segue-Linha</option>
+              <option value="segue-linha">Arena: Segue-Linha (Clássica)</option>
+              <option value="segue-linha-8">Arena: Segue-Linha (Em 8)</option>
+              <option value="segue-linha-90">Arena: Segue-Linha (Curvas 90°)</option>
+              <option value="segue-linha-gap">Arena: Segue-Linha (Com Falhas)</option>
               <option value="sumo">Arena: Sumô 3kg</option>
-              <option value="resgate">Arena: Resgate</option>
+              <option value="resgate">Arena: Resgate OBR</option>
+              <option value="labirinto">Arena: Labirinto (Paredes)</option>
+              <option value="slalom">Arena: Slalom (Cones)</option>
             </select>
             <select class="sim-select" id="simVel" aria-label="Velocidade da simulação">
               <option value="0.5">0.5x</option>
@@ -824,8 +838,8 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261207"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207c"></script>
+<script src="assets/js/robo-sim.js?v=20261207d"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207d"></script>
 
 <script>
 (function () {
@@ -2419,13 +2433,14 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     syncMultiRobotUI: function () {
       if (!simInstance) return;
       syncMultiRobotPills();
-      if (simInstance.selectedRobotIdx === 1) {
-        var st = simInstance.getRobotState(1);
-        dlgCodigoEditor.value = st.code || '';
+      var idx = simInstance.selectedRobotIdx === 1 ? 1 : 0;
+      var st = simInstance.getRobotState(idx);
+      if (st && typeof st.code === 'string' && dlgCodigoEditor.value !== st.code) {
+        dlgCodigoEditor.value = st.code;
         refreshComentadoView();
-        renderSensorManagerUI(st.hwConfig);
-        refreshSchematicView(true);
       }
+      renderSensorManagerUI(st.hwConfig);
+      refreshSchematicView(true);
     },
     createNewVersionFromAI: function (aiCode, note) {
       var cur = currentCodeObj();
