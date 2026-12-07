@@ -265,6 +265,8 @@
         theta: pose.theta,
         startX: pose.x,
         startY: pose.y,
+        maxProgressX: pose.x,
+        reachedGoal: false,
         vec: vec,
         driveId: agentDriveId,
         axleFwd: axleFwdForDrive(agentDriveId),
@@ -572,10 +574,19 @@
         if (!agent.prevInBorder) agent.errBorda++;
         agent.score -= 5.0;
       } else {
-        agent.score += 0.45 + (v > 10 ? (moved * 0.32 + (newCell ? 6.5 : 0)) : 0.1);
+        agent.score += 0.35 + (v > 10 ? (moved * 0.25 + (newCell ? 4.2 : 0)) : 0.05);
+      }
+      if (agent.x > agent.maxProgressX) {
+        agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.4 : 1.2);
+        agent.maxProgressX = agent.x;
+      }
+      if (preset === 'labirinto' && !agent.reachedGoal && agent.x >= 735 && agent.x <= 845 && agent.y >= 455 && agent.y <= 537) {
+        agent.reachedGoal = true;
+        agent.score += 400;
       }
       agent.prevInBorder = inWhiteObs;
-      if (wallHit || obsHit) agent.score -= 7.5;
+      if (wallHit || obsHit) agent.score -= 8.0;
+      if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= 4.0;
     } else {
       // Futebol / Desvio de branco
       var inWhite = lum > 0.72 || agent.x < 38 || agent.x > ARENA_W - 38 || agent.y < 38 || agent.y > ARENA_H - 38;
@@ -820,9 +831,19 @@
     if (fr.drive) jsonKeys.push('"tracao_id":"opcional: 2wd-traseira | 2wd-dianteira | 4wd"');
     if (fr.sensorPos) jsonKeys.push('"layout_sensores":"opcional: linha | v | perimetro"');
 
+    var arenaGoalMap = {
+      labirinto: 'Contornar as 3 paredes do labirinto (evitando colisões e travamentos) para avançar até a zona verde no canto inferior direito.',
+      slalom: 'Desviar dos cones laranjas avançando para a direita pelo campo escuro sem tocar a borda branca.',
+      sumo: 'Permanecer dentro do círculo preto (r=224), desviar da borda branca e empurrar o rival detectado pelo ultrassom.',
+      futebol: 'Explorar o campo preto rapidamente evitando sair pela borda branca.',
+      resgate: 'Seguir a linha preta estreita (10px) desviando dos blocos no caminho.'
+    };
+    var arenaGoalDesc = arenaGoalMap[ctxInfo.preset] || (isLinePreset(ctxInfo.preset) ? 'Seguir a faixa preta estreita (10px) sobre piso branco mesmo em curvas fechadas/gaps.' : 'Maximizar navegação sem erros.');
+
     return [
       'Você é engenheiro especialista em robótica competitiva Arduino (RoboStorm).',
       'Analise o código atual, o hardware e os erros medidos na arena "' + ctxInfo.preset + '" e gere uma versão APERFEIÇOADA do código .ino respeitando rigorosamente as permissões abaixo.',
+      'OBJETIVO DA ARENA "' + ctxInfo.preset + '": ' + arenaGoalDesc,
       '',
       'PERMISSÕES DO USUÁRIO (GRAUS DE LIBERDADE):',
       permLines,
@@ -830,7 +851,7 @@
       'REGRAS DO SIMULADOR ROBOSTORM (muito importante para compilar no simulador e no Arduino real):',
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
       '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
-      '- Evite delay() dentro de setup() e mantenha o código enxuto e rápido.',
+      '- Evite delay() dentro de setup() e mantenha o código .ino curto e direto (máximo ~70 linhas, sem comentários longos) para caber no JSON sem truncar.',
       '- Pinos ativos neste robô: ' + sensorDesc + '. Tração: ' + (hw.driveId || '2wd-traseira') + '.',
       ctxInfo.compileError ? ('\nERRO DE COMPILAÇÃO/EXECUÇÃO ATUAL:\n' + ctxInfo.compileError) : '',
       '\nDIAGNÓSTICO NA ARENA (Base Score: ' + ctxInfo.baseScore + ' pts | Melhor IA Evolutiva: ' + ctxInfo.bestScore + ' pts):',
@@ -960,7 +981,7 @@
     };
     if (info.model !== 'deepseek-reasoner') {
       bodyObj.temperature = 0.25;
-      bodyObj.max_tokens = 2048;
+      bodyObj.max_tokens = 4096;
       bodyObj.response_format = { type: 'json_object' };
     }
 
@@ -979,7 +1000,11 @@
       throw new Error(info.label + ' API erro: ' + apiMsg);
     }
 
-    var choiceMsg = data && data.choices && data.choices[0] && data.choices[0].message;
+    var choice0 = data && data.choices && data.choices[0];
+    if (choice0 && choice0.finish_reason === 'length') {
+      throw new Error('Resposta da ' + info.label + ' cortada por tamanho. Tente novamente ou peça um código mais curto.');
+    }
+    var choiceMsg = choice0 && choice0.message;
     var textOut = choiceMsg && choiceMsg.content ? String(choiceMsg.content) : '';
     if (!textOut) throw new Error('Resposta vazia da ' + info.label + ' API.');
     return extractJsonFromGeminiText(textOut);
@@ -1118,6 +1143,7 @@
       liveTickHandle: 0,
       liveAgents: [],
       liveTickIdx: 0,
+      stagnantGens: 0,
       duelActive: false,
       duelRafId: 0,
       duelLastTs: 0,
@@ -1446,8 +1472,9 @@
 
       state.baseScore = res.baseScore;
       state.causas = res.causas;
-      if (res.ok && (res.bestScore >= state.bestScore || state.generation === 1)) {
+      if (res.ok && (res.bestScore > state.bestScore || state.generation === 1)) {
         state.bestScore = res.bestScore;
+        state.stagnantGens = 0;
         state.eliteVec = res.bestVec;
         if (fr.sensorPos && res.bestSensors) {
           state.bestSensors = cloneSensorSpecs(res.bestSensors);
@@ -1461,14 +1488,19 @@
           'Geração ' + state.generation + ' · Score ' + res.bestScore + ' pts'
         );
         state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+      } else {
+        state.stagnantGens++;
       }
       state.history.push({ gen: state.generation, base: res.baseScore, best: state.bestScore });
       state.generation++;
 
+      var stagWarn = state.stagnantGens >= 3
+        ? '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + state.stagnantGens + ' gerações: os parâmetros atingiram o teto nesta lógica. Clique em <b>✨ Aperfeiçoar Código com IA</b> para reescrever a lógica' + (fr.addSensors ? ' e adicionar sensores' : '') + '!</div>'
+        : '';
       if (!res.ok) {
         state.diagText = '<span style="color:#FCA5A5">Erro de sintaxe no código: ' + escHtml(res.error) + '. Use "Aperfeiçoar Código com IA" para corrigir automaticamente.</span>';
       } else {
-        state.diagText = '<b>Geração ' + (state.generation - 1) + ':</b> Base ' + res.baseScore + ' pts vs IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+        state.diagText = '<b>Geração ' + (state.generation - 1) + ':</b> Base ' + res.baseScore + ' pts vs IA ' + state.bestScore + ' pts.' + buildParamDiffHtml() + stagWarn;
       }
       if (withNote !== false) renderUI();
       return res;
@@ -1644,6 +1676,7 @@
 
       restartLiveOnPresetChange = function () {
         if (!state.liveMode) return;
+        state.stagnantGens = 0;
         clearTimeout(state.liveTickHandle);
         state.liveAgents.forEach(function (a) { a.aborted = true; });
         state.liveAgents = [];
@@ -1696,15 +1729,16 @@
             base: { borda: bAg.errBorda, linha: bAg.errLinha, colisao: bAg.errColisao, travado: bAg.errTravado, codigo: bAg.errCodigo },
             ia: { borda: bestAg.errBorda, linha: bestAg.errLinha, colisao: bestAg.errColisao, travado: bestAg.errTravado, codigo: bestAg.errCodigo }
           };
-          if (bestAg.score >= state.bestScore || state.generation === 1) {
-            var frDone = getFreedom();
+          var frStag = getFreedom();
+          if (bestAg.score > state.bestScore || state.generation === 1) {
             state.bestScore = Math.round(bestAg.score);
+            state.stagnantGens = 0;
             state.eliteVec = bestAg.vec;
-            if (frDone.sensorPos && bestAg.sensors) {
+            if (frStag.sensorPos && bestAg.sensors) {
               state.bestSensors = cloneSensorSpecs(bestAg.sensors);
               state.apiAddedSensors = false;
             }
-            if (frDone.drive && bestAg.driveId) {
+            if (frStag.drive && bestAg.driveId) {
               state.bestDriveId = bestAg.driveId;
             }
             state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
@@ -1713,20 +1747,26 @@
             } else {
               state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
             }
+          } else {
+            state.stagnantGens++;
           }
           state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore });
           state.generation++;
           state.liveGensLeft--;
 
+          var liveStagWarn = state.stagnantGens >= 3
+            ? '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + state.stagnantGens + ' gerações: os parâmetros atingiram o teto nesta lógica. Clique em <b>✨ Aperfeiçoar Código com IA</b> para reescrever a lógica' + (frStag.addSensors ? ' e adicionar sensores' : '') + '!</div>'
+            : '';
+
           if (state.liveGensLeft <= 0) {
             applyBestCodeToTargetRobot();
-            state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+            state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml() + liveStagWarn;
             stopLiveSwarm();
             renderUI();
             return;
           }
 
-          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
+          state.diagText = '<b>Enxame Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts.' + buildParamDiffHtml() + liveStagWarn;
           renderUI();
           state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 4 ? 25 : 45);
           return;
@@ -1872,15 +1912,19 @@
           state.eliteVec = gemVec;
         }
         state.bestScore = evalGem.baseScore;
+        state.stagnantGens = 0;
         state.causas.ia = evalGem.causas.base;
         state.bestOrigin = pLabel + ' (' + pModel + ')';
         state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore, gemini: true });
         state.generation++;
 
+        var sensorSyncInfo = (frApi.addSensors && evalHwCfg.sensors && evalHwCfg.sensors.length)
+          ? ('<div>Sensores ativos: <code>' + evalHwCfg.sensors.map(function (s) { return s.pin + '(' + s.typeId + ')'; }).join(', ') + '</code></div>')
+          : '';
         var melHtml = Array.isArray(res.melhorias) && res.melhorias.length
           ? ('<ul style="margin:4px 0 0 16px;padding:0">' + res.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
           : '';
-        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + melHtml;
+        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + sensorSyncInfo + melHtml;
         applyBestCodeToTargetRobot();
         updateApiStatus('Código ' + pLabel + ' aplicado no ' + targetLabel() + ' (' + state.bestScore + ' pts)!', false);
         renderUI();
@@ -2094,6 +2138,7 @@
       stopDuel();
       stopLiveSwarm();
       state.generation = 1;
+      state.stagnantGens = 0;
       state.baseScore = 0;
       state.bestScore = 0;
       state.baseCodeSnapshot = '';

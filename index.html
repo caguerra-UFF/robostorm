@@ -337,8 +337,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .ai-freedom-lbl{color:var(--fraca);text-transform:uppercase;font-size:9.5px}
 .ai-chk{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;white-space:nowrap}
 .ai-chk input{margin:0;accent-color:var(--rs-accent);cursor:pointer}
-.ai-tip-box{padding:5px 7px;background:var(--sup-2);border:1px solid color-mix(in srgb,var(--rs-blue) 40%,var(--linha));border-left:3px solid var(--rs-blue);font:400 10.5px/1.35 var(--sans);color:var(--tinta-2)}
-.ai-tip-box b{display:block;font:700 10.5px var(--mono);color:var(--rs-blue);margin-bottom:1px}
+.ai-step-lbl{font:700 9.5px var(--mono);color:var(--rs-blue);text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
 .ai-api-box{padding:6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:5px}
 .ai-api-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center}
 .ai-input{height:24px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:500 10.5px var(--mono);min-width:0}
@@ -652,6 +651,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             </div>
           </div>
           <div class="sim-ai-wrap">
+            <div class="ai-step-lbl">1 · Configurar alvo e permissões</div>
             <div class="ai-target-bar" data-ai-tip="target">
               <span>Alvo do treino:</span>
               <div class="sim-bar-group">
@@ -667,8 +667,8 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
               <label class="ai-chk"><input type="checkbox" id="aiOptAddSensors"> + Sensores</label>
               <label class="ai-chk"><input type="checkbox" id="aiOptDrive"> Rodas/Tração</label>
             </div>
-            <div class="ai-tip-box"><b id="aiTipTitle">Guia rápido do Treino IA</b><span id="aiTipBody">Escolha acima qual robô recebe o treino (Robô 2 para duelar ou Robô 1), clique em +1 Ger / Turbo +5 / Enxame para ver os robôs na arena, ou use sua chave API!</span></div>
 
+            <div class="ai-step-lbl">2 · Treinar via API (lógica e sensores) ou Enxame acima</div>
             <div class="ai-api-box" data-ai-tip="api">
               <div class="ai-api-row">
                 <input type="password" class="ai-input" id="aiApiKey" autocomplete="off" spellcheck="false" placeholder="Chave API (DeepSeek sk-..., Gemini AIza..., OpenAI) — salva só aqui">
@@ -683,12 +683,13 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
                 <button type="button" class="sim-btn" id="aiApiClear" title="Limpar chave salva">Limpar</button>
               </div>
               <div class="ai-api-row" style="grid-template-columns:minmax(0,1fr) auto">
-                <input type="text" class="ai-input" id="aiPromptExtra" placeholder="Foco opcional (ex.: desviar antes da borda branca)">
+                <input type="text" class="ai-input" id="aiPromptExtra" placeholder="Foco opcional (ex.: desviar de paredes com ultrassom)">
                 <button type="button" class="sim-btn-prim" id="aiBtnGemini">✨ Aperfeiçoar Código com IA</button>
               </div>
               <div class="ai-api-foot"><span id="aiApiStatus">Sem chave (modo evolutivo offline ativo)</span></div>
             </div>
 
+            <div class="ai-step-lbl">3 · Resultados e Competição</div>
             <div class="ai-kpis">
               <div class="ai-kpi"><small>Geração</small><b id="aiKpiGen">1</b></div>
               <div class="ai-kpi"><small>Meu Código</small><b id="aiKpiBase">0 pts</b></div>
@@ -851,7 +852,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207f"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207g"></script>
 
 <script>
 (function () {
