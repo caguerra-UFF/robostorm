@@ -19,6 +19,11 @@
 </script>
 <script>
   try { if (localStorage.getItem('robostorm_tema') === 'claro') document.documentElement.removeAttribute('data-tema'); } catch (e) {}
+  try {
+    var embutido = false;
+    try { embutido = window.self !== window.top; } catch (err) { embutido = true; }
+    if (embutido || /[?&]embed=1\b/i.test(location.search)) document.documentElement.classList.add('embutido');
+  } catch (e) {}
 </script>
 <style>
 :root{
@@ -78,6 +83,10 @@ header.topo h1{font:800 clamp(26px,2.5vw,34px)/1 var(--disp);margin:4px 0 0}
 .topo-badge{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);padding:8px 14px;font:600 12px var(--mono);color:#E2E8F0}
 
 main{padding:24px 0 40px}
+html.embutido header.topo,html.embutido footer{display:none}
+html.embutido main{padding:12px 0 20px}
+html.embutido .modal.modal-cod{width:min(1480px,98.5vw);height:min(98vh,880px);max-height:98vh}
+html.embutido .modal.modal-cod .modal-topo{padding:5px 12px}
 .secao-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid var(--linha)}
 .secao-dir{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .secao-titulo{font:700 20px/1.2 var(--disp);color:var(--tinta);margin:0}
@@ -677,7 +686,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   <div class="modal-fotos-grid" id="dlgFotosGrid"></div>
 </dialog>
 
-<script src="assets/js/robo-sim.js"></script>
+<script src="assets/js/robo-sim.js?v=20261206b"></script>
 
 <script>
 (function () {
