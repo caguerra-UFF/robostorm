@@ -646,21 +646,24 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             </div>
           </div>
           <div class="sim-ai-wrap">
-            <div class="ai-tip-box"><b id="aiTipTitle">Guia rápido do Treino IA</b><span id="aiTipBody">Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena ou use sua chave Gemini para reescrever o código, carregar no Robô 2 e competir!</span></div>
+            <div class="ai-tip-box"><b id="aiTipTitle">Guia rápido do Treino IA</b><span id="aiTipBody">Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena ou use sua chave API (DeepSeek, Gemini ou OpenAI) para reescrever o código, carregar no Robô 2 e competir!</span></div>
 
             <div class="ai-api-box" data-ai-tip="api">
               <div class="ai-api-row">
-                <input type="password" class="ai-input" id="aiApiKey" autocomplete="off" spellcheck="false" placeholder="Chave Gemini API (AIza...) — salva só aqui">
-                <select class="sim-select" id="aiModelSelect" aria-label="Modelo Gemini">
-                  <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
-                  <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                <input type="password" class="ai-input" id="aiApiKey" autocomplete="off" spellcheck="false" placeholder="Chave API (DeepSeek sk-..., Gemini AIza..., OpenAI) — salva só aqui">
+                <select class="sim-select" id="aiModelSelect" aria-label="Provedor / Modelo de IA">
+                  <option value="auto" selected>Auto (pela chave)</option>
+                  <option value="deepseek-chat">DeepSeek Chat (V3)</option>
+                  <option value="deepseek-reasoner">DeepSeek Reasoner (R1)</option>
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                  <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+                  <option value="gpt-4o-mini">OpenAI GPT-4o-mini</option>
                 </select>
                 <button type="button" class="sim-btn" id="aiApiClear" title="Limpar chave salva">Limpar</button>
               </div>
               <div class="ai-api-row" style="grid-template-columns:minmax(0,1fr) auto">
                 <input type="text" class="ai-input" id="aiPromptExtra" placeholder="Foco opcional (ex.: desviar antes da borda branca)">
-                <button type="button" class="sim-btn-prim" id="aiBtnGemini">✨ Aperfeiçoar com Gemini</button>
+                <button type="button" class="sim-btn-prim" id="aiBtnGemini">✨ Aperfeiçoar Código com IA</button>
               </div>
               <div class="ai-api-foot"><span id="aiApiStatus">Sem chave (modo evolutivo offline ativo)</span></div>
             </div>
@@ -681,7 +684,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
               <tbody id="aiCausasBody"></tbody>
             </table>
 
-            <div class="ai-diag-box" id="aiDiagBox">Rode "+1 Ger", "Turbo +5" ou "Aperfeiçoar com Gemini".</div>
+            <div class="ai-diag-box" id="aiDiagBox">Rode "+1 Ger", "Turbo +5" ou "Aperfeiçoar Código com IA".</div>
 
             <div class="ai-duel-bar">
               <button type="button" class="sim-btn" id="aiBtnLoadR2" data-ai-tip="loadR2">🤖 Carregar IA no Robô 2</button>
@@ -822,7 +825,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207b"></script>
 
 <script>
 (function () {

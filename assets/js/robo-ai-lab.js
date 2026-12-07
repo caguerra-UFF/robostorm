@@ -1,8 +1,10 @@
 (function (global) {
   'use strict';
 
-  var STORAGE_API_KEY = 'robostorm_gemini_api_key';
-  var STORAGE_MODEL = 'robostorm_gemini_model';
+  var STORAGE_API_KEY = 'robostorm_ai_api_key';
+  var LEGACY_STORAGE_API_KEY = 'robostorm_gemini_api_key';
+  var STORAGE_MODEL = 'robostorm_ai_model';
+  var LEGACY_STORAGE_MODEL = 'robostorm_gemini_model';
   var ARENA_W = 520;
   var ARENA_H = 340;
   var WHEELBASE = 34;
@@ -596,7 +598,86 @@
     };
   }
 
-  // ==================== 3. INTEGRAÇÃO GEMINI API ====================
+  // ==================== 3. INTEGRAÇÃO MULTI-PROVEDOR (DEEPSEEK / GEMINI / OPENAI / OPENROUTER) ====================
+
+  function cleanApiKey(rawKey) {
+    return String(rawKey || '')
+      .trim()
+      .replace(/^(?:api\s*:\s*|bearer\s+)/i, '')
+      .trim();
+  }
+
+  function detectProviderAndModel(rawKey, selectedModel) {
+    var key = cleanApiKey(rawKey);
+    var sel = String(selectedModel || 'auto').trim();
+
+    if (/^AIza[0-9A-Za-z_-]{15,}$/.test(key)) {
+      return {
+        cleanKey: key,
+        provider: 'gemini',
+        label: 'Gemini',
+        model: /^gemini-/i.test(sel) ? sel : 'gemini-2.5-flash'
+      };
+    }
+
+    if (/^sk-or-/i.test(key)) {
+      var orModel = (sel && sel !== 'auto' && !/^(gemini-|deepseek-|gpt-)/i.test(sel))
+        ? sel
+        : (/^gemini-/i.test(sel) ? 'google/' + sel : (/^deepseek-/i.test(sel) ? 'deepseek/' + sel : 'deepseek/deepseek-chat'));
+      return {
+        cleanKey: key,
+        provider: 'openrouter',
+        label: 'OpenRouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        model: orModel
+      };
+    }
+
+    if (/^sk-[0-9a-f]{32}$/i.test(key) || (key && !/^AIza/i.test(key) && /^deepseek-/i.test(sel))) {
+      return {
+        cleanKey: key,
+        provider: 'deepseek',
+        label: 'DeepSeek',
+        endpoint: 'https://api.deepseek.com/chat/completions',
+        model: /^deepseek-/i.test(sel) ? sel : 'deepseek-chat'
+      };
+    }
+
+    if (/^sk-/i.test(key)) {
+      return {
+        cleanKey: key,
+        provider: 'openai',
+        label: 'OpenAI',
+        endpoint: 'https://api.openai.com/v1/chat/completions',
+        model: /^gpt-/i.test(sel) ? sel : 'gpt-4o-mini'
+      };
+    }
+
+    if (/^deepseek-/i.test(sel)) {
+      return {
+        cleanKey: key,
+        provider: 'deepseek',
+        label: 'DeepSeek',
+        endpoint: 'https://api.deepseek.com/chat/completions',
+        model: sel
+      };
+    }
+    if (/^gpt-/i.test(sel)) {
+      return {
+        cleanKey: key,
+        provider: 'openai',
+        label: 'OpenAI',
+        endpoint: 'https://api.openai.com/v1/chat/completions',
+        model: sel
+      };
+    }
+    return {
+      cleanKey: key,
+      provider: 'gemini',
+      label: 'Gemini',
+      model: /^gemini-/i.test(sel) ? sel : 'gemini-2.5-flash'
+    };
+  }
 
   function buildGeminiPrompt(ctxInfo) {
     var hw = ctxInfo.hwCfg || {};
@@ -651,20 +732,25 @@
     var fn = fetchImpl || global.fetch;
     if (!fn) throw new Error('fetch indisponível neste ambiente.');
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
-    var resp = await fn(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature: 0.25,
-          responseMimeType: 'application/json'
-        }
-      })
-    });
+    var resp;
+    try {
+      resp = await fn(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: {
+            temperature: 0.25,
+            responseMimeType: 'application/json'
+          }
+        })
+      });
+    } catch (netErr) {
+      throw new Error('Sem conexão de rede para acessar Gemini API. Verifique a internet ou use "+1 Ger" / "⚡ Turbo +5" offline.');
+    }
 
     var data = await resp.json().catch(function () { return {}; });
     if (!resp.ok) {
@@ -679,14 +765,72 @@
     return extractJsonFromGeminiText(textOut);
   }
 
+  async function requestOpenAICompatRefine(info, promptText, fetchImpl) {
+    var fn = fetchImpl || global.fetch;
+    if (!fn) throw new Error('fetch indisponível neste ambiente.');
+
+    var bodyObj = {
+      model: info.model,
+      messages: [
+        {
+          role: 'system',
+          content: 'Você é um engenheiro especialista em robótica competitiva Arduino (RoboStorm). Responda exclusivamente em JSON válido.'
+        },
+        {
+          role: 'user',
+          content: promptText
+        }
+      ]
+    };
+    if (info.model !== 'deepseek-reasoner') {
+      bodyObj.temperature = 0.25;
+      bodyObj.response_format = { type: 'json_object' };
+    }
+
+    var resp;
+    try {
+      resp = await fn(info.endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + info.cleanKey
+        },
+        body: JSON.stringify(bodyObj)
+      });
+    } catch (netErr) {
+      throw new Error('Sem conexão de rede para acessar ' + info.label + ' API. Verifique a internet ou use "+1 Ger" / "⚡ Turbo +5" offline.');
+    }
+
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) {
+      var apiMsg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + resp.status);
+      throw new Error(info.label + ' API erro: ' + apiMsg);
+    }
+
+    var choiceMsg = data && data.choices && data.choices[0] && data.choices[0].message;
+    var textOut = choiceMsg && choiceMsg.content ? String(choiceMsg.content) : '';
+    if (!textOut) throw new Error('Resposta vazia da ' + info.label + ' API.');
+    return extractJsonFromGeminiText(textOut);
+  }
+
+  async function requestLlmRefine(apiKey, selectedModel, promptText, fetchImpl) {
+    var info = detectProviderAndModel(apiKey, selectedModel);
+    var parsed = info.provider === 'gemini'
+      ? await requestGeminiRefine(info.cleanKey, info.model, promptText, fetchImpl)
+      : await requestOpenAICompatRefine(info, promptText, fetchImpl);
+    return { info: info, parsed: parsed };
+  }
+
   async function refineCodeWithGemini(opts) {
-    var apiKey = String(opts.apiKey || '').trim();
-    if (!apiKey) throw new Error('Informe sua chave Gemini API primeiro.');
-    var model = opts.model || 'gemini-2.5-flash';
+    var cleanedKey = cleanApiKey(opts && opts.apiKey);
+    if (!cleanedKey) throw new Error('Informe sua chave API (DeepSeek, Gemini ou OpenAI) primeiro.');
+    var selectedModel = (opts && opts.model) || 'auto';
     var prompt = buildGeminiPrompt(opts);
-    var parsed = await requestGeminiRefine(apiKey, model, prompt, opts.fetchFn);
+    var firstCall = await requestLlmRefine(cleanedKey, selectedModel, prompt, opts.fetchFn);
+    var info = firstCall.info;
+    var parsed = firstCall.parsed;
     if (!parsed || !parsed.codigo_ino) {
-      throw new Error('Gemini não retornou o campo "codigo_ino".');
+      throw new Error(info.label + ' não retornou o campo "codigo_ino".');
     }
 
     var check = global.RoboStormTranspiler.transpileArduino(parsed.codigo_ino);
@@ -698,24 +842,26 @@
         '',
         parsed.codigo_ino
       ].join('\n');
-      var repaired = await requestGeminiRefine(apiKey, model, repairPrompt, opts.fetchFn);
-      if (repaired && repaired.codigo_ino) {
-        var check2 = global.RoboStormTranspiler.transpileArduino(repaired.codigo_ino);
-        if (check2.ok) parsed = repaired;
+      var secondCall = await requestLlmRefine(cleanedKey, selectedModel, repairPrompt, opts.fetchFn);
+      if (secondCall && secondCall.parsed && secondCall.parsed.codigo_ino) {
+        var check2 = global.RoboStormTranspiler.transpileArduino(secondCall.parsed.codigo_ino);
+        if (check2.ok) parsed = secondCall.parsed;
       }
     }
+    parsed._providerLabel = info.label;
+    parsed._modelUsed = info.model;
     return parsed;
   }
 
   // ==================== 4. CONTROLADOR DE UI + COMPETIÇÃO R1 VS R2 ====================
 
   var TIPS = {
-    def: { t: 'Guia rápido do Treino IA', b: 'Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena (offline) ou use sua chave Gemini para reescrever o código, carregar no Robô 2 e competir!' },
+    def: { t: 'Guia rápido do Treino IA', b: 'Passe o mouse em qualquer botão: evolua parâmetros pelos erros na arena (offline) ou use sua chave API (DeepSeek / Gemini / OpenAI) para reescrever o código, carregar no Robô 2 e competir!' },
     live: { t: 'Enxame ao Vivo na Arena', b: 'Simula dezenas de variantes do seu código simultaneamente na arena. Ciano = líder IA; tracejado azul = seu código original.' },
     gen1: { t: '+1 Geração', b: 'Executa uma geração completa na arena e evolui os parâmetros que reduziram os erros.' },
     turbo5: { t: 'Turbo +5 Gerações', b: 'Roda 5 gerações em lote para achar rapidamente velocidades, tempos e limites com menos erros.' },
     reset: { t: 'Reiniciar Treino', b: 'Zera o histórico, a geração e o melhor cérebro desta sessão mantendo o código atual do editor.' },
-    api: { t: 'Gemini API (Chave Própria)', b: 'Sua chave fica salva apenas no navegador (localStorage) e envia código + métricas de erro para o Gemini corrigir a lógica.' },
+    api: { t: 'IA via API (DeepSeek / Gemini / OpenAI)', b: 'Sua chave fica salva apenas no navegador (localStorage), detecta o provedor automaticamente e envia código + métricas de erro para a IA corrigir a lógica.' },
     loadR2: { t: 'Carregar IA no Robô 2', b: 'Ativa o Robô 2 (laranja) na arena usando o melhor código gerado pela IA nesta sessão para comparação visual.' },
     duel: { t: 'Modo Competição: Meu Código vs IA', b: 'Coloca Robô 1 (seu código) contra Robô 2 (código aperfeiçoado por IA) em partida cronometrada com placar em tempo real na arena!' },
     saveVer: { t: 'Salvar IA como Nova Versão', b: 'Adiciona o código aperfeiçoado como uma nova versão no cartão do robô sem sobrescrever seu código original.' }
@@ -775,33 +921,44 @@
       duelLastTs: 0,
       duelRemainSec: 25,
       duelStats: null,
-      diagText: 'Rode "+1 Ger", "Turbo +5" ou clique em "Aperfeiçoar com Gemini" para diagnosticar erros.'
+      diagText: 'Rode "+1 Ger", "Turbo +5" ou clique em "Aperfeiçoar Código com IA" para diagnosticar erros.'
     };
 
-    // Restore stored API key & model cleanly
+    // Restore stored API key & model cleanly (com migração da chave legada Gemini)
     try {
-      var savedKey = localStorage.getItem(STORAGE_API_KEY) || '';
-      var savedModel = localStorage.getItem(STORAGE_MODEL) || 'gemini-2.5-flash';
-      if (ui.apiKeyInput && savedKey) ui.apiKeyInput.value = savedKey;
-      if (ui.modelSelect && savedModel) ui.modelSelect.value = savedModel;
+      var savedKey = localStorage.getItem(STORAGE_API_KEY) || localStorage.getItem(LEGACY_STORAGE_API_KEY) || '';
+      if (savedKey && !localStorage.getItem(STORAGE_API_KEY)) {
+        localStorage.setItem(STORAGE_API_KEY, savedKey);
+      }
+      var savedModel = localStorage.getItem(STORAGE_MODEL) || localStorage.getItem(LEGACY_STORAGE_MODEL) || 'auto';
+      if (ui.apiKeyInput && savedKey) ui.apiKeyInput.value = cleanApiKey(savedKey);
+      if (ui.modelSelect && savedModel) {
+        var hasOpt = Array.prototype.some.call(ui.modelSelect.options, function (o) { return o.value === savedModel; });
+        ui.modelSelect.value = hasOpt ? savedModel : 'auto';
+      }
     } catch (e) {}
 
     if (ui.apiKeyInput) {
       ui.apiKeyInput.addEventListener('input', function () {
-        try { localStorage.setItem(STORAGE_API_KEY, ui.apiKeyInput.value.trim()); } catch (e) {}
+        var cleaned = cleanApiKey(ui.apiKeyInput.value);
+        try { localStorage.setItem(STORAGE_API_KEY, cleaned); } catch (e) {}
         updateApiStatus();
       });
     }
     if (ui.apiClearBtn) {
       ui.apiClearBtn.addEventListener('click', function () {
         if (ui.apiKeyInput) ui.apiKeyInput.value = '';
-        try { localStorage.removeItem(STORAGE_API_KEY); } catch (e) {}
+        try {
+          localStorage.removeItem(STORAGE_API_KEY);
+          localStorage.removeItem(LEGACY_STORAGE_API_KEY);
+        } catch (e) {}
         updateApiStatus();
       });
     }
     if (ui.modelSelect) {
       ui.modelSelect.addEventListener('change', function () {
         try { localStorage.setItem(STORAGE_MODEL, ui.modelSelect.value); } catch (e) {}
+        updateApiStatus();
       });
     }
 
@@ -812,9 +969,15 @@
         ui.apiStatus.style.color = isErr ? '#FCA5A5' : '#34D399';
         return;
       }
-      var hasKey = Boolean(ui.apiKeyInput && ui.apiKeyInput.value.trim());
-      ui.apiStatus.textContent = hasKey ? 'Chave pronta (localStorage)' : 'Sem chave (modo evolutivo offline ativo)';
-      ui.apiStatus.style.color = hasKey ? '#34D399' : '';
+      var rawVal = ui.apiKeyInput ? cleanApiKey(ui.apiKeyInput.value) : '';
+      if (rawVal) {
+        var info = detectProviderAndModel(rawVal, ui.modelSelect ? ui.modelSelect.value : 'auto');
+        ui.apiStatus.textContent = 'Chave ' + info.label + ' detectada (' + info.model + ') · salva só no navegador';
+        ui.apiStatus.style.color = '#34D399';
+      } else {
+        ui.apiStatus.textContent = 'Sem chave (modo evolutivo offline ativo)';
+        ui.apiStatus.style.color = '';
+      }
     }
     updateApiStatus();
 
@@ -1027,7 +1190,7 @@
       state.generation++;
 
       if (!res.ok) {
-        state.diagText = '<span style="color:#FCA5A5">Erro de sintaxe no código: ' + escHtml(res.error) + '. Use "Aperfeiçoar com Gemini" para corrigir automaticamente.</span>';
+        state.diagText = '<span style="color:#FCA5A5">Erro de sintaxe no código: ' + escHtml(res.error) + '. Use "Aperfeiçoar Código com IA" para corrigir automaticamente.</span>';
       } else {
         state.diagText = '<b>Geração ' + (state.generation - 1) + ':</b> Base ' + res.baseScore + ' pts vs IA ' + state.bestScore + ' pts.' + buildParamDiffHtml();
       }
@@ -1106,7 +1269,7 @@
       syncSourceCodeIfNeeded();
       var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
       if (!baseCompile.ok) {
-        state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aperfeiçoar com Gemini" primeiro: ' + escHtml(baseCompile.error) + '</span>';
+        state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aperfeiçoar Código com IA" primeiro: ' + escHtml(baseCompile.error) + '</span>';
         renderUI();
         return;
       }
@@ -1203,9 +1366,9 @@
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
 
-      var key = ui.apiKeyInput ? ui.apiKeyInput.value.trim() : '';
+      var key = ui.apiKeyInput ? cleanApiKey(ui.apiKeyInput.value) : '';
       if (!key) {
-        updateApiStatus('Cole sua chave Gemini API acima primeiro.', true);
+        updateApiStatus('Cole sua chave API (DeepSeek, Gemini ou OpenAI) acima primeiro.', true);
         if (ui.apiKeyInput) ui.apiKeyInput.focus();
         return;
       }
@@ -1227,13 +1390,16 @@
         ? state.bestAiCode
         : state.baseCodeSnapshot;
 
+      var selModel = ui.modelSelect ? ui.modelSelect.value : 'auto';
+      var provInfo = detectProviderAndModel(key, selModel);
+
       if (ui.btnGemini) ui.btnGemini.disabled = true;
-      updateApiStatus('Consultando Gemini (' + (ui.modelSelect ? ui.modelSelect.value : 'gemini-2.5-flash') + ')...', false);
+      updateApiStatus('Consultando ' + provInfo.label + ' (' + provInfo.model + ')...', false);
 
       try {
         var res = await refineCodeWithGemini({
           apiKey: key,
-          model: ui.modelSelect ? ui.modelSelect.value : 'gemini-2.5-flash',
+          model: selModel,
           code: sourceToImprove,
           preset: env.preset,
           hwCfg: hwStats.hwCfg,
@@ -1253,18 +1419,20 @@
           speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
         });
 
+        var pLabel = res._providerLabel || provInfo.label;
+        var pModel = res._modelUsed || provInfo.model;
         state.bestAiCode = res.codigo_ino;
         state.bestScore = evalGem.baseScore;
         state.causas.ia = evalGem.causas.base;
-        state.bestOrigin = 'Gemini (' + (ui.modelSelect ? ui.modelSelect.value.replace('gemini-', '') : 'AI') + ')';
+        state.bestOrigin = pLabel + ' (' + pModel + ')';
         state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore, gemini: true });
         state.generation++;
 
         var melHtml = Array.isArray(res.melhorias) && res.melhorias.length
           ? ('<ul style="margin:4px 0 0 16px;padding:0">' + res.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
           : '';
-        state.diagText = '<b>Gemini IA (' + state.baseScore + ' → ' + state.bestScore + ' pts):</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + melHtml;
-        updateApiStatus('Código Gemini pronto (' + state.bestScore + ' pts)! Carregue no Robô 2 ou Competir.', false);
+        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts):</b> ' + escHtml(res.diagnostico || 'Código aperfeiçoado.') + melHtml;
+        updateApiStatus('Código ' + pLabel + ' pronto (' + state.bestScore + ' pts)! Carregue no Robô 2 ou Competir.', false);
         renderUI();
       } catch (err) {
         updateApiStatus(err && err.message ? err.message : String(err), true);
@@ -1443,7 +1611,7 @@
       state.history = [];
       state.duelStats = null;
       state.causas = { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } };
-      state.diagText = 'Treino reiniciado. Use "+1 Ger", "Turbo +5" ou "Aperfeiçoar com Gemini".';
+      state.diagText = 'Treino reiniciado. Use "+1 Ger", "Turbo +5" ou "Aperfeiçoar Código com IA".';
       syncSourceCodeIfNeeded();
       renderUI();
     }
@@ -1499,6 +1667,8 @@
 
   global.RoboStormAILab = {
     init: init,
+    cleanApiKey: cleanApiKey,
+    detectProviderAndModel: detectProviderAndModel,
     extractTunableParams: extractTunableParams,
     applyParamsToCode: applyParamsToCode,
     runGenerationHeadless: runGenerationHeadless,
