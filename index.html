@@ -854,7 +854,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207h"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207i"></script>
 
 <script>
 (function () {
@@ -1984,11 +1984,17 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       var modeOpts = (spec.modes || ['analog']).map(function (md) {
         return '<option value="' + md + '"' + (md === s.mode ? ' selected' : '') + '>' + modeLabelPt(md) + '</option>';
       }).join('');
+      var curAng = Math.round(Number(s.angleDeg || 0));
+      var angList = [-90, -45, 0, 45, 90, 180];
+      if (angList.indexOf(curAng) === -1) {
+        angList.push(curAng);
+        angList.sort(function (a, b) { return a - b; });
+      }
       var angleHtml = spec.hasAngle
         ? '<select data-sen-angle="' + s.uid + '" title="Ângulo do feixe">' +
-            [-90, -45, 0, 45, 90, 180].map(function (ang) {
+            angList.map(function (ang) {
               var lbl = ang === 0 ? '0°' : ((ang > 0 ? '+' : '') + ang + '°');
-              return '<option value="' + ang + '"' + (Number(s.angleDeg || 0) === ang ? ' selected' : '') + '>' + lbl + '</option>';
+              return '<option value="' + ang + '"' + (curAng === ang ? ' selected' : '') + '>' + lbl + '</option>';
             }).join('') +
           '</select>'
         : '<span></span>';

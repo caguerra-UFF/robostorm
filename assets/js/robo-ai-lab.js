@@ -42,10 +42,16 @@
     if (!cloned.length) return cloned;
     var fwdDelta = (Math.random() * 2 - 1) * 10 * (mutStrength || 0.35);
     var spreadMult = 1 + (Math.random() * 2 - 1) * 0.45 * (mutStrength || 0.35);
+    var angDelta = (Math.random() * 2 - 1) * 14 * (mutStrength || 0.35);
     cloned.forEach(function (s) {
       if (Math.random() < mutRate || cloned.length <= 4) {
         s.fwd = Math.round(clamp(s.fwd + fwdDelta, 10, 34) * 10) / 10;
         s.lat = Math.round(clamp(s.lat * spreadMult, -28, 28) * 10) / 10;
+        if (Math.abs(s.angleDeg || 0) > 5) {
+          var sign = s.angleDeg < 0 ? -1 : 1;
+          var mag = clamp(Math.abs(s.angleDeg) + angDelta, 32, 76);
+          s.angleDeg = Math.round(sign * mag);
+        }
       }
     });
     return cloned;
@@ -57,6 +63,11 @@
 
   function isObstaclePreset(preset) {
     return preset === 'labirinto' || preset === 'slalom';
+  }
+
+  function arenaHasObstacles(preset, env) {
+    if (env && Array.isArray(env.obstacles) && env.obstacles.length > 0) return true;
+    return preset === 'labirinto' || preset === 'slalom' || preset === 'resgate' || preset === 'sumo';
   }
 
   function hybridKindForPreset(preset) {
@@ -123,12 +134,17 @@
       { k: 'distObsCm', min: 14, max: 38, def: 22 }
     ],
     maze: [
-      { k: 'velBase', min: 140, max: 215, def: 185 },
+      { k: 'velBase', min: 145, max: 225, def: 185 },
+      { k: 'velCurva', min: 105, max: 185, def: 140 },
       { k: 'velGiro', min: 120, max: 165, def: 148 },
-      { k: 'velRe', min: 115, max: 205, def: 150 },
-      { k: 'tempoReMs', min: 115, max: 215, def: 150 },
+      { k: 'velRe', min: 90, max: 165, def: 125 },
+      { k: 'tempoReMs', min: 45, max: 125, def: 80 },
       { k: 'tempoPeekMs', min: 220, max: 300, def: 280 },
-      { k: 'distFrontCm', min: 28, max: 46, def: 35 },
+      { k: 'distFrontCm', min: 26, max: 40, def: 32 },
+      { k: 'distSideCm', min: 20, max: 40, def: 28 },
+      { k: 'distCritCm', min: 10, max: 20, def: 14 },
+      { k: 'kpLat', min: 15, max: 85, def: 42 },
+      { k: 'kpObs', min: 80, max: 190, def: 130 },
       { k: 'limite', min: 300, max: 680, def: 450 }
     ],
     sumo: [
@@ -178,18 +194,40 @@
   }
 
   function ensureSensorSetForHybrid(sensorsList, preset, allowAddSensors) {
-    var list = cloneSensorSpecs(sensorsList);
+    var hasObs = arenaHasObstacles(preset);
+    var list = cloneSensorSpecs(sensorsList).filter(function (s) {
+      var isDist = (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80');
+      return hasObs || !isDist;
+    });
     if (!allowAddSensors) return list;
-    var hasUs = list.some(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; });
-    if ((isObstaclePreset(preset) || preset === 'resgate' || preset === 'sumo') && !hasUs) {
-      list.push({ typeId: 'hcsr04', pin: 'D12', mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
+    var used = {};
+    list.forEach(function (s) { used[s.pin] = true; });
+    function nextDistPin() {
+      var pool = ['D12', 'D7', 'D8', 'D13', 'D4', 'D3', 'D2'];
+      for (var i = 0; i < pool.length; i++) {
+        if (!used[pool[i]]) { used[pool[i]] = true; return pool[i]; }
+      }
+      return 'D12';
+    }
+    var distSensors = list.filter(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; });
+    if (isObstaclePreset(preset)) {
+      if (distSensors.length < 3) {
+        var hasLeft = distSensors.some(function (s) { return (s.angleDeg || 0) < -10; });
+        var hasCenter = distSensors.some(function (s) { return Math.abs(s.angleDeg || 0) <= 10; });
+        var hasRight = distSensors.some(function (s) { return (s.angleDeg || 0) > 10; });
+        var diagAng = preset === 'slalom' ? 42 : 66;
+        if (!hasCenter) list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
+        if (!hasLeft) list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 18, lat: -14, angleDeg: -diagAng });
+        if (!hasRight) list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 18, lat: 14, angleDeg: diagAng });
+      }
+    } else if ((preset === 'resgate' || preset === 'sumo') && !distSensors.length) {
+      list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
     }
     var irCount = list.filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; }).length;
     if (isLinePreset(preset) && irCount < 3) {
-      var used = {};
-      list.forEach(function (s) { used[s.pin] = true; });
       ['A0', 'A1', 'A2'].forEach(function (pin, idx) {
         if (!used[pin] && irCount < 3) {
+          used[pin] = true;
           list.push({ typeId: 'tcrt5000', pin: pin, mode: 'analog', fwd: 22, lat: (idx - 1) * 16, angleDeg: 0 });
           irCount++;
         }
@@ -204,6 +242,8 @@
     var dtMs = dtSec * 1000;
     var irList = [];
     var distCm = 165;
+    var usBeams = [];
+    var useDist = arenaHasObstacles(preset, env);
     var maxAbsLat = 16;
 
     for (var i = 0; i < agent.sensors.length; i++) {
@@ -216,9 +256,11 @@
         var val = Math.round(clamp(910 - lum * 790, 25, 1000));
         irList.push({ lat: s.lat || 0, val: val });
         if (Math.abs(s.lat || 0) > maxAbsLat) maxAbsLat = Math.abs(s.lat || 0);
-      } else if (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80') {
-        var rayTh = agent.theta + ((s.angleDeg || 0) * Math.PI) / 180;
+      } else if (useDist && (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80')) {
+        var ang = Number(s.angleDeg) || 0;
+        var rayTh = agent.theta + (ang * Math.PI) / 180;
         var c = env.raycast(wx, wy, rayTh, 165);
+        usBeams.push({ ang: ang, cm: c });
         if (c < distCm) distCm = c;
       }
     }
@@ -269,56 +311,104 @@
       }
     } else if (g._kind === 'maze') {
       var irWhite = irList.some(function (x) { return x.val < g.limite; });
-      if (!agent._mState) agent._mState = 0;
-      if (agent._mState === 1) {
-        agent._mTimer -= dtMs;
-        if (agent._mTimer <= 0) {
-          agent._mState = 2;
-          agent._mTimer = g.tempoPeekMs;
-          vE = -g.velGiro; vD = g.velGiro;
-        } else {
-          vE = -g.velRe; vD = -g.velRe;
-        }
-      } else if (agent._mState === 2) {
-        agent._mTimer -= dtMs;
-        if (agent._mTimer <= 0) {
-          agent._distE = distCm;
-          agent._mState = 3;
-          agent._mTimer = g.tempoPeekMs * 2;
-          vE = g.velGiro; vD = -g.velGiro;
-        } else {
-          vE = -g.velGiro; vD = g.velGiro;
-        }
-      } else if (agent._mState === 3) {
-        agent._mTimer -= dtMs;
-        if (agent._mTimer <= 0) {
-          agent._distD = distCm;
-          if (agent._distE > agent._distD + 4) {
-            agent._mState = 4;
-            agent._mTimer = g.tempoPeekMs * 2;
-            vE = -g.velGiro; vD = g.velGiro;
+      var beamL = null, beamC = null, beamR = null;
+      for (var bi = 0; bi < usBeams.length; bi++) {
+        if (usBeams[bi].ang < -10 && (!beamL || usBeams[bi].cm < beamL.cm)) beamL = usBeams[bi];
+        else if (usBeams[bi].ang > 10 && (!beamR || usBeams[bi].cm < beamR.cm)) beamR = usBeams[bi];
+        else if (Math.abs(usBeams[bi].ang) <= 10 && (!beamC || usBeams[bi].cm < beamC.cm)) beamC = usBeams[bi];
+      }
+      var hasFan = Boolean(beamL && beamC && beamR);
+      if (hasFan) {
+        var dE = beamL.cm, dC = beamC.cm, dD = beamR.cm;
+        if (agent._fPhase === 1) {
+          agent._mTimer -= dtMs;
+          if (agent._mTimer <= 0) {
+            agent._fPhase = 2;
+            agent._mTimer = g.tempoReMs + 90;
+            vE = agent._fDir > 0 ? g.velGiro : -g.velGiro;
+            vD = -vE;
           } else {
-            agent._mState = 0;
-            vE = g.velBase; vD = g.velBase;
+            vE = -g.velRe; vD = -g.velRe;
           }
+        } else if (agent._fPhase === 2) {
+          agent._mTimer -= dtMs;
+          if (agent._mTimer <= 0) {
+            agent._fPhase = 0;
+            vE = g.velBase; vD = g.velBase;
+          } else {
+            vE = agent._fDir > 0 ? g.velGiro : -g.velGiro;
+            vD = -vE;
+          }
+        } else if ((dC < g.distCritCm && dE < g.distCritCm + 4 && dD < g.distCritCm + 4) || irWhite) {
+          agent._fPhase = 1;
+          agent._mTimer = g.tempoReMs;
+          agent._fDir = dE > dD ? -1 : 1;
+          agent._fTurnDir = 0;
+          vE = -g.velRe; vD = -g.velRe;
+        } else if (dC < g.distFrontCm || (agent._fTurnDir && dC < g.distFrontCm + 5)) {
+          if (!agent._fTurnDir) agent._fTurnDir = (dE > dD ? -1 : 1);
+          vE = g.velCurva + agent._fTurnDir * g.kpObs;
+          vD = g.velCurva - agent._fTurnDir * g.kpObs;
         } else {
-          vE = g.velGiro; vD = -g.velGiro;
-        }
-      } else if (agent._mState === 4) {
-        agent._mTimer -= dtMs;
-        if (agent._mTimer <= 0) {
-          agent._mState = 0;
-          vE = g.velBase; vD = g.velBase;
-        } else {
-          vE = -g.velGiro; vD = g.velGiro;
+          agent._fTurnDir = 0;
+          var repE = Math.max(0, g.distSideCm - dE);
+          var repD = Math.max(0, g.distSideCm - dD);
+          var corrLat = ((repE - repD) * g.kpLat) / 10;
+          vE = g.velBase + corrLat;
+          vD = g.velBase - corrLat;
         }
       } else {
-        if ((distCm > 0 && distCm < g.distFrontCm) || irWhite) {
-          agent._mState = 1;
-          agent._mTimer = g.tempoReMs;
-          vE = -g.velRe; vD = -g.velRe;
+        if (!agent._mState) agent._mState = 0;
+        if (agent._mState === 1) {
+          agent._mTimer -= dtMs;
+          if (agent._mTimer <= 0) {
+            agent._mState = 2;
+            agent._mTimer = g.tempoPeekMs;
+            vE = -g.velGiro; vD = g.velGiro;
+          } else {
+            vE = -g.velRe; vD = -g.velRe;
+          }
+        } else if (agent._mState === 2) {
+          agent._mTimer -= dtMs;
+          if (agent._mTimer <= 0) {
+            agent._distE = distCm;
+            agent._mState = 3;
+            agent._mTimer = g.tempoPeekMs * 2;
+            vE = g.velGiro; vD = -g.velGiro;
+          } else {
+            vE = -g.velGiro; vD = g.velGiro;
+          }
+        } else if (agent._mState === 3) {
+          agent._mTimer -= dtMs;
+          if (agent._mTimer <= 0) {
+            agent._distD = distCm;
+            if (agent._distE > agent._distD + 4) {
+              agent._mState = 4;
+              agent._mTimer = g.tempoPeekMs * 2;
+              vE = -g.velGiro; vD = g.velGiro;
+            } else {
+              agent._mState = 0;
+              vE = g.velBase; vD = g.velBase;
+            }
+          } else {
+            vE = g.velGiro; vD = -g.velGiro;
+          }
+        } else if (agent._mState === 4) {
+          agent._mTimer -= dtMs;
+          if (agent._mTimer <= 0) {
+            agent._mState = 0;
+            vE = g.velBase; vD = g.velBase;
+          } else {
+            vE = -g.velGiro; vD = g.velGiro;
+          }
         } else {
-          vE = g.velBase; vD = g.velBase;
+          if ((distCm > 0 && distCm < g.distFrontCm) || irWhite) {
+            agent._mState = 1;
+            agent._mTimer = g.tempoReMs;
+            vE = -g.velRe; vD = -g.velRe;
+          } else {
+            vE = g.velBase; vD = g.velBase;
+          }
         }
       }
     } else if (g._kind === 'sumo') {
@@ -358,13 +448,10 @@
     var usesAf = /\bAF_DCMotor\b/.test(baseCode || '');
     var irPins = (sensors || []).filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; });
     if (!irPins.length) irPins = [{ pin: 'A0', lat: -16 }, { pin: 'A1', lat: 0 }, { pin: 'A2', lat: 16 }];
-    var usPin = null;
-    for (var i = 0; i < (sensors || []).length; i++) {
-      if (sensors[i].typeId === 'hcsr04' || sensors[i].typeId === 'vl53l0x' || sensors[i].typeId === 'e18d80') {
-        usPin = sensors[i].pin || 'D12';
-        break;
-      }
-    }
+    var usList = (sensors || []).filter(function (s) {
+      return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80';
+    });
+    var usPin = usList.length ? (usList[0].pin || 'D12') : null;
     var trigPin = '11';
     var echoNum = usPin ? String(usPin).replace(/^D/i, '') : '12';
     if (echoNum === '11') trigPin = '10';
@@ -398,7 +485,7 @@
       ];
     }
 
-    return { irPins: irPins, usPin: usPin, trigPin: trigPin, echoNum: echoNum, decls: decls, setupLines: setupLines, moverFn: moverFn };
+    return { irPins: irPins, usPin: usPin, usList: usList, trigPin: trigPin, echoNum: echoNum, decls: decls, setupLines: setupLines, moverFn: moverFn };
   }
 
   function compileHybridPolicyToArduino(genome, baseCode, preset, sensors, tagNote) {
@@ -426,12 +513,13 @@
         'unsigned long semLinhaDesde = 0;',
         'int emGap = 0;'
       );
-      if (hw.usPin) {
+      var allowLineUs = Boolean(hw.usPin && preset === 'resgate');
+      if (allowLineUs) {
         lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';', 'int distObsCm = ' + (g.distObsCm || 22) + ';');
         hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
       }
       lines.push('', 'void setup() {', hw.setupLines.join('\n'), '}', '', hw.moverFn.join('\n'), '', 'void loop() {');
-      if (hw.usPin && preset === 'resgate') {
+      if (allowLineUs) {
         lines.push(
           '  int dist = pulseIn(ECHO, HIGH) / 58;',
           '  if (dist > 0 && dist < distObsCm) {',
@@ -471,12 +559,81 @@
     }
 
     if (kind === 'maze') {
+      var mPins = hw.irPins.slice(0, 3).map(function (s) { return s.pin; });
+      var fanL = null, fanC = null, fanR = null;
+      (hw.usList || []).forEach(function (s) {
+        var ang = Number(s.angleDeg) || 0;
+        if (ang < -10 && !fanL) fanL = s;
+        else if (ang > 10 && !fanR) fanR = s;
+        else if (Math.abs(ang) <= 10 && !fanC) fanC = s;
+      });
+      var hasFanCode = Boolean(fanL && fanC && fanR);
       var hasUsMaze = Boolean(hw.usPin);
+
+      if (hasFanCode) {
+        var echoE = String(fanL.pin || 'D7').replace(/^D/i, '');
+        var echoC = String(fanC.pin || 'D12').replace(/^D/i, '');
+        var echoD = String(fanR.pin || 'D8').replace(/^D/i, '');
+        lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO_E = ' + echoE + ';', 'const int ECHO_C = ' + echoC + ';', 'const int ECHO_D = ' + echoD + ';');
+        hw.setupLines.push('  pinMode(TRIG, OUTPUT);', '  pinMode(ECHO_E, INPUT); pinMode(ECHO_C, INPUT); pinMode(ECHO_D, INPUT);');
+        lines.push(
+          'int velBase = ' + g.velBase + ';',
+          'int velCurva = ' + g.velCurva + ';',
+          'int velGiro = ' + g.velGiro + ';',
+          'int velRe = ' + g.velRe + ';',
+          'int tempoReMs = ' + g.tempoReMs + ';',
+          'int distFrontCm = ' + g.distFrontCm + ';',
+          'int distSideCm = ' + g.distSideCm + ';',
+          'int distCritCm = ' + g.distCritCm + ';',
+          'int kpLat = ' + g.kpLat + ';',
+          'int kpObs = ' + g.kpObs + ';',
+          'int limite = ' + g.limite + ';',
+          'int fPhase = 0;',
+          'int fDir = 1;',
+          'int fTurnDir = 0;',
+          'unsigned long fFim = 0;',
+          '',
+          'void setup() {', hw.setupLines.join('\n'), '}',
+          '',
+          hw.moverFn.join('\n'),
+          '',
+          'void loop() {',
+          '  unsigned long agora = millis();',
+          '  if (fPhase == 1) {',
+          '    mover(-velRe, -velRe);',
+          '    if (agora >= fFim) { fPhase = 2; fFim = agora + tempoReMs + 90; if (fDir > 0) mover(velGiro, -velGiro); else mover(-velGiro, velGiro); }',
+          '  } else if (fPhase == 2) {',
+          '    if (fDir > 0) mover(velGiro, -velGiro); else mover(-velGiro, velGiro);',
+          '    if (agora >= fFim) { fPhase = 0; mover(velBase, velBase); }',
+          '  } else {',
+          '    digitalWrite(TRIG, HIGH); digitalWrite(TRIG, LOW);',
+          '    int dE = pulseIn(ECHO_E, HIGH) / 58;',
+          '    int dC = pulseIn(ECHO_C, HIGH) / 58;',
+          '    int dD = pulseIn(ECHO_D, HIGH) / 58;',
+          '    bool borda = ' + mPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+          '    if ((dC < distCritCm && dE < distCritCm + 4 && dD < distCritCm + 4) || borda) {',
+          '      fPhase = 1; fFim = agora + tempoReMs; fDir = dE > dD ? -1 : 1; fTurnDir = 0;',
+          '      mover(-velRe, -velRe);',
+          '    } else if (dC < distFrontCm || (fTurnDir != 0 && dC < distFrontCm + 5)) {',
+          '      if (fTurnDir == 0) fTurnDir = dE > dD ? -1 : 1;',
+          '      mover(velCurva + fTurnDir * kpObs, velCurva - fTurnDir * kpObs);',
+          '    } else {',
+          '      fTurnDir = 0;',
+          '      int repE = max(0, distSideCm - dE);',
+          '      int repD = max(0, distSideCm - dD);',
+          '      int corrLat = ((repE - repD) * kpLat) / 10;',
+          '      mover(velBase + corrLat, velBase - corrLat);',
+          '    }',
+          '  }',
+          '}'
+        );
+        return lines.join('\n');
+      }
+
       if (hasUsMaze) {
         lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';');
         hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
       }
-      var mPins = hw.irPins.slice(0, 3).map(function (s) { return s.pin; });
       lines.push(
         'int velBase = ' + g.velBase + ';',
         'int velGiro = ' + g.velGiro + ';',
@@ -1173,6 +1330,7 @@
         agent.score -= 5.0;
       } else {
         agent.score += 0.3 + (v > 10 ? (moved * 0.2 + (newCell ? 3.5 : 0)) : 0.05);
+        if (v < -5) agent.score -= 1.8;
       }
       if (agent.x > agent.maxProgressX) {
         agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.2 : 1.0);
@@ -1520,6 +1678,9 @@
       '- POLARIDADE IR EXATA: piso BRANCO retorna analogRead ≈ 130 (< 500, digital 0); faixa/piso PRETO retorna analogRead ≈ 850 (> 500, digital 1). Nunca inverta!',
       '- DIREÇÃO DIFERENCIAL DOS MOTORES: vE > vD gira o robô para a DIREITA; vD > vE gira para a ESQUERDA; vE == vD > 0 anda para FRENTE.',
       '- ULTRASSOM HC-SR04: distância em cm é `pulseIn(ECHO, HIGH) / 58` (após pulso em TRIG).',
+      (!arenaHasObstacles(ctxInfo.preset)
+        ? '- ATENÇÃO ARENA SEM PAREDES: NÃO adicione nem leia sensores ultrassônicos (HC-SR04/pulseIn) nesta prova; use apenas os sensores IR de linha/borda.'
+        : '- DESVIO CONTÍNUO COM PAREDES: evite dar ré por padrão; use sensores angulados (ex.: -38°/0°/+38°) para esterçar em frente pelo lado mais aberto.'),
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
       '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
       '- Evite delay() dentro de setup() e mantenha o código .ino curto e direto (máximo ~70 linhas, sem comentários longos) para caber no JSON sem truncar.',
@@ -2097,7 +2258,12 @@
         if (g._kind === 'line') {
           diffs.push('<code>PD+Gap: vel ' + g.velBase + ' · kp ' + g.kp + ' · kd ' + g.kd + ' · gap ' + g.tempoGapMs + 'ms</code>');
         } else if (g._kind === 'maze') {
-          diffs.push('<code>Labirinto: vel ' + g.velBase + ' · dist ' + g.distFrontCm + 'cm · peek ' + g.tempoPeekMs + 'ms</code>');
+          var usCnt = (state.bestSensors || []).filter(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; }).length;
+          if (usCnt >= 3) {
+            diffs.push('<code>Desvio 3×US: vel ' + g.velBase + ' · front ' + g.distFrontCm + 'cm · lat ' + g.distSideCm + 'cm · kpObs ' + g.kpObs + '</code>');
+          } else {
+            diffs.push('<code>Labirinto 1×US: vel ' + g.velBase + ' · dist ' + g.distFrontCm + 'cm · peek ' + g.tempoPeekMs + 'ms</code>');
+          }
         } else if (g._kind === 'sumo') {
           diffs.push('<code>Sumô: atq ' + g.velAtaque + ' · busca ' + g.velBusca + ' · dist ' + g.distAlvoCm + 'cm</code>');
         } else {
@@ -2183,7 +2349,7 @@
         if (res.completed) state.completed = true;
         if ((fr.sensorPos || isHybridMode) && res.bestSensors) {
           state.bestSensors = cloneSensorSpecs(res.bestSensors);
-          state.apiAddedSensors = Boolean(fr.addSensors && isHybridMode);
+          state.apiAddedSensors = false;
         }
         if (fr.drive && res.bestDriveId) state.bestDriveId = res.bestDriveId;
         if (isHybridMode && res.bestGenome && res.bestCode) {
@@ -2494,7 +2660,7 @@
             if (bestAg.completed) state.completed = true;
             if ((frStag.sensorPos || isHybridGen) && bestAg.sensors) {
               state.bestSensors = cloneSensorSpecs(bestAg.sensors);
-              state.apiAddedSensors = Boolean(frStag.addSensors && isHybridGen);
+              state.apiAddedSensors = false;
             }
             if (frStag.drive && bestAg.driveId) {
               state.bestDriveId = bestAg.driveId;
@@ -2753,7 +2919,7 @@
       var aiCode = state.bestAiCode || state.baseCodeSnapshot;
       if (!aiCode) return;
       var fr = getFreedom();
-      var usePos = !state.apiAddedSensors && fr.sensorPos && Array.isArray(state.bestSensors) && state.bestSensors.length > 0;
+      var usePos = !state.apiAddedSensors && (fr.sensorPos || fr.addSensors) && Array.isArray(state.bestSensors) && state.bestSensors.length > 0;
       var useDrive = fr.drive && state.bestDriveId;
 
       if (state.targetRobot === 0) {
@@ -2767,7 +2933,14 @@
         if (usePos) {
           patch0.sensors = state.bestSensors.map(function (s, idx) {
             var orig = (hw0.sensors && hw0.sensors[idx]) || {};
-            return Object.assign({}, orig, { fwd: s.fwd, lat: s.lat });
+            return Object.assign({}, orig, {
+              typeId: s.typeId || orig.typeId || 'tcrt5000',
+              pin: s.pin || orig.pin,
+              mode: s.mode || orig.mode || 'analog',
+              fwd: s.fwd,
+              lat: s.lat,
+              angleDeg: s.angleDeg || 0
+            });
           });
           patch0.sensorsCustomized = true;
         } else if (state.apiAddedSensors) {
@@ -2789,11 +2962,22 @@
       if (usePos) {
         hw2.sensors = state.bestSensors.map(function (s, idx) {
           var orig = (hw1.sensors && hw1.sensors[idx]) || {};
-          return Object.assign({}, orig, { fwd: s.fwd, lat: s.lat });
+          return Object.assign({}, orig, {
+            typeId: s.typeId || orig.typeId || 'tcrt5000',
+            pin: s.pin || orig.pin,
+            mode: s.mode || orig.mode || 'analog',
+            fwd: s.fwd,
+            lat: s.lat,
+            angleDeg: s.angleDeg || 0
+          });
         });
       }
       if (!sim.isSecondRobotEnabled()) {
         sim.setSecondRobotEnabled(true, aiCode, hw2);
+        if (usePos) {
+          sim.setHardwareConfig(hw2, 1, true);
+          sim.applyCodeToRobot(1, aiCode);
+        }
       } else {
         sim.setHardwareConfig(hw2, 1, true);
         sim.applyCodeToRobot(1, aiCode);
