@@ -5,9 +5,51 @@
   var LEGACY_STORAGE_API_KEY = 'robostorm_gemini_api_key';
   var STORAGE_MODEL = 'robostorm_ai_model';
   var LEGACY_STORAGE_MODEL = 'robostorm_gemini_model';
+  var STORAGE_FREEDOM = 'robostorm_ai_freedom_v1';
   var ARENA_W = 900;
   var ARENA_H = 588;
   var WHEELBASE = 34;
+
+  var DRIVE_CHOICES = [
+    { id: '2wd-traseira', axleFwd: -10 },
+    { id: '2wd-dianteira', axleFwd: 10 },
+    { id: '4wd', axleFwd: 0 }
+  ];
+
+  function axleFwdForDrive(driveId) {
+    for (var i = 0; i < DRIVE_CHOICES.length; i++) {
+      if (DRIVE_CHOICES[i].id === driveId) return DRIVE_CHOICES[i].axleFwd;
+    }
+    return -10;
+  }
+
+  function cloneSensorSpecs(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (s) {
+      return {
+        typeId: s.typeId,
+        pin: s.pin,
+        mode: s.mode,
+        fwd: Number(s.fwd) || 20,
+        lat: Number(s.lat) || 0,
+        angleDeg: Number(s.angleDeg) || 0
+      };
+    });
+  }
+
+  function mutateSensorSpecs(baseSensors, mutRate, mutStrength) {
+    var cloned = cloneSensorSpecs(baseSensors);
+    if (!cloned.length) return cloned;
+    var fwdDelta = (Math.random() * 2 - 1) * 10 * (mutStrength || 0.35);
+    var spreadMult = 1 + (Math.random() * 2 - 1) * 0.45 * (mutStrength || 0.35);
+    cloned.forEach(function (s) {
+      if (Math.random() < mutRate || cloned.length <= 4) {
+        s.fwd = Math.round(clamp(s.fwd + fwdDelta, 10, 34) * 10) / 10;
+        s.lat = Math.round(clamp(s.lat * spreadMult, -28, 28) * 10) / 10;
+      }
+    });
+    return cloned;
+  }
 
   function isLinePreset(preset) {
     return /^segue-linha|^resgate/.test(preset || '');
@@ -155,8 +197,20 @@
     return null;
   }
 
-  function buildVirtualAgents(compiled, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, poseFn) {
-    var sensorsSpec = (hwCfg && Array.isArray(hwCfg.sensors)) ? hwCfg.sensors : [];
+  function buildVirtualAgents(compiled, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, poseFn, freeOpts) {
+    var optsF = freeOpts || {};
+    var freedom = optsF.freedom || { params: true, logic: true, sensorPos: false, addSensors: false, drive: false };
+    var allowParams = freedom.params !== false;
+    var allowSensorPos = Boolean(freedom.sensorPos);
+    var allowDrive = Boolean(freedom.drive);
+
+    var baseSensorsSpec = (hwCfg && Array.isArray(hwCfg.sensors)) ? cloneSensorSpecs(hwCfg.sensors) : [];
+    var eliteSensorsSpec = (allowSensorPos && Array.isArray(optsF.eliteSensors) && optsF.eliteSensors.length)
+      ? cloneSensorSpecs(optsF.eliteSensors)
+      : baseSensorsSpec;
+    var baseDriveId = (hwCfg && hwCfg.driveId) || '2wd-traseira';
+    var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
+
     var agents = [];
     for (var i = 0; i < popCount; i++) {
       var vec = {};
@@ -164,6 +218,9 @@
         paramsList.forEach(function (p) { vec[p.name] = p.initial; });
       } else if (i === 1 && eliteVec) {
         paramsList.forEach(function (p) { vec[p.name] = eliteVec[p.name]; });
+      } else if (!allowParams) {
+        var frozen = eliteVec || baseVec;
+        paramsList.forEach(function (p) { vec[p.name] = frozen && frozen[p.name] !== undefined ? frozen[p.name] : p.initial; });
       } else {
         var center = eliteVec || baseVec;
         paramsList.forEach(function (p) {
@@ -176,6 +233,23 @@
           }
           vec[p.name] = p.isFloat ? Math.round(v * 100) / 100 : Math.round(v);
         });
+      }
+
+      var agentSensors = i === 0
+        ? cloneSensorSpecs(baseSensorsSpec)
+        : (i === 1
+          ? cloneSensorSpecs(eliteSensorsSpec)
+          : (allowSensorPos ? mutateSensorSpecs(eliteSensorsSpec, mutRate, mutStrength) : cloneSensorSpecs(eliteSensorsSpec)));
+
+      var agentDriveId = baseDriveId;
+      if (i > 0) {
+        if (i === 1 || !allowDrive) {
+          agentDriveId = eliteDriveId;
+        } else if (Math.random() < Math.max(mutRate, 0.35)) {
+          agentDriveId = DRIVE_CHOICES[Math.floor(Math.random() * DRIVE_CHOICES.length)].id;
+        } else {
+          agentDriveId = eliteDriveId;
+        }
       }
 
       var pose = poseFn ? poseFn(i, popCount) : { x: ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
@@ -192,23 +266,16 @@
         startX: pose.x,
         startY: pose.y,
         vec: vec,
+        driveId: agentDriveId,
+        axleFwd: axleFwdForDrive(agentDriveId),
         leftPower: 0,
         rightPower: 0,
-        sensors: sensorsSpec.map(function (s) {
-          return {
-            typeId: s.typeId,
-            pin: s.pin,
-            mode: s.mode,
-            fwd: s.fwd,
-            lat: s.lat,
-            angleDeg: s.angleDeg || 0
-          };
-        }),
+        sensors: agentSensors,
         visitedCells: {},
         anchorX: pose.x,
         anchorY: pose.y,
         stuckTimer: 0,
-        prevOnLine: preset === 'segue-linha' || preset === 'resgate',
+        prevOnLine: isLinePreset(preset),
         prevInBorder: false,
         prevWallHit: false,
         errBorda: 0,
@@ -553,7 +620,11 @@
       };
     }
 
-    var agents = buildVirtualAgents(baseCompile, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, env.initialPose);
+    var agents = buildVirtualAgents(baseCompile, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, env.initialPose, {
+      freedom: opts.freedom,
+      eliteSensors: opts.eliteSensors,
+      eliteDriveId: opts.eliteDriveId
+    });
     var compiledCache = {};
 
     for (var i = 0; i < agents.length; i++) {
@@ -565,7 +636,8 @@
         ag.errCodigo++;
         continue;
       }
-      if (attachVirtualProgram(ag, comp, env, speedPx, axleFwd)) {
+      var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : axleFwd;
+      if (attachVirtualProgram(ag, comp, env, speedPx, agAxle)) {
         ag._inSetup = true;
         try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
       }
@@ -618,6 +690,8 @@
       baseScore: Math.round(baseAg.score),
       bestScore: Math.round(bestAg.score),
       bestVec: bestAg.vec,
+      bestSensors: bestAg.sensors,
+      bestDriveId: bestAg.driveId,
       causas: {
         base: {
           borda: baseAg.errBorda,
@@ -720,8 +794,9 @@
 
   function buildGeminiPrompt(ctxInfo) {
     var hw = ctxInfo.hwCfg || {};
+    var fr = ctxInfo.freedom || { params: true, logic: true, sensorPos: false, addSensors: false, drive: false };
     var sensorDesc = (hw.sensors || []).map(function (s) {
-      return s.pin + ' (' + s.typeId + ', modo ' + s.mode + ')';
+      return s.pin + ' (' + s.typeId + ', modo ' + s.mode + ', fwd:' + Math.round(s.fwd || 20) + ', lat:' + Math.round(s.lat || 0) + ')';
     }).join(', ') || 'nenhum sensor explícito';
 
     var err = ctxInfo.causas || {};
@@ -733,9 +808,24 @@
       '- Erro de compilação/execução: ' + (err.codigo || 0) + 'x'
     ].join('\n');
 
+    var permLines = [
+      '- Parâmetros numéricos (velocidade, limite, kp, delays): ' + (fr.params !== false ? 'PERMITIDO ajustar.' : 'PROIBIDO alterar valores existentes.'),
+      '- Lógica e estrutura do código (.ino): ' + (fr.logic !== false ? 'PERMITIDO reescrever if/else, PID, millis(), memória de curva.' : 'PROIBIDO alterar a estrutura if/else; mantenha a lógica atual.'),
+      '- Posicionamento de sensores no chassi: ' + (fr.sensorPos ? 'PERMITIDO sugerir novo layout no campo JSON opcional "layout_sensores": "linha" | "v" | "perimetro".' : 'Mantenha o arranjo atual.'),
+      '- Adicionar novos sensores no código: ' + (fr.addSensors ? 'PERMITIDO adicionar sensores se necessário (ex.: HC-SR04 TRIG=11/ECHO=12 com pulseIn, mais IR A3..A7 ou bumper INPUT_PULLUP em D2/D3). O simulador sincroniza os pinos automaticamente.' : 'PROIBIDO adicionar novos pinos/sensores fora dos ativos abaixo.'),
+      '- Trocar rodas / tração: ' + (fr.drive ? 'PERMITIDO sugerir no campo JSON opcional "tracao_id": "2wd-traseira" | "2wd-dianteira" | "4wd".' : 'Mantenha a tração atual.')
+    ].join('\n');
+
+    var jsonKeys = ['"diagnostico":"1-2 frases explicando a causa raiz dos erros detectados"', '"melhorias":["melhoria 1","melhoria 2"]', '"codigo_ino":"codigo Arduino completo e compilavel"'];
+    if (fr.drive) jsonKeys.push('"tracao_id":"opcional: 2wd-traseira | 2wd-dianteira | 4wd"');
+    if (fr.sensorPos) jsonKeys.push('"layout_sensores":"opcional: linha | v | perimetro"');
+
     return [
       'Você é engenheiro especialista em robótica competitiva Arduino (RoboStorm).',
-      'Analise o código atual, o hardware e os erros medidos na arena "' + ctxInfo.preset + '" e gere uma versão APERFEIÇOADA do código .ino corrigindo as falhas observadas.',
+      'Analise o código atual, o hardware e os erros medidos na arena "' + ctxInfo.preset + '" e gere uma versão APERFEIÇOADA do código .ino respeitando rigorosamente as permissões abaixo.',
+      '',
+      'PERMISSÕES DO USUÁRIO (GRAUS DE LIBERDADE):',
+      permLines,
       '',
       'REGRAS DO SIMULADOR ROBOSTORM (muito importante para compilar no simulador e no Arduino real):',
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
@@ -748,8 +838,8 @@
       ctxInfo.serialSample && ctxInfo.serialSample.length ? ('\nAmostra Serial:\n' + ctxInfo.serialSample.join(' | ')) : '',
       ctxInfo.extraGoal ? ('\nOBJETIVO EXTRA PEDIDO PELO USUÁRIO:\n' + ctxInfo.extraGoal) : '',
       '',
-      'Responda EXCLUSIVAMENTE em JSON válido com exatamente estas 3 chaves:',
-      '{"diagnostico":"1-2 frases explicando a causa raiz dos erros detectados","melhorias":["melhoria 1","melhoria 2"],"codigo_ino":"codigo Arduino completo e compilavel"}',
+      'Responda EXCLUSIVAMENTE em JSON válido com estas chaves:',
+      '{' + jsonKeys.join(',') + '}',
       '',
       'CÓDIGO ATUAL (.ino):',
       '```cpp',
@@ -949,8 +1039,9 @@
   // ==================== 4. CONTROLADOR DE UI + COMPETIÇÃO R1 VS R2 ====================
 
   var TIPS = {
-    def: { t: 'Guia rápido do Treino IA', b: 'Escolha acima qual robô recebe o treino (Robô 2 para duelar ou Robô 1), rode +1 Ger / Turbo +5 / Enxame para ver todos os robôs treinando na arena, ou use sua chave API.' },
+    def: { t: 'Guia rápido do Treino IA', b: 'Escolha o robô alvo, marque no checklist o que o treino pode alterar e rode +1 Ger, Turbo +5, Enxame ou IA via API!' },
     target: { t: 'Robô Alvo do Treinamento', b: 'Define antes de treinar quem recebe o código otimizado: Robô 2 (laranja, ideal para competir contra seu Robô 1) ou Robô 1 (principal).' },
+    freedom: { t: 'Checklist de Graus de Liberdade', b: 'Escolha exatamente o que o treino pode alterar: parâmetros numéricos, lógica .ino, posição dos sensores no chassi, adição de sensores novos (API) ou troca de rodas/tração.' },
     live: { t: 'Enxame Contínuo na Arena', b: 'Simula dezenas de variantes ao vivo na arena até você pausar. Ciano = líder IA; laranja = seu código base; verde = enxame.' },
     gen1: { t: '+1 Geração em Enxame', b: 'Anima 1 geração inteira de enxame na tela, mede os erros na arena e aplica a melhoria no robô selecionado.' },
     turbo5: { t: 'Turbo +5 Gerações em Enxame', b: 'Passa 5 gerações rápidas em enxame diretamente na tela, evoluindo velocidades, tempos e limites para o robô alvo.' },
@@ -970,6 +1061,11 @@
       tipBody: document.getElementById('aiTipBody'),
       targetR1: document.getElementById('aiTargetR1'),
       targetR2: document.getElementById('aiTargetR2'),
+      optParams: document.getElementById('aiOptParams'),
+      optLogic: document.getElementById('aiOptLogic'),
+      optSensorPos: document.getElementById('aiOptSensorPos'),
+      optAddSensors: document.getElementById('aiOptAddSensors'),
+      optDrive: document.getElementById('aiOptDrive'),
       btnLive: document.getElementById('aiBtnLive'),
       btnGen1: document.getElementById('aiBtnGen1'),
       btnTurbo: document.getElementById('aiBtnTurbo5'),
@@ -1003,6 +1099,10 @@
       bestScore: 0,
       baseVec: null,
       eliteVec: null,
+      bestSensors: null,
+      bestDriveId: null,
+      apiAddedSensors: false,
+      baseDriveId: null,
       params: [],
       baseCodeSnapshot: '',
       evolveCode: '',
@@ -1025,6 +1125,31 @@
       duelStats: null,
       diagText: 'Escolha acima o robô alvo e clique em <b>+1 Ger</b>, <b>⚡ Turbo +5</b> ou <b>▶ Enxame</b> para ver o treino na arena.'
     };
+
+    try {
+      var savedFreedom = JSON.parse(localStorage.getItem(STORAGE_FREEDOM) || 'null');
+      if (savedFreedom && typeof savedFreedom === 'object') {
+        if (ui.optParams && savedFreedom.params !== undefined) ui.optParams.checked = Boolean(savedFreedom.params);
+        if (ui.optLogic && savedFreedom.logic !== undefined) ui.optLogic.checked = Boolean(savedFreedom.logic);
+        if (ui.optSensorPos && savedFreedom.sensorPos !== undefined) ui.optSensorPos.checked = Boolean(savedFreedom.sensorPos);
+        if (ui.optAddSensors && savedFreedom.addSensors !== undefined) ui.optAddSensors.checked = Boolean(savedFreedom.addSensors);
+        if (ui.optDrive && savedFreedom.drive !== undefined) ui.optDrive.checked = Boolean(savedFreedom.drive);
+      }
+    } catch (e) {}
+
+    function getFreedom() {
+      return {
+        params: ui.optParams ? ui.optParams.checked : true,
+        logic: ui.optLogic ? ui.optLogic.checked : true,
+        sensorPos: ui.optSensorPos ? ui.optSensorPos.checked : false,
+        addSensors: ui.optAddSensors ? ui.optAddSensors.checked : false,
+        drive: ui.optDrive ? ui.optDrive.checked : false
+      };
+    }
+
+    function saveFreedom() {
+      try { localStorage.setItem(STORAGE_FREEDOM, JSON.stringify(getFreedom())); } catch (e) {}
+    }
 
     // Restore stored API key & model cleanly (com migração da chave legada Gemini)
     try {
@@ -1268,6 +1393,13 @@
           diffs.push('<code>' + escHtml(p.name) + ': ' + o + ' → <b>' + n + '</b></code>');
         }
       });
+      if (state.bestDriveId && state.baseDriveId && state.bestDriveId !== state.baseDriveId) {
+        diffs.push('<code>Rodas: ' + escHtml(state.baseDriveId) + ' → <b>' + escHtml(state.bestDriveId) + '</b></code>');
+      }
+      var fr = getFreedom();
+      if (fr.sensorPos && state.bestSensors && state.bestSensors.length) {
+        diffs.push('<code>Sensores: <b>pos. otimizada</b></code>');
+      }
       return diffs.length ? ('<div>Ajustes: ' + diffs.join(' · ') + '</div>') : '<div>Sem alteração paramétrica ainda.</div>';
     }
 
@@ -1294,6 +1426,8 @@
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
 
       var evolveSource = state.evolveCode || state.baseCodeSnapshot;
+      var fr = getFreedom();
+      if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
       var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
         evolveCode: evolveSource,
         popCount: popCount,
@@ -1304,7 +1438,10 @@
         env: env,
         speedPx: hwStats.speedPx,
         axleFwd: hwStats.axleFwd,
-        ticks: 210
+        ticks: 210,
+        freedom: fr,
+        eliteSensors: state.bestSensors,
+        eliteDriveId: state.bestDriveId
       });
 
       state.baseScore = res.baseScore;
@@ -1312,6 +1449,11 @@
       if (res.ok && (res.bestScore >= state.bestScore || state.generation === 1)) {
         state.bestScore = res.bestScore;
         state.eliteVec = res.bestVec;
+        if (fr.sensorPos && res.bestSensors) {
+          state.bestSensors = cloneSensorSpecs(res.bestSensors);
+          state.apiAddedSensors = false;
+        }
+        if (fr.drive && res.bestDriveId) state.bestDriveId = res.bestDriveId;
         state.bestAiCode = applyParamsToCode(
           evolveSource,
           state.params,
@@ -1460,6 +1602,8 @@
           : global.RoboStormTranspiler.transpileArduino(evolveSource);
         if (!evolveCompile.ok) evolveSource = state.baseCodeSnapshot;
 
+        var fr = getFreedom();
+        if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         state.liveAgents = buildVirtualAgents(
           baseCompile.ok ? baseCompile : evolveCompile,
           popCount,
@@ -1470,7 +1614,12 @@
           0.36,
           hwStats.hwCfg,
           env.preset,
-          env.initialPose
+          env.initialPose,
+          {
+            freedom: fr,
+            eliteSensors: state.bestSensors,
+            eliteDriveId: state.bestDriveId
+          }
         );
         state.liveTickIdx = 0;
         var cache = {};
@@ -1481,7 +1630,8 @@
             ? baseCompile
             : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
           cache[cStr] = comp;
-          if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, hwStats.axleFwd)) {
+          var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : hwStats.axleFwd;
+          if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, agAxle)) {
             ag._inSetup = true;
             try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
           } else if (!comp.ok) {
@@ -1547,8 +1697,16 @@
             ia: { borda: bestAg.errBorda, linha: bestAg.errLinha, colisao: bestAg.errColisao, travado: bestAg.errTravado, codigo: bestAg.errCodigo }
           };
           if (bestAg.score >= state.bestScore || state.generation === 1) {
+            var frDone = getFreedom();
             state.bestScore = Math.round(bestAg.score);
             state.eliteVec = bestAg.vec;
+            if (frDone.sensorPos && bestAg.sensors) {
+              state.bestSensors = cloneSensorSpecs(bestAg.sensors);
+              state.apiAddedSensors = false;
+            }
+            if (frDone.drive && bestAg.driveId) {
+              state.bestDriveId = bestAg.driveId;
+            }
             state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
             if (state.bestOrigin.indexOf('Evolutivo') === -1 && state.evolveCode !== state.baseCodeSnapshot) {
               state.bestOrigin = state.bestOrigin.split(' +')[0] + ' + Evolutivo (Gen ' + state.generation + ')';
@@ -1647,12 +1805,15 @@
           ? state.bestAiCode
           : (state.evolveCode || state.baseCodeSnapshot);
 
+        var frApi = getFreedom();
+        if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         var res = await refineCodeWithGemini({
           apiKey: key,
           model: selModel,
           code: sourceToImprove,
           preset: env.preset,
           hwCfg: hwStats.hwCfg,
+          freedom: frApi,
           baseScore: state.baseScore,
           bestScore: state.bestScore,
           causas: state.causas.base,
@@ -1672,17 +1833,39 @@
         stageMsg = 'Avaliando código na arena...';
         refreshProgress();
 
+        var evalHwCfg = {
+          driveId: (frApi.drive && res.tracao_id && DRIVE_CHOICES.some(function (d) { return d.id === res.tracao_id; }))
+            ? res.tracao_id
+            : hwStats.hwCfg.driveId,
+          sensors: hwStats.hwCfg.sensors
+        };
+        if (frApi.addSensors && global.RoboStormTranspiler.detectMetadata) {
+          var metaNew = global.RoboStormTranspiler.detectMetadata(res.codigo_ino);
+          if (metaNew && Array.isArray(metaNew.detectedSensors) && metaNew.detectedSensors.length) {
+            evalHwCfg.sensors = metaNew.detectedSensors.map(function (s, idx) {
+              var existing = (hwStats.hwCfg.sensors || []).find(function (e) { return e.pin === s.pin; });
+              if (existing) return existing;
+              var span = 32;
+              var t = metaNew.detectedSensors.length <= 1 ? 0 : (idx / (metaNew.detectedSensors.length - 1)) - 0.5;
+              return { typeId: s.typeId, pin: s.pin, mode: s.mode, fwd: 22, lat: Math.round(t * span * 10) / 10, angleDeg: 0 };
+            });
+          }
+        }
+        var evalAxle = axleFwdForDrive(evalHwCfg.driveId);
+
         var gemParams = extractTunableParams(res.codigo_ino);
         var gemVec = {};
         gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
         var evalGem = await runGenerationHeadless(res.codigo_ino, gemParams, gemVec, null, {
-          popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
-          speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 210
+          popCount: 2, mutRate: 0, preset: env.preset, hwCfg: evalHwCfg, env: env,
+          speedPx: hwStats.speedPx, axleFwd: evalAxle, ticks: 210
         });
 
         var pLabel = res._providerLabel || provInfo.label;
         var pModel = res._modelUsed || provInfo.model;
         state.bestAiCode = res.codigo_ino;
+        if (frApi.drive && evalHwCfg.driveId) state.bestDriveId = evalHwCfg.driveId;
+        if (frApi.addSensors) state.apiAddedSensors = true;
         if (evalGem.ok) {
           state.evolveCode = res.codigo_ino;
           state.params = gemParams;
@@ -1714,20 +1897,46 @@
       syncSourceCodeIfNeeded();
       var aiCode = state.bestAiCode || state.baseCodeSnapshot;
       if (!aiCode) return;
+      var fr = getFreedom();
+      var usePos = !state.apiAddedSensors && fr.sensorPos && Array.isArray(state.bestSensors) && state.bestSensors.length > 0;
+      var useDrive = fr.drive && state.bestDriveId;
+
       if (state.targetRobot === 0) {
         state.lastAppliedR1Code = aiCode;
+        var hw0 = sim.getHardwareConfig(0);
+        var patch0 = {};
+        if (useDrive) {
+          patch0.driveId = state.bestDriveId;
+          patch0.driveCustomized = true;
+        }
+        if (usePos) {
+          patch0.sensors = state.bestSensors.map(function (s, idx) {
+            var orig = (hw0.sensors && hw0.sensors[idx]) || {};
+            return Object.assign({}, orig, { fwd: s.fwd, lat: s.lat });
+          });
+          patch0.sensorsCustomized = true;
+        } else if (state.apiAddedSensors) {
+          patch0.sensorsCustomized = false;
+        }
         sim.applyCodeToRobot(0, aiCode);
+        if (Object.keys(patch0).length) sim.setHardwareConfig(patch0, 0, true);
         if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
         return;
       }
       var hw1 = sim.getHardwareConfig(0);
       var hw2 = {
-        driveId: hw1.driveId,
-        driveCustomized: hw1.driveCustomized,
+        driveId: useDrive ? state.bestDriveId : hw1.driveId,
+        driveCustomized: Boolean(useDrive || hw1.driveCustomized),
         motorId: hw1.motorId,
         batteryId: hw1.batteryId,
-        sensorsCustomized: false
+        sensorsCustomized: Boolean(usePos)
       };
+      if (usePos) {
+        hw2.sensors = state.bestSensors.map(function (s, idx) {
+          var orig = (hw1.sensors && hw1.sensors[idx]) || {};
+          return Object.assign({}, orig, { fwd: s.fwd, lat: s.lat });
+        });
+      }
       if (!sim.isSecondRobotEnabled()) {
         sim.setSecondRobotEnabled(true, aiCode, hw2);
       } else {
@@ -1891,6 +2100,10 @@
       state.evolveCode = '';
       state.lastAppliedR1Code = '';
       state.eliteVec = null;
+      state.bestSensors = null;
+      state.bestDriveId = null;
+      state.apiAddedSensors = false;
+      state.baseDriveId = null;
       state.bestAiCode = '';
       state.bestOrigin = 'Evolutivo';
       state.history = [];
@@ -1922,6 +2135,12 @@
       renderUI();
     }
 
+    [ui.optParams, ui.optLogic, ui.optSensorPos, ui.optAddSensors, ui.optDrive].forEach(function (chk) {
+      if (chk) chk.addEventListener('change', function () {
+        saveFreedom();
+        renderUI();
+      });
+    });
     if (ui.targetR1) ui.targetR1.addEventListener('click', function () { selectTargetRobot(0); });
     if (ui.targetR2) ui.targetR2.addEventListener('click', function () { selectTargetRobot(1); });
     var simPresetEl = document.getElementById('simPreset');
@@ -1983,6 +2202,7 @@
     init: init,
     cleanApiKey: cleanApiKey,
     detectProviderAndModel: detectProviderAndModel,
+    buildGeminiPrompt: buildGeminiPrompt,
     extractTunableParams: extractTunableParams,
     applyParamsToCode: applyParamsToCode,
     runGenerationHeadless: runGenerationHeadless,
