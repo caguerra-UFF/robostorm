@@ -243,8 +243,8 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 
 .sim-studio{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1.06fr) 316px;gap:8px;align-items:stretch;flex:1;min-height:0;overflow:hidden}
 .sim-xray-col{min-width:0}
-.sim-xray-wrap{position:relative;width:100%;flex:1.25 1 105px;min-height:92px;background:#07111e;border:1px solid var(--linha);overflow:hidden;display:grid;place-items:center}
-.sim-xray-canvas{aspect-ratio:260/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
+.sim-xray-wrap{position:relative;width:100%;flex:1.75 1 130px;min-height:120px;background:#07111e;border:1px solid var(--linha);overflow:hidden}
+.sim-xray-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:260/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
 .sim-xray-info{flex-shrink:0;padding:3px 6px;background:var(--sup-2);border:1px solid var(--linha);font:500 9.5px/1.25 var(--mono);color:var(--tinta-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .sim-hw-box{flex-shrink:0;padding:4px 6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:3px}
@@ -257,7 +257,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-bat-fill{height:100%;width:100%;background:var(--rs-green);transition:width .2s}
 .sim-bat-fill.baixa{background:#EF4444}
 
-.sim-sensor-manager{padding:5px 6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px;flex:1 1 84px;min-height:74px;overflow:hidden}
+.sim-sensor-manager{padding:5px 6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px;flex:0.85 1 76px;min-height:68px;overflow:hidden}
 .sim-sensor-add{flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
 .sim-sensor-list{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
 .sim-sensor-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:4px;padding:3px 5px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta)}
@@ -296,8 +296,8 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-sch-table th,.sim-sch-table td{text-align:left;padding:3px 5px;border-bottom:1px solid var(--linha);vertical-align:top}
 .sim-sch-table th{color:var(--fraca);text-transform:uppercase;font-size:9.5px}
 
-.sim-canvas-wrap{position:relative;width:100%;flex:1.5 1 130px;min-height:110px;background:#09101a;border:1px solid var(--linha);overflow:hidden;display:grid;place-items:center}
-.sim-canvas{aspect-ratio:520/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
+.sim-canvas-wrap{position:relative;width:100%;flex:1.65 1 140px;min-height:120px;background:#09101a;border:1px solid var(--linha);overflow:hidden}
+.sim-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:520/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
 .sim-legend{display:none}
 .sim-telemetria{flex-shrink:0;padding:4px 7px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px}
 .sim-tele-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
