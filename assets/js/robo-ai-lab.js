@@ -229,6 +229,7 @@
     var exportedPins = {};
     var outputOrder = [];
     var clockMs = 0;
+    var guardTicks = 0;
 
     function computeDrive() {
       var afList = Object.keys(afMotors).map(function (k) { return afMotors[k]; });
@@ -338,7 +339,12 @@
       },
       delay: function (ms) {
         if (agent.aborted) return Promise.reject(new Error('__ABORT__'));
-        agent.delayRemainingMs = Math.max(0, Number(ms) || 0);
+        var waitMs = Math.max(0, Number(ms) || 0);
+        if (agent._inSetup) {
+          clockMs += Math.min(2000, waitMs);
+          return Promise.resolve();
+        }
+        agent.delayRemainingMs = waitMs;
         if (agent.delayRemainingMs <= 0) return Promise.resolve();
         return new Promise(function (resolve) {
           agent.delayResolve = resolve;
@@ -347,6 +353,7 @@
       delayMicroseconds: function () { return Promise.resolve(); },
       guard: function () {
         if (agent.aborted) return Promise.reject(new Error('__ABORT__'));
+        if (++guardTicks > 600) return Promise.reject(new Error('__LOOP_LIMIT__'));
         return Promise.resolve();
       },
       millis: function () { return clockMs; },
@@ -368,6 +375,7 @@
     };
 
     agent._advanceClock = function (dtMs) { clockMs += dtMs; };
+    agent._resetGuard = function () { guardTicks = 0; };
     agent._speedPx = speedPx;
     agent._axleFwd = axleFwd;
 
@@ -532,7 +540,8 @@
         continue;
       }
       if (attachVirtualProgram(ag, comp, env, speedPx, axleFwd)) {
-        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; }
+        ag._inSetup = true;
+        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
       }
     }
 
@@ -540,6 +549,7 @@
       for (var j = 0; j < agents.length; j++) {
         var a = agents[j];
         if (!a.program || a.aborted) continue;
+        if (a._resetGuard) a._resetGuard();
         stepVirtualAgent(a, dtSec, env, preset);
 
         if (a.delayResolve) {
@@ -554,7 +564,10 @@
           (function (target) {
             target.program.loop().then(
               function () { target.loopRunning = false; },
-              function () { target.errCodigo++; target.loopRunning = false; }
+              function (err) {
+                if (!err || err.message !== '__ABORT__') target.errCodigo++;
+                target.loopRunning = false;
+              }
             );
           })(a);
         }
@@ -701,6 +714,7 @@
       'REGRAS DO SIMULADOR ROBOSTORM (muito importante para compilar no simulador e no Arduino real):',
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
       '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
+      '- Evite delay() dentro de setup() e mantenha o código enxuto e rápido.',
       '- Pinos ativos neste robô: ' + sensorDesc + '. Tração: ' + (hw.driveId || '2wd-traseira') + '.',
       ctxInfo.compileError ? ('\nERRO DE COMPILAÇÃO/EXECUÇÃO ATUAL:\n' + ctxInfo.compileError) : '',
       '\nDIAGNÓSTICO NA ARENA (Base Score: ' + ctxInfo.baseScore + ' pts | Melhor IA Evolutiva: ' + ctxInfo.bestScore + ' pts):',
@@ -728,29 +742,74 @@
     return JSON.parse(txt);
   }
 
-  async function requestGeminiRefine(apiKey, model, promptText, fetchImpl) {
+  async function fetchWithTimeout(fn, url, fetchOpts, label, timeoutMs, externalSignal) {
+    var ms = timeoutMs || 45000;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timedOut = false;
+    var cancelledByUser = false;
+    var timerId = null;
+
+    if (externalSignal && externalSignal.aborted) {
+      throw new Error('Consulta cancelada pelo usuário.');
+    }
+
+    function onExternalAbort() {
+      cancelledByUser = true;
+      if (controller) controller.abort();
+    }
+
+    if (externalSignal && controller && externalSignal.addEventListener) {
+      externalSignal.addEventListener('abort', onExternalAbort);
+    }
+
+    if (controller) {
+      timerId = setTimeout(function () {
+        timedOut = true;
+        controller.abort();
+      }, ms);
+    }
+
+    var reqOpts = Object.assign({}, fetchOpts || {});
+    if (controller) reqOpts.signal = controller.signal;
+
+    try {
+      return await fn(url, reqOpts);
+    } catch (err) {
+      if (cancelledByUser || (externalSignal && externalSignal.aborted)) {
+        throw new Error('Consulta cancelada pelo usuário.');
+      }
+      if (timedOut || (err && err.name === 'AbortError')) {
+        var sec = Math.max(1, Math.round(ms / 1000));
+        throw new Error('Tempo esgotado (' + sec + 's) aguardando ' + label + ' API. Tente novamente.');
+      }
+      throw new Error('Sem conexão de rede para acessar ' + label + ' API. Verifique a internet ou use "+1 Ger" / "⚡ Turbo +5" offline.');
+    } finally {
+      if (timerId) clearTimeout(timerId);
+      if (externalSignal && controller && externalSignal.removeEventListener) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+  }
+
+  async function requestGeminiRefine(apiKey, model, promptText, fetchImpl, reqCfg) {
     var fn = fetchImpl || global.fetch;
     if (!fn) throw new Error('fetch indisponível neste ambiente.');
+    var cfg = reqCfg || {};
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
-    var resp;
-    try {
-      resp = await fn(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: 'application/json'
-          }
-        })
-      });
-    } catch (netErr) {
-      throw new Error('Sem conexão de rede para acessar Gemini API. Verifique a internet ou use "+1 Ger" / "⚡ Turbo +5" offline.');
-    }
+    var resp = await fetchWithTimeout(fn, url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: 'application/json'
+        }
+      })
+    }, 'Gemini', cfg.timeoutMs, cfg.signal);
 
     var data = await resp.json().catch(function () { return {}; });
     if (!resp.ok) {
@@ -765,9 +824,10 @@
     return extractJsonFromGeminiText(textOut);
   }
 
-  async function requestOpenAICompatRefine(info, promptText, fetchImpl) {
+  async function requestOpenAICompatRefine(info, promptText, fetchImpl, reqCfg) {
     var fn = fetchImpl || global.fetch;
     if (!fn) throw new Error('fetch indisponível neste ambiente.');
+    var cfg = reqCfg || {};
 
     var bodyObj = {
       model: info.model,
@@ -784,22 +844,18 @@
     };
     if (info.model !== 'deepseek-reasoner') {
       bodyObj.temperature = 0.25;
+      bodyObj.max_tokens = 2048;
       bodyObj.response_format = { type: 'json_object' };
     }
 
-    var resp;
-    try {
-      resp = await fn(info.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + info.cleanKey
-        },
-        body: JSON.stringify(bodyObj)
-      });
-    } catch (netErr) {
-      throw new Error('Sem conexão de rede para acessar ' + info.label + ' API. Verifique a internet ou use "+1 Ger" / "⚡ Turbo +5" offline.');
-    }
+    var resp = await fetchWithTimeout(fn, info.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + info.cleanKey
+      },
+      body: JSON.stringify(bodyObj)
+    }, info.label, cfg.timeoutMs, cfg.signal);
 
     var data = await resp.json().catch(function () { return {}; });
     if (!resp.ok) {
@@ -813,21 +869,29 @@
     return extractJsonFromGeminiText(textOut);
   }
 
-  async function requestLlmRefine(apiKey, selectedModel, promptText, fetchImpl) {
+  async function requestLlmRefine(apiKey, selectedModel, promptText, fetchImpl, reqCfg) {
     var info = detectProviderAndModel(apiKey, selectedModel);
     var parsed = info.provider === 'gemini'
-      ? await requestGeminiRefine(info.cleanKey, info.model, promptText, fetchImpl)
-      : await requestOpenAICompatRefine(info, promptText, fetchImpl);
+      ? await requestGeminiRefine(info.cleanKey, info.model, promptText, fetchImpl, reqCfg)
+      : await requestOpenAICompatRefine(info, promptText, fetchImpl, reqCfg);
     return { info: info, parsed: parsed };
   }
 
   async function refineCodeWithGemini(opts) {
-    var cleanedKey = cleanApiKey(opts && opts.apiKey);
+    var cfg = opts || {};
+    var cleanedKey = cleanApiKey(cfg.apiKey);
     if (!cleanedKey) throw new Error('Informe sua chave API (DeepSeek, Gemini ou OpenAI) primeiro.');
-    var selectedModel = (opts && opts.model) || 'auto';
-    var prompt = buildGeminiPrompt(opts);
-    var firstCall = await requestLlmRefine(cleanedKey, selectedModel, prompt, opts.fetchFn);
-    var info = firstCall.info;
+    var selectedModel = cfg.model || 'auto';
+    var info = detectProviderAndModel(cleanedKey, selectedModel);
+    var reqCfg = { timeoutMs: cfg.timeoutMs || 45000, signal: cfg.signal };
+
+    if (typeof cfg.onProgress === 'function') {
+      cfg.onProgress('Consultando ' + info.label + ' (' + info.model + ')...');
+    }
+
+    var prompt = buildGeminiPrompt(cfg);
+    var firstCall = await requestLlmRefine(cleanedKey, selectedModel, prompt, cfg.fetchFn, reqCfg);
+    info = firstCall.info;
     var parsed = firstCall.parsed;
     if (!parsed || !parsed.codigo_ino) {
       throw new Error(info.label + ' não retornou o campo "codigo_ino".');
@@ -835,6 +899,9 @@
 
     var check = global.RoboStormTranspiler.transpileArduino(parsed.codigo_ino);
     if (!check.ok) {
+      if (typeof cfg.onProgress === 'function') {
+        cfg.onProgress('Corrigindo sintaxe com ' + info.label + '...');
+      }
       var repairPrompt = [
         'O código .ino gerado apresentou o seguinte erro de sintaxe no simulador RoboStorm:',
         check.error,
@@ -842,7 +909,7 @@
         '',
         parsed.codigo_ino
       ].join('\n');
-      var secondCall = await requestLlmRefine(cleanedKey, selectedModel, repairPrompt, opts.fetchFn);
+      var secondCall = await requestLlmRefine(cleanedKey, selectedModel, repairPrompt, cfg.fetchFn, reqCfg);
       if (secondCall && secondCall.parsed && secondCall.parsed.codigo_ino) {
         var check2 = global.RoboStormTranspiler.transpileArduino(secondCall.parsed.codigo_ino);
         if (check2.ok) parsed = secondCall.parsed;
@@ -1293,7 +1360,8 @@
           var comp = i === 0 ? baseCompile : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
           cache[cStr] = comp;
           if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, hwStats.axleFwd)) {
-            try { await ag.program.setup(); } catch (e) { ag.errCodigo++; }
+            ag._inSetup = true;
+            try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
           }
         }
         sim.setOverlayRenderer(drawSwarmOverlay);
@@ -1306,6 +1374,7 @@
           for (var j = 0; j < state.liveAgents.length; j++) {
             var a = state.liveAgents[j];
             if (!a.program || a.aborted) continue;
+            if (a._resetGuard) a._resetGuard();
             stepVirtualAgent(a, 0.04, env, env.preset);
             if (a.delayResolve) {
               a.delayRemainingMs -= 40;
@@ -1319,7 +1388,10 @@
               (function (target) {
                 target.program.loop().then(
                   function () { target.loopRunning = false; },
-                  function () { target.errCodigo++; target.loopRunning = false; }
+                  function (err) {
+                    if (!err || err.message !== '__ABORT__') target.errCodigo++;
+                    target.loopRunning = false;
+                  }
                 );
               })(a);
             }
@@ -1361,7 +1433,14 @@
       renderUI();
     }
 
+    var activeAiAbort = null;
+
     async function runGeminiImprovement() {
+      if (activeAiAbort) {
+        activeAiAbort.abort();
+        return;
+      }
+
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
@@ -1373,30 +1452,50 @@
         return;
       }
 
-      var env = buildEnv();
-      var hwStats = getActiveRobotDriveSpeed();
-      var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
-      var bench = null;
-      if (baseCompile.ok) {
-        bench = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
-          popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
-          speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
-        });
-        state.baseScore = bench.baseScore;
-        state.causas.base = bench.causas.base;
-      }
-
-      var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
-        ? state.bestAiCode
-        : state.baseCodeSnapshot;
-
       var selModel = ui.modelSelect ? ui.modelSelect.value : 'auto';
       var provInfo = detectProviderAndModel(key, selModel);
+      var stageMsg = 'Consultando ' + provInfo.label + ' (' + provInfo.model + ')...';
+      var startedAt = Date.now();
 
-      if (ui.btnGemini) ui.btnGemini.disabled = true;
-      updateApiStatus('Consultando ' + provInfo.label + ' (' + provInfo.model + ')...', false);
+      activeAiAbort = typeof AbortController !== 'undefined'
+        ? new AbortController()
+        : { signal: { aborted: false }, abort: function () { this.signal.aborted = true; } };
+      var thisAbort = activeAiAbort;
+      function isCancelled() {
+        return Boolean(thisAbort && thisAbort.signal && thisAbort.signal.aborted);
+      }
+      var origBtnHtml = ui.btnGemini ? ui.btnGemini.innerHTML : '✨ Aperfeiçoar Código com IA';
+      if (ui.btnGemini) ui.btnGemini.textContent = '⏹ Cancelar';
+
+      function refreshProgress() {
+        var secs = Math.floor((Date.now() - startedAt) / 1000);
+        updateApiStatus(stageMsg + (secs > 0 ? ' ' + secs + 's' : ''), false);
+      }
+      refreshProgress();
+      var progressTimer = setInterval(refreshProgress, 1000);
 
       try {
+        var env = buildEnv();
+        var hwStats = getActiveRobotDriveSpeed();
+        var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
+        var bench = null;
+        if (baseCompile.ok) {
+          stageMsg = 'Medindo erros do código atual...';
+          refreshProgress();
+          bench = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
+            popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
+            speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 110
+          });
+          state.baseScore = bench.baseScore;
+          state.causas.base = bench.causas.base;
+        }
+
+        if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
+
+        var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
+          ? state.bestAiCode
+          : state.baseCodeSnapshot;
+
         var res = await refineCodeWithGemini({
           apiKey: key,
           model: selModel,
@@ -1408,8 +1507,19 @@
           causas: state.causas.base,
           compileError: baseCompile.ok ? '' : baseCompile.error,
           serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
-          extraGoal: ui.promptExtra ? ui.promptExtra.value.trim() : ''
+          extraGoal: ui.promptExtra ? ui.promptExtra.value.trim() : '',
+          timeoutMs: 45000,
+          signal: thisAbort.signal,
+          onProgress: function (msg) {
+            stageMsg = msg;
+            refreshProgress();
+          }
         });
+
+        if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
+
+        stageMsg = 'Avaliando código na arena...';
+        refreshProgress();
 
         var gemParams = extractTunableParams(res.codigo_ino);
         var gemVec = {};
@@ -1437,7 +1547,9 @@
       } catch (err) {
         updateApiStatus(err && err.message ? err.message : String(err), true);
       } finally {
-        if (ui.btnGemini) ui.btnGemini.disabled = false;
+        clearInterval(progressTimer);
+        if (activeAiAbort === thisAbort) activeAiAbort = null;
+        if (ui.btnGemini) ui.btnGemini.innerHTML = origBtnHtml;
       }
     }
 
@@ -1599,6 +1711,7 @@
     }
 
     function resetTraining() {
+      if (activeAiAbort) activeAiAbort.abort();
       stopDuel();
       stopLiveSwarm();
       state.generation = 1;
@@ -1657,7 +1770,12 @@
     renderUI();
 
     return {
-      stopAll: function () { stopDuel(); stopLiveSwarm(); renderUI(); },
+      stopAll: function () {
+        if (activeAiAbort) activeAiAbort.abort();
+        stopDuel();
+        stopLiveSwarm();
+        renderUI();
+      },
       onTabActivated: function () { syncSourceCodeIfNeeded(); renderUI(); },
       reset: resetTraining,
       runTurbo: runTurbo,
