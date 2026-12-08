@@ -254,6 +254,59 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .modal.modal-cod .modal-topo{flex-shrink:0;padding:7px 14px}
 .modal.modal-cod .modal-topo h3{font-size:15px}
 .modal-cod-body{padding:7px 10px;display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;overflow:hidden}
+/* Oficina de Robô · Bancada CAD 3 Colunas (Opção C) */
+.modal.modal-oficina{width:min(1180px,97vw);height:min(730px,93vh);max-height:93vh;overflow:hidden}
+.modal.modal-oficina[open]{display:flex;flex-direction:column}
+.of-topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 12px;background:var(--sup-2);border-bottom:1.5px solid var(--rs-accent);flex-shrink:0}
+.of-title-grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.of-title-grp h3{margin:0;font:700 14.5px var(--disp);color:var(--tinta);white-space:nowrap}
+.of-seg{display:inline-flex;border:1px solid var(--linha);background:var(--bg);padding:2px;gap:2px}
+.of-seg-btn{padding:3px 9px;border:0;background:transparent;color:var(--tinta-2);font:600 11px var(--mono);cursor:pointer;white-space:nowrap}
+.of-seg-btn.ativo{background:var(--rs-accent);color:#fff}
+.of-id-grp{display:flex;align-items:center;gap:6px;flex:1;min-width:220px;max-width:460px}
+.of-input{height:28px;padding:0 8px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 11.5px var(--mono);min-width:0}
+.of-input:focus{outline:none;border-color:var(--rs-accent)}
+.of-peso-pill{padding:3px 8px;background:var(--bg);border:1px solid var(--linha);font:700 10.5px var(--mono);color:#34D399;white-space:nowrap}
+.of-peso-pill.over{color:#FCA5A5;border-color:#EF4444}
+.of-act-grp{display:flex;align-items:center;gap:6px}
+.of-body{flex:1;min-height:0;overflow:hidden;padding:8px 10px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.of-workbench{display:grid;grid-template-columns:245px minmax(0,1fr) 268px;gap:8px;flex:1;min-height:0;overflow:hidden}
+.of-workbench[hidden]{display:none}
+.of-panel{background:var(--sup);border:1px solid var(--linha);padding:8px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.of-sec-lbl{font:700 10px var(--mono);color:#38BDF8;text-transform:uppercase;letter-spacing:.06em;margin:0}
+.of-dim-row{display:flex;flex-direction:column;gap:3px}
+.of-dim-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font:600 11px var(--mono);color:var(--tinta-2)}
+.of-dim-num{width:64px;height:22px;padding:0 5px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:700 11px var(--mono);text-align:right}
+.of-range{width:100%;accent-color:var(--rs-accent);cursor:pointer;margin:0}
+.of-weight-track{height:6px;background:var(--bg);border:1px solid var(--linha);overflow:hidden}
+.of-weight-fill{height:100%;background:#10B981;transition:width .15s,background .15s}
+.of-weight-fill.over{background:#EF4444}
+.of-uploads{display:flex;flex-direction:column;gap:5px;margin-top:2px}
+.of-upload-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;background:var(--bg);border:1px dashed var(--linha);color:var(--tinta-2);font:600 11px var(--mono);cursor:pointer;text-align:left;transition:border-color .15s}
+.of-upload-btn:hover{border-color:var(--rs-accent);color:var(--tinta)}
+.of-upload-btn small{font:500 9.5px var(--mono);color:var(--rs-accent);white-space:nowrap}
+.of-upload-sub{font:500 10px var(--mono);color:var(--fraca);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-2px}
+.of-stage{background:#07111e;border:1px solid var(--linha);display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative}
+.of-stage-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-bottom:1px solid var(--linha);background:color-mix(in srgb,var(--sup) 85%,transparent);flex-shrink:0}
+.of-canvas-box{position:relative;flex:1;min-height:0;overflow:hidden}
+.of-canvas{width:100%;height:100%;display:block;touch-action:none}
+.of-canvas[hidden]{display:none}
+.of-stage-foot{display:flex;align-items:center;gap:6px;padding:5px 8px;border-top:1px solid var(--linha);background:var(--sup);flex-shrink:0}
+.of-chip-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.of-chip{padding:5px 4px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta-2);font:600 10px/1.2 var(--mono);cursor:pointer;text-align:center;transition:border-color .15s,background .15s}
+.of-chip:hover{border-color:var(--rs-accent);color:var(--tinta)}
+.of-chip.ativo{background:color-mix(in srgb,var(--rs-accent) 18%,var(--bg));border-color:var(--rs-accent);color:var(--tinta)}
+.of-chip-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.of-sensor-list{display:flex;flex-direction:column;gap:4px;overflow-y:auto;min-height:0;scrollbar-width:thin}
+.of-sensor-item{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta-2)}
+.of-sensor-item button{border:1px solid var(--linha);background:var(--sup);color:var(--tinta);font:700 10px var(--mono);padding:1px 5px;cursor:pointer}
+.of-generic{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow-y:auto;padding:10px;background:var(--sup);border:1px solid var(--linha)}
+.of-generic[hidden]{display:none}
+.of-generic-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.of-generic textarea{width:100%;flex:1;min-height:170px;padding:8px;background:#07111e;border:1px solid var(--linha);color:#e2e8f0;font:500 12px/1.4 var(--mono);resize:none}
+.robo-edit-btn{padding:2px 7px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);font:600 10.5px var(--mono);cursor:pointer;transition:border-color .15s,color .15s}
+.robo-edit-btn:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
+@media(max-width:980px){.modal.modal-oficina{height:auto;max-height:95vh}.of-body{overflow-y:auto}.of-workbench{grid-template-columns:1fr;overflow:visible}.of-stage{min-height:300px}}
 .modal-cod-topo-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;flex-shrink:0;padding:4px 7px;background:var(--sup-2);border:1px solid var(--linha)}
 .modal-cod-tabs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .modal-cod-sep{width:1px;height:18px;background:var(--linha);margin:0 2px;flex-shrink:0}
@@ -539,16 +592,138 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   </form>
 </dialog>
 
-<dialog class="modal" id="dlgRobo">
-  <div class="modal-topo"><h3>Novo Robô</h3><button type="button" id="fecharRobo">✕</button></div>
-  <form class="modal-form" id="formRobo">
-    <label>Nome do Robô<input name="nome" required placeholder="Ex.: StormLine V2"></label>
-    <label>Código<input name="codigo" required placeholder="Ex.: ROB-SL-02"></label>
-    <label>Peso<input name="peso" required placeholder="Ex.: 445 g"></label>
-    <label>Modelo 3D (.stl)<input name="stl" required placeholder="Ex.: chassi_stormline_v2.stl"></label>
-    <label>Arquivo de código<input name="arquivoCodigo" required placeholder="Ex.: main_pid_v2.ino"></label>
-    <label>Outras informações<textarea name="info" rows="2" placeholder="Ex.: ESP32-S3 · Motores N20 1000RPM · LiPo 3S"></textarea></label>
-    <div class="modal-acoes"><button type="submit" class="btn-prim">Salvar Robô</button></div>
+<dialog class="modal modal-oficina" id="dlgRobo" closedby="any" aria-labelledby="ofTitulo">
+  <form id="formRobo" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden">
+    <div class="of-topbar">
+      <div class="of-title-grp">
+        <h3 id="ofTitulo">Oficina de Robô · Novo Projeto</h3>
+        <div class="of-seg" role="tablist" aria-label="Modo de criação">
+          <button type="button" class="of-seg-btn ativo" id="ofModeOficina" data-of-mode="oficina">Oficina CAD</button>
+          <button type="button" class="of-seg-btn" id="ofModeGenerico" data-of-mode="generico">Genérico (Só Código)</button>
+        </div>
+      </div>
+      <div class="of-id-grp">
+        <input class="of-input" id="ofNome" name="nome" required placeholder="Nome (ex.: StormLine V2)" style="flex:1.4">
+        <input class="of-input" id="ofCodigo" name="codigo" placeholder="ROB-02" style="width:92px">
+        <span class="of-peso-pill" id="ofPesoBadge">380 g / 500 g</span>
+      </div>
+      <div class="of-act-grp">
+        <button type="submit" class="btn-prim" id="ofSalvarBtn">Salvar Robô</button>
+        <button type="button" id="fecharRobo" aria-label="Fechar" style="width:30px;height:30px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);cursor:pointer">✕</button>
+      </div>
+    </div>
+
+    <div class="of-body">
+      <div class="of-workbench" id="ofWorkbenchPane">
+        <div class="of-panel">
+          <p class="of-sec-lbl">Dimensões &amp; Peso</p>
+          <div class="of-dim-row">
+            <div class="of-dim-head"><span>Largura (mm)</span><input type="number" class="of-dim-num" id="ofNumLarg" min="60" max="320" value="150"></div>
+            <input type="range" class="of-range" id="ofRngLarg" min="60" max="320" value="150">
+          </div>
+          <div class="of-dim-row">
+            <div class="of-dim-head"><span>Comprimento (mm)</span><input type="number" class="of-dim-num" id="ofNumComp" min="60" max="320" value="170"></div>
+            <input type="range" class="of-range" id="ofRngComp" min="60" max="320" value="170">
+          </div>
+          <div class="of-dim-row">
+            <div class="of-dim-head"><span>Altura (mm)</span><input type="number" class="of-dim-num" id="ofNumAlt" min="25" max="200" value="75"></div>
+            <input type="range" class="of-range" id="ofRngAlt" min="25" max="200" value="75">
+          </div>
+          <div class="of-dim-row">
+            <div class="of-dim-head"><span>Peso (g)</span><input type="number" class="of-dim-num" id="ofNumPeso" min="40" max="5000" value="380"></div>
+            <input type="range" class="of-range" id="ofRngPeso" min="40" max="3500" value="380">
+            <div class="of-weight-track"><div class="of-weight-fill" id="ofWeightFill" style="width:76%"></div></div>
+          </div>
+
+          <p class="of-sec-lbl" style="margin-top:4px">Mídia &amp; Arquivos</p>
+          <div class="of-uploads">
+            <button type="button" class="of-upload-btn" id="ofBtnStl"><span>↑ .STL (3D)</span><small>Editável depois</small></button>
+            <div class="of-upload-sub" id="ofStlName">Nenhum .stl (usa esqueleto CAD)</div>
+            <input type="file" id="ofFileStl" accept=".stl" hidden>
+
+            <button type="button" class="of-upload-btn" id="ofBtnIno"><span>≡ .ino (Código)</span><small>Editável depois</small></button>
+            <div class="of-upload-sub" id="ofInoName">Template da categoria</div>
+            <input type="file" id="ofFileIno" accept=".ino,.cpp,.c,.txt" hidden>
+
+            <button type="button" class="of-upload-btn" id="ofBtnFotos"><span>⊞ Fotos (Galeria)</span><small>Editável depois</small></button>
+            <div class="of-upload-sub" id="ofFotosName">Nenhuma foto anexada</div>
+            <input type="file" id="ofFileFotos" accept="image/*" multiple hidden>
+          </div>
+        </div>
+
+        <div class="of-stage">
+          <div class="of-stage-bar">
+            <div class="of-seg">
+              <button type="button" class="of-seg-btn ativo" data-of-view="3d">Esqueleto 3D</button>
+              <button type="button" class="of-seg-btn" data-of-view="2d">Raio-X 2D</button>
+              <button type="button" class="of-seg-btn" data-of-view="stl">Preview STL</button>
+            </div>
+            <span class="mono" style="font-size:10.5px;color:#94a3b8" id="ofStageHint">Arraste para girar · clique no Raio-X para mover sensores</span>
+          </div>
+          <div class="of-canvas-box">
+            <canvas class="of-canvas" id="ofCanvas3d"></canvas>
+            <canvas class="of-canvas" id="ofCanvas2d" hidden></canvas>
+            <div class="of-canvas" id="ofStlStage" hidden style="position:relative">
+              <canvas id="ofCanvasStl" style="width:100%;height:100%;display:block;cursor:grab"></canvas>
+              <div id="ofStlEmpty" style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;font:600 12px var(--mono);color:#94a3b8">Carregue um arquivo .STL na coluna esquerda para inspecionar aqui (ou use o Esqueleto 3D).</div>
+            </div>
+          </div>
+          <div class="of-stage-foot">
+            <span class="mono" style="font-size:10.5px;color:var(--fraca);white-space:nowrap">Notas:</span>
+            <input class="of-input" id="ofInfo" name="info" placeholder="Ex.: Chassi impresso PETG · LiPo 3S · Observações..." style="flex:1;height:24px">
+          </div>
+        </div>
+
+        <div class="of-panel">
+          <p class="of-sec-lbl">Rodas / Tração</p>
+          <div class="of-chip-grid" id="ofDriveChips">
+            <button type="button" class="of-chip ativo" data-of-drive="2wd-traseira">2WD Tras.</button>
+            <button type="button" class="of-chip" data-of-drive="2wd-dianteira">2WD Diant.</button>
+            <button type="button" class="of-chip" data-of-drive="4wd">4WD</button>
+          </div>
+
+          <p class="of-sec-lbl">Motores</p>
+          <div class="of-chip-grid" id="ofMotorChips">
+            <button type="button" class="of-chip ativo" data-of-motor="tt200">TT Amarelo</button>
+            <button type="button" class="of-chip" data-of-motor="n20_1000">N20</button>
+            <button type="button" class="of-chip" data-of-motor="jga25_sumo">JGA25 Sumô</button>
+          </div>
+
+          <p class="of-sec-lbl">Sensores (Clique p/ adicionar)</p>
+          <div class="of-chip-2">
+            <button type="button" class="of-chip" data-of-add="tcrt5000">+ IR TCRT5000</button>
+            <button type="button" class="of-chip" data-of-add="hcsr04">+ Ultrassom US</button>
+            <button type="button" class="of-chip" data-of-add="bumper">+ Bumper</button>
+            <button type="button" class="of-chip" data-of-preset="leque">Leque 3×US</button>
+          </div>
+          <div class="of-chip-2">
+            <button type="button" class="of-chip" data-of-preset="linha">Arranjo Linha</button>
+            <button type="button" class="of-chip" data-of-preset="v">Arranjo em V</button>
+          </div>
+
+          <p class="of-sec-lbl">Montados (<span id="ofSenCount">3</span>)</p>
+          <div class="of-sensor-list" id="ofSensorList"></div>
+        </div>
+      </div>
+
+      <div class="of-generic" id="ofGenericPane" hidden>
+        <div class="of-generic-grid">
+          <label class="of-dim-row"><span class="of-sec-lbl">Peso (g)</span><input type="text" class="of-input" id="ofGenPeso" placeholder="Ex.: 380 g"></label>
+          <label class="of-dim-row"><span class="of-sec-lbl">Arquivo .ino</span><input type="text" class="of-input" id="ofGenArq" placeholder="Ex.: meu_robo_v1.ino"></label>
+          <label class="of-dim-row"><span class="of-sec-lbl">Notas rápidas</span><input type="text" class="of-input" id="ofGenInfo" placeholder="Ex.: ESP32 · L298N · código em teste"></label>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span class="of-sec-lbl">Código Arduino (.ino)</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="of-chip" id="ofGenBtnIno">↑ Carregar .ino</button>
+            <button type="button" class="of-chip" id="ofGenBtnStl">↑ Anexar .STL</button>
+            <button type="button" class="of-chip" id="ofGenBtnFotos">⊞ Anexar Fotos</button>
+          </div>
+        </div>
+        <textarea id="ofGenCodigo" spellcheck="false" placeholder="// Cole aqui o código .ino do robô (ou deixe em branco para usar o template da categoria)..."></textarea>
+        <div class="mono" style="font-size:10.5px;color:var(--fraca)">Modo Genérico: guarde o código agora e monte o esqueleto 3D, STL ou fotos quando quiser clicando em <b>⚙ Oficina</b> no cartão do robô.</div>
+      </div>
+    </div>
   </form>
 </dialog>
 
@@ -854,7 +1029,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207i"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207j"></script>
 
 <script>
 (function () {
@@ -1801,6 +1976,48 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function renderRobotSkeletonThumbSvg(r) {
+    var d = r.dimensoes || { largura: 150, comprimento: 170, altura: 75 };
+    var hw = r.hwConfig || {};
+    var drv = hw.driveId || '2wd-traseira';
+    var sens = Array.isArray(hw.sensors) ? hw.sensors : [];
+    var sw = Math.round(Math.max(46, Math.min(116, (Number(d.largura) || 150) * 0.45)));
+    var sh = Math.round(Math.max(46, Math.min(98, (Number(d.comprimento) || 170) * 0.45)));
+    var cx = 160, cy = 86;
+    var x0 = cx - sw / 2, y0 = cy - sh / 2;
+    var isGen = r.modo === 'generico' && !r.hwConfig;
+    var wheelRects = [];
+    if (!isGen) {
+      if (drv === '4wd' || drv === '2wd-dianteira') {
+        wheelRects.push('<rect x="' + (x0 - 10) + '" y="' + (y0 + 6) + '" width="8" height="22" rx="1.5" fill="none" stroke="#FF5A1F" stroke-width="2"/>');
+        wheelRects.push('<rect x="' + (x0 + sw + 2) + '" y="' + (y0 + 6) + '" width="8" height="22" rx="1.5" fill="none" stroke="#FF5A1F" stroke-width="2"/>');
+      }
+      if (drv === '4wd' || drv === '2wd-traseira') {
+        wheelRects.push('<rect x="' + (x0 - 10) + '" y="' + (y0 + sh - 28) + '" width="8" height="22" rx="1.5" fill="none" stroke="#FF5A1F" stroke-width="2"/>');
+        wheelRects.push('<rect x="' + (x0 + sw + 2) + '" y="' + (y0 + sh - 28) + '" width="8" height="22" rx="1.5" fill="none" stroke="#FF5A1F" stroke-width="2"/>');
+      }
+    }
+    var senSvg = sens.slice(0, 8).map(function (s) {
+      var sx = cx + ((Number(s.lat) || 0) / 30) * (sw * 0.5);
+      var sy = cy - ((Number(s.fwd) || 20) / 30) * (sh * 0.48);
+      return '<circle cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="3.4" fill="#38BDF8"/>';
+    }).join('');
+    var subTxt = isGen
+      ? (escHtml(r.arquivoCodigo || 'codigo.ino') + ' · Só Código')
+      : (Math.round(d.largura || 150) + '×' + Math.round(d.comprimento || 170) + '×' + Math.round(d.altura || 75) + ' mm · ' + sens.length + ' sens.');
+    return '<div class="cat-foto"><svg viewBox="0 0 320 180" fill="none">' +
+      '<rect width="320" height="180" fill="#07111e"/>' +
+      '<g opacity="0.16" stroke="#38BDF8" stroke-width="0.6">' +
+      '<line x1="0" y1="45" x2="320" y2="45"/><line x1="0" y1="90" x2="320" y2="90"/><line x1="0" y1="135" x2="320" y2="135"/>' +
+      '<line x1="80" y1="0" x2="80" y2="180"/><line x1="160" y1="0" x2="160" y2="180"/><line x1="240" y1="0" x2="240" y2="180"/>' +
+      '</g>' +
+      (isGen
+        ? '<rect x="86" y="34" width="148" height="86" rx="4" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="5 3"/><text x="160" y="82" text-anchor="middle" fill="#e2e8f0" font-size="13" font-family="monospace">{ .ino }</text>'
+        : '<rect x="' + x0 + '" y="' + y0 + '" width="' + sw + '" height="' + sh + '" rx="3" stroke="#38BDF8" stroke-width="2" fill="#0d1d33"/>' + wheelRects.join('') + senSvg) +
+      '<text x="160" y="164" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">' + subTxt + '</text>' +
+      '</svg></div>';
+  }
+
   function renderCat(catId) {
     var c = categorias.find(function (x) { return x.id === catId; });
     if (!c) return;
@@ -1828,10 +2045,10 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
             '<span class="robo-3d-hint">3D · Arraste para girar</span>' +
             '<div class="robo-3d-status">Carregando modelo 3D...</div>' +
           '</div>'
-        : '<div class="cat-foto"><svg viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="currentColor" fill-opacity=".05"/><rect x="95" y="45" width="130" height="80" stroke="currentColor" stroke-width="3"/><circle cx="115" cy="135" r="14" stroke="currentColor" stroke-width="3"/><circle cx="205" cy="135" r="14" stroke="currentColor" stroke-width="3"/><text x="160" y="90" text-anchor="middle" fill="currentColor" font-size="13" font-family="monospace">' + escHtml(r.nome) + '</text></svg></div>';
+        : renderRobotSkeletonThumbSvg(r);
 
       var extraDownloads = Array.isArray(r.extraDownloads) ? r.extraDownloads : [];
-      var totalModelFiles = (hasStlFiles ? r.stlFiles.length : 1) + extraDownloads.length;
+      var totalModelFiles = (hasStlFiles ? r.stlFiles.length : (r.stl ? 1 : 0)) + extraDownloads.length;
       var stlPopHtml = '<div class="robo-acao-wrap">' +
         '<button type="button" class="robo-acao-btn" data-pop-btn="stl" title="Ver arquivos 3D">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>' +
@@ -1887,7 +2104,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         : '';
 
       return '<article class="card robo-card ' + c.classe + '" data-robo-idx="' + idx + '">' +
-        '<div class="meta"><span>' + String(idx + 1).padStart(2, '0') + '</span></div>' +
+        '<div class="meta"><span>' + String(idx + 1).padStart(2, '0') + (r.codigo ? ' · ' + escHtml(r.codigo) : '') + '</span><button type="button" class="robo-edit-btn" data-edit-robo="' + idx + '" title="Editar esqueleto, arquivos ou dados na Oficina">⚙ Oficina</button></div>' +
         capaHtml +
         '<div class="titulo-linha"><h3>' + escHtml(r.nome) + '</h3><span class="mono" style="font-size:12px">' + escHtml(r.peso) + '</span></div>' +
         '<p class="robo-notas" title="' + escHtml(r.info || '') + '">' + escHtml(r.info || '') + '</p>' +
@@ -2327,6 +2544,12 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   });
 
   robosGrid.addEventListener('click', function (e) {
+    var editBtn = e.target.closest('[data-edit-robo]');
+    if (editBtn) {
+      hideAllHoverPops();
+      openOficinaModal(Number(editBtn.getAttribute('data-edit-robo')));
+      return;
+    }
     var popBtn = e.target.closest('[data-pop-btn]');
     if (popBtn) {
       hideAllHoverPops();
@@ -2832,8 +3055,593 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 
   var dlgCat = document.getElementById('dlgCat'), dlgRobo = document.getElementById('dlgRobo');
   document.getElementById('fecharCat').addEventListener('click', function () { dlgCat.close(); });
-  document.getElementById('btnAddRobo').addEventListener('click', function () { dlgRobo.showModal(); });
   document.getElementById('fecharRobo').addEventListener('click', function () { dlgRobo.close(); });
+
+  // ==================== OFICINA DE ROBÔ · BANCADA CAD 3 COLUNAS (OPÇÃO C) ====================
+  var ofState = {
+    editIdx: -1,
+    modo: 'oficina',
+    view: '3d',
+    yaw: -0.62,
+    pitch: 0.48,
+    largura: 150,
+    comprimento: 170,
+    altura: 75,
+    peso: 380,
+    driveId: '2wd-traseira',
+    motorId: 'tt200',
+    sensors: [],
+    stlName: '',
+    stlFiles: null,
+    stlBuffer: null,
+    arquivoCodigo: '',
+    customCode: '',
+    fotos: [],
+    dragSenIdx: -1
+  };
+
+  var ofEls = {
+    titulo: document.getElementById('ofTitulo'),
+    nome: document.getElementById('ofNome'),
+    codigo: document.getElementById('ofCodigo'),
+    pesoBadge: document.getElementById('ofPesoBadge'),
+    wbPane: document.getElementById('ofWorkbenchPane'),
+    genPane: document.getElementById('ofGenericPane'),
+    numLarg: document.getElementById('ofNumLarg'),
+    rngLarg: document.getElementById('ofRngLarg'),
+    numComp: document.getElementById('ofNumComp'),
+    rngComp: document.getElementById('ofRngComp'),
+    numAlt: document.getElementById('ofNumAlt'),
+    rngAlt: document.getElementById('ofRngAlt'),
+    numPeso: document.getElementById('ofNumPeso'),
+    rngPeso: document.getElementById('ofRngPeso'),
+    weightFill: document.getElementById('ofWeightFill'),
+    stlName: document.getElementById('ofStlName'),
+    inoName: document.getElementById('ofInoName'),
+    fotosName: document.getElementById('ofFotosName'),
+    fileStl: document.getElementById('ofFileStl'),
+    fileIno: document.getElementById('ofFileIno'),
+    fileFotos: document.getElementById('ofFileFotos'),
+    canvas3d: document.getElementById('ofCanvas3d'),
+    canvas2d: document.getElementById('ofCanvas2d'),
+    stlStage: document.getElementById('ofStlStage'),
+    stlEmpty: document.getElementById('ofStlEmpty'),
+    stageHint: document.getElementById('ofStageHint'),
+    info: document.getElementById('ofInfo'),
+    sensorList: document.getElementById('ofSensorList'),
+    senCount: document.getElementById('ofSenCount'),
+    genPeso: document.getElementById('ofGenPeso'),
+    genArq: document.getElementById('ofGenArq'),
+    genInfo: document.getElementById('ofGenInfo'),
+    genCodigo: document.getElementById('ofGenCodigo')
+  };
+
+  function parseMaxWeightG(pesoStr) {
+    var m = String(pesoStr || '500').match(/(\d+(?:\.\d+)?)/);
+    var v = m ? Number(m[1]) : 500;
+    if (/kg/i.test(String(pesoStr || '')) && v < 30) v *= 1000;
+    return v > 0 ? v : 500;
+  }
+
+  function nextFreeOficinaPin(typeId) {
+    var used = {};
+    ofState.sensors.forEach(function (s) { used[s.pin] = true; });
+    var isIr = typeId === 'tcrt5000' || typeId === 'qtr1a';
+    var pool = isIr
+      ? ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7']
+      : ['D12', 'D7', 'D8', 'D13', 'D4', 'D3', 'D2'];
+    for (var i = 0; i < pool.length; i++) {
+      if (!used[pool[i]]) return pool[i];
+    }
+    return isIr ? 'A0' : 'D12';
+  }
+
+  function applyOficinaPreset(presetName) {
+    if (presetName === 'linha') {
+      ofState.sensors = [
+        { typeId: 'tcrt5000', pin: 'A0', mode: 'analog', fwd: 22, lat: -16, angleDeg: 0 },
+        { typeId: 'tcrt5000', pin: 'A1', mode: 'analog', fwd: 24, lat: 0, angleDeg: 0 },
+        { typeId: 'tcrt5000', pin: 'A2', mode: 'analog', fwd: 22, lat: 16, angleDeg: 0 }
+      ];
+    } else if (presetName === 'v') {
+      ofState.sensors = [
+        { typeId: 'tcrt5000', pin: 'A0', mode: 'analog', fwd: 18, lat: -18, angleDeg: 0 },
+        { typeId: 'tcrt5000', pin: 'A1', mode: 'analog', fwd: 26, lat: 0, angleDeg: 0 },
+        { typeId: 'tcrt5000', pin: 'A2', mode: 'analog', fwd: 18, lat: 18, angleDeg: 0 }
+      ];
+    } else if (presetName === 'leque') {
+      var irs = ofState.sensors.filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; });
+      if (!irs.length) {
+        irs = [
+          { typeId: 'tcrt5000', pin: 'A0', mode: 'analog', fwd: 22, lat: -15, angleDeg: 0 },
+          { typeId: 'tcrt5000', pin: 'A1', mode: 'analog', fwd: 24, lat: 0, angleDeg: 0 },
+          { typeId: 'tcrt5000', pin: 'A2', mode: 'analog', fwd: 22, lat: 15, angleDeg: 0 }
+        ];
+      }
+      ofState.sensors = irs.concat([
+        { typeId: 'hcsr04', pin: 'D12', mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 },
+        { typeId: 'hcsr04', pin: 'D7', mode: 'pulse', fwd: 18, lat: -14, angleDeg: -66 },
+        { typeId: 'hcsr04', pin: 'D8', mode: 'pulse', fwd: 18, lat: 14, angleDeg: 66 }
+      ]);
+    }
+    syncOficinaUI();
+  }
+
+  function drawOficina3d() {
+    var cv = ofEls.canvas3d;
+    if (!cv || ofEls.wbPane.hidden || ofState.view !== '3d') return;
+    var w = cv.width = cv.clientWidth || 540;
+    var h = cv.height = cv.clientHeight || 420;
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle CAD grid background
+    ctx.fillStyle = '#07111e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.lineWidth = 1;
+    for (var gx = 0; gx < w; gx += 28) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+    for (var gy = 0; gy < h; gy += 28) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+    var L = ofState.largura, C = ofState.comprimento, A = ofState.altura;
+    var maxDim = Math.max(L, C, A, 160);
+    var scale = Math.min(w, h) * 0.48 / maxDim;
+    var cyaw = Math.cos(ofState.yaw), syaw = Math.sin(ofState.yaw);
+    var cpitch = Math.cos(ofState.pitch), spitch = Math.sin(ofState.pitch);
+    var cxScreen = w * 0.5, cyScreen = h * 0.54;
+
+    function proj(px, py, pz) {
+      // px: width (X), py: height up (Y), pz: length forward (Z)
+      var rx = px * cyaw - pz * syaw;
+      var rz = px * syaw + pz * cyaw;
+      var ry = py * cpitch - rz * spitch;
+      return { x: cxScreen + rx * scale, y: cyScreen - ry * scale, z: rz };
+    }
+
+    function drawBox(x0, x1, y0, y1, z0, z1, strokeCol, fillCol, lw) {
+      var pts = [
+        proj(x0, y0, z0), proj(x1, y0, z0), proj(x1, y0, z1), proj(x0, y0, z1),
+        proj(x0, y1, z0), proj(x1, y1, z0), proj(x1, y1, z1), proj(x0, y1, z1)
+      ];
+      if (fillCol) {
+        ctx.fillStyle = fillCol;
+        ctx.beginPath();
+        ctx.moveTo(pts[4].x, pts[4].y); ctx.lineTo(pts[5].x, pts[5].y); ctx.lineTo(pts[6].x, pts[6].y); ctx.lineTo(pts[7].x, pts[7].y);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lw || 1.6;
+      [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]].forEach(function (e) {
+        ctx.beginPath(); ctx.moveTo(pts[e[0]].x, pts[e[0]].y); ctx.lineTo(pts[e[1]].x, pts[e[1]].y); ctx.stroke();
+      });
+    }
+
+    var hx = L * 0.5, hz = C * 0.5;
+    // Main chassis frame
+    drawBox(-hx, hx, 12, 12 + A, -hz, hz, '#38BDF8', 'rgba(56, 189, 248, 0.08)', 1.8);
+    // Inner PCB plate
+    drawBox(-hx * 0.55, hx * 0.55, 16, 22, -hz * 0.45, hz * 0.45, 'rgba(56, 189, 248, 0.55)', 'rgba(16, 185, 129, 0.14)', 1.2);
+
+    // Wheels (back z-, front z+)
+    var wLen = Math.min(54, C * 0.3), wThick = 16, wH = 38;
+    var drv = ofState.driveId;
+    var wheelPairs = [];
+    if (drv === '4wd' || drv === '2wd-traseira') wheelPairs.push(-hz * 0.58);
+    if (drv === '4wd' || drv === '2wd-dianteira') wheelPairs.push(hz * 0.52);
+    wheelPairs.forEach(function (wz) {
+      drawBox(-hx - wThick - 2, -hx - 2, 0, wH, wz - wLen * 0.5, wz + wLen * 0.5, '#FF5A1F', 'rgba(255, 90, 31, 0.22)', 1.8);
+      drawBox(hx + 2, hx + wThick + 2, 0, wH, wz - wLen * 0.5, wz + wLen * 0.5, '#FF5A1F', 'rgba(255, 90, 31, 0.22)', 1.8);
+    });
+
+    // Sensors + FOV cones
+    ofState.sensors.forEach(function (s) {
+      var sx = (Number(s.lat) || 0) / 30 * (hx * 0.92);
+      var sz = (Number(s.fwd) || 20) / 30 * (hz * 0.95);
+      var sy = 20;
+      var p = proj(sx, sy, sz);
+      var isDist = s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80';
+      if (isDist) {
+        var ang = ((Number(s.angleDeg) || 0) * Math.PI) / 180;
+        var coneLen = 68;
+        var dx = Math.sin(ang) * coneLen, dz = Math.cos(ang) * coneLen;
+        var c1 = proj(sx + dx - Math.cos(ang) * 16, sy, sz + dz + Math.sin(ang) * 16);
+        var c2 = proj(sx + dx + Math.cos(ang) * 16, sy, sz + dz - Math.sin(ang) * 16);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = s.typeId === 'bumper' ? '#F59E0B' : '#38BDF8';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 9.5px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(s.pin, p.x, p.y - 8);
+    });
+
+    // CAD Dimension callout lines
+    function dimLine(p1, p2, label) {
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, (p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5 - 6);
+    }
+    dimLine(proj(-hx, 0, hz + 26), proj(hx, 0, hz + 26), L + ' mm');
+    dimLine(proj(hx + 28, 0, -hz), proj(hx + 28, 0, hz), C + ' mm');
+    dimLine(proj(hx + 24, 12, hz), proj(hx + 24, 12 + A, hz), A + ' mm');
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 10.5px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('FRENTE ▲ (+Z)', 12, 18);
+  }
+
+  function drawOficina2d() {
+    var cv = ofEls.canvas2d;
+    if (!cv || ofEls.wbPane.hidden || ofState.view !== '2d') return;
+    var w = cv.width = cv.clientWidth || 540;
+    var h = cv.height = cv.clientHeight || 420;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#07111e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    for (var gx = 0; gx < w; gx += 26) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+    for (var gy = 0; gy < h; gy += 26) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+    var scale = Math.min(w, h) * 0.52 / Math.max(ofState.largura, ofState.comprimento, 160);
+    var rw = ofState.largura * scale, rh = ofState.comprimento * scale;
+    var cx = w * 0.5, cy = h * 0.5;
+    var x0 = cx - rw * 0.5, y0 = cy - rh * 0.5;
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2;
+    ctx.fillRect(x0, y0, rw, rh);
+    ctx.strokeRect(x0, y0, rw, rh);
+
+    var wH = rh * 0.28, wW = 12;
+    var drv = ofState.driveId;
+    ctx.strokeStyle = '#FF5A1F';
+    ctx.fillStyle = 'rgba(255, 90, 31, 0.25)';
+    if (drv === '4wd' || drv === '2wd-dianteira') {
+      ctx.fillRect(x0 - wW - 3, y0 + rh * 0.14, wW, wH); ctx.strokeRect(x0 - wW - 3, y0 + rh * 0.14, wW, wH);
+      ctx.fillRect(x0 + rw + 3, y0 + rh * 0.14, wW, wH); ctx.strokeRect(x0 + rw + 3, y0 + rh * 0.14, wW, wH);
+    }
+    if (drv === '4wd' || drv === '2wd-traseira') {
+      ctx.fillRect(x0 - wW - 3, y0 + rh * 0.58, wW, wH); ctx.strokeRect(x0 - wW - 3, y0 + rh * 0.58, wW, wH);
+      ctx.fillRect(x0 + rw + 3, y0 + rh * 0.58, wW, wH); ctx.strokeRect(x0 + rw + 3, y0 + rh * 0.58, wW, wH);
+    }
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 10.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('▲ FRENTE · ' + ofState.largura + ' × ' + ofState.comprimento + ' mm', cx, y0 - 14);
+
+    ofState.sensors.forEach(function (s, idx) {
+      var px = cx + ((Number(s.lat) || 0) / 30) * (rw * 0.5);
+      var py = cy - ((Number(s.fwd) || 20) / 30) * (rh * 0.5);
+      s._px = px; s._py = py;
+      var isDist = s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80';
+      if (isDist) {
+        var rAng = -Math.PI / 2 + ((Number(s.angleDeg) || 0) * Math.PI) / 180;
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 64, rAng - 0.25, rAng + 0.25); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = idx === ofState.dragSenIdx ? '#FF5A1F' : (s.typeId === 'bumper' ? '#F59E0B' : '#38BDF8');
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#07111e'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#e2e8f0'; ctx.font = '700 9.5px monospace';
+      ctx.fillText(s.pin, px, py - 11);
+    });
+  }
+
+  function syncOficinaUI() {
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    var maxW = parseMaxWeightG(c && c.peso);
+    var pct = Math.min(100, Math.round((ofState.peso / maxW) * 100));
+    var over = ofState.peso > maxW;
+
+    ofEls.pesoBadge.textContent = ofState.peso + ' g / ' + maxW + ' g';
+    ofEls.pesoBadge.classList.toggle('over', over);
+    ofEls.weightFill.style.width = pct + '%';
+    ofEls.weightFill.classList.toggle('over', over);
+
+    ofEls.numLarg.value = ofState.largura; ofEls.rngLarg.value = ofState.largura;
+    ofEls.numComp.value = ofState.comprimento; ofEls.rngComp.value = ofState.comprimento;
+    ofEls.numAlt.value = ofState.altura; ofEls.rngAlt.value = ofState.altura;
+    ofEls.numPeso.value = ofState.peso; ofEls.rngPeso.value = ofState.peso;
+    ofEls.genPeso.value = ofState.peso + ' g';
+
+    var isGen = ofState.modo === 'generico';
+    document.querySelectorAll('[data-of-mode]').forEach(function (b) {
+      b.classList.toggle('ativo', b.getAttribute('data-of-mode') === ofState.modo);
+    });
+    ofEls.wbPane.hidden = isGen;
+    ofEls.genPane.hidden = !isGen;
+
+    document.querySelectorAll('[data-of-view]').forEach(function (b) {
+      b.classList.toggle('ativo', b.getAttribute('data-of-view') === ofState.view);
+    });
+    ofEls.canvas3d.hidden = ofState.view !== '3d';
+    ofEls.canvas2d.hidden = ofState.view !== '2d';
+    ofEls.stlStage.hidden = ofState.view !== 'stl';
+    ofEls.stlEmpty.hidden = Boolean(ofState.stlBuffer || (ofState.stlFiles && ofState.stlFiles.length));
+
+    document.querySelectorAll('[data-of-drive]').forEach(function (b) {
+      b.classList.toggle('ativo', b.getAttribute('data-of-drive') === ofState.driveId);
+    });
+    document.querySelectorAll('[data-of-motor]').forEach(function (b) {
+      b.classList.toggle('ativo', b.getAttribute('data-of-motor') === ofState.motorId);
+    });
+
+    ofEls.stlName.textContent = ofState.stlName || 'Nenhum .stl (usa esqueleto CAD)';
+    ofEls.inoName.textContent = ofState.arquivoCodigo || 'Template da categoria';
+    ofEls.fotosName.textContent = ofState.fotos.length ? (ofState.fotos.length + ' foto(s) anexada(s)') : 'Nenhuma foto anexada';
+    ofEls.senCount.textContent = String(ofState.sensors.length);
+
+    ofEls.sensorList.innerHTML = ofState.sensors.map(function (s, idx) {
+      var isDist = s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80';
+      var lbl = s.typeId === 'bumper' ? 'BMP' : (isDist ? 'US' : 'IR');
+      var angBtn = isDist ? '<button type="button" data-of-srot="' + idx + '" title="Girar ângulo">' + (s.angleDeg || 0) + '°</button>' : '';
+      return '<div class="of-sensor-item"><span>' + lbl + ' · <b>' + escHtml(s.pin) + '</b></span>' +
+        '<div style="display:flex;gap:3px">' + angBtn + '<button type="button" data-of-sdel="' + idx + '" title="Remover">×</button></div></div>';
+    }).join('');
+
+    drawOficina3d();
+    drawOficina2d();
+  }
+
+  function openOficinaModal(editIdx) {
+    var c = categorias.find(function (x) { return x.id === activeCatId; });
+    if (!c) return;
+    var r = (typeof editIdx === 'number' && editIdx >= 0) ? c.robos[editIdx] : null;
+    ofState.editIdx = r ? editIdx : -1;
+    var catHw = defaultHwForCategory(c.id);
+
+    if (r) {
+      ofEls.titulo.textContent = 'Editar na Oficina · ' + r.nome;
+      ofState.modo = r.modo || ((r.semCodigo === false && !r.dimensoes && !r.hwConfig) ? 'generico' : 'oficina');
+      ofEls.nome.value = r.nome || '';
+      ofEls.codigo.value = r.codigo || '';
+      ofState.peso = parseMaxWeightG(r.peso || '380 g');
+      ofState.largura = (r.dimensoes && Number(r.dimensoes.largura)) || 150;
+      ofState.comprimento = (r.dimensoes && Number(r.dimensoes.comprimento)) || 170;
+      ofState.altura = (r.dimensoes && Number(r.dimensoes.altura)) || 75;
+      var rh = r.hwConfig || (r.codigos && r.codigos[0] && r.codigos[0].hwConfig) || {};
+      ofState.driveId = rh.driveId || catHw.driveId;
+      ofState.motorId = rh.motorId || catHw.motorId;
+      ofState.sensors = Array.isArray(rh.sensors) && rh.sensors.length
+        ? rh.sensors.map(function (s) { return Object.assign({}, s); })
+        : [
+            { typeId: 'tcrt5000', pin: 'A0', mode: 'analog', fwd: 22, lat: -15, angleDeg: 0 },
+            { typeId: 'tcrt5000', pin: 'A1', mode: 'analog', fwd: 24, lat: 0, angleDeg: 0 },
+            { typeId: 'tcrt5000', pin: 'A2', mode: 'analog', fwd: 22, lat: 15, angleDeg: 0 }
+          ];
+      ofState.stlName = r.stl || '';
+      ofState.stlFiles = Array.isArray(r.stlFiles) ? r.stlFiles.slice() : null;
+      ofState.stlBuffer = null;
+      ofState.arquivoCodigo = r.arquivoCodigo || '';
+      ofState.customCode = (r.codigos && r.codigos[0] && r.codigos[0].codigo) || '';
+      ofState.fotos = Array.isArray(r.fotos) ? r.fotos.slice() : [];
+      ofEls.info.value = r.info || '';
+    } else {
+      ofEls.titulo.textContent = 'Oficina de Robô · Novo Projeto';
+      ofState.modo = 'oficina';
+      ofEls.nome.value = '';
+      ofEls.codigo.value = 'ROB-' + (c.sigla || 'RS').toUpperCase() + '-' + String(c.robos.length + 1).padStart(2, '0');
+      ofState.peso = Math.min(380, Math.round(parseMaxWeightG(c.peso) * 0.78));
+      ofState.largura = 150; ofState.comprimento = 170; ofState.altura = 75;
+      ofState.driveId = catHw.driveId;
+      ofState.motorId = catHw.motorId;
+      ofState.sensors = [
+        { typeId: 'tcrt5000', pin: 'A0', mode: 'analog', fwd: 22, lat: -15, angleDeg: 0 },
+        { typeId: 'tcrt5000', pin: 'A1', mode: 'analog', fwd: 24, lat: 0, angleDeg: 0 },
+        { typeId: 'tcrt5000', pin: 'A2', mode: 'analog', fwd: 22, lat: 15, angleDeg: 0 }
+      ];
+      if (c.id === 'sumo-3kg' || c.id === 'resgate') {
+        ofState.sensors.push({ typeId: 'hcsr04', pin: 'D12', mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
+      }
+      ofState.stlName = '';
+      ofState.stlFiles = null;
+      ofState.stlBuffer = null;
+      ofState.arquivoCodigo = '';
+      ofState.customCode = '';
+      ofState.fotos = [];
+      ofEls.info.value = '';
+    }
+    ofState.view = '3d';
+    ofEls.genArq.value = ofState.arquivoCodigo || 'robo_v1.ino';
+    ofEls.genInfo.value = ofEls.info.value;
+    ofEls.genCodigo.value = ofState.customCode;
+    dlgRobo.showModal();
+    syncOficinaUI();
+  }
+
+  document.getElementById('btnAddRobo').addEventListener('click', function () { openOficinaModal(-1); });
+
+  dlgRobo.addEventListener('click', function (e) {
+    var modeBtn = e.target.closest('[data-of-mode]');
+    if (modeBtn) { ofState.modo = modeBtn.getAttribute('data-of-mode'); syncOficinaUI(); return; }
+    var viewBtn = e.target.closest('[data-of-view]');
+    if (viewBtn) {
+      ofState.view = viewBtn.getAttribute('data-of-view');
+      syncOficinaUI();
+      if (ofState.view === 'stl' && window.__rsOficinaStlPreview) {
+        if (ofState.stlBuffer) window.__rsOficinaStlPreview(ofState.stlBuffer, ofState.stlName);
+        else if (ofState.stlFiles && ofState.stlFiles[0] && window.__rsOficinaStlUrl) window.__rsOficinaStlUrl(ofState.stlFiles[0]);
+      }
+      return;
+    }
+    var drvBtn = e.target.closest('[data-of-drive]');
+    if (drvBtn) { ofState.driveId = drvBtn.getAttribute('data-of-drive'); syncOficinaUI(); return; }
+    var motBtn = e.target.closest('[data-of-motor]');
+    if (motBtn) { ofState.motorId = motBtn.getAttribute('data-of-motor'); syncOficinaUI(); return; }
+    var addBtn = e.target.closest('[data-of-add]');
+    if (addBtn) {
+      var tId = addBtn.getAttribute('data-of-add');
+      var spec = catalog.SENSORS.find(function (x) { return x.id === tId; }) || { defaultMode: 'analog' };
+      ofState.sensors.push({
+        typeId: tId,
+        pin: nextFreeOficinaPin(tId),
+        mode: spec.defaultMode || 'analog',
+        fwd: tId === 'bumper' ? 25 : 22,
+        lat: (ofState.sensors.length % 3 - 1) * 14,
+        angleDeg: 0
+      });
+      syncOficinaUI();
+      return;
+    }
+    var preBtn = e.target.closest('[data-of-preset]');
+    if (preBtn) { applyOficinaPreset(preBtn.getAttribute('data-of-preset')); return; }
+    var sDel = e.target.closest('[data-of-sdel]');
+    if (sDel) { ofState.sensors.splice(Number(sDel.getAttribute('data-of-sdel')), 1); syncOficinaUI(); return; }
+    var sRot = e.target.closest('[data-of-srot]');
+    if (sRot) {
+      var si = Number(sRot.getAttribute('data-of-srot'));
+      var cyc = [-66, -45, 0, 45, 66, 90, -90];
+      var curA = Math.round(Number(ofState.sensors[si].angleDeg) || 0);
+      var ni = (cyc.indexOf(curA) + 1) % cyc.length;
+      ofState.sensors[si].angleDeg = cyc[ni];
+      syncOficinaUI();
+    }
+  });
+
+  function bindDimPair(numEl, rngEl, field) {
+    function upd(val) {
+      ofState[field] = Math.max(Number(numEl.min) || 10, Math.min(Number(numEl.max) || 5000, Number(val) || 0));
+      syncOficinaUI();
+    }
+    numEl.addEventListener('input', function () { upd(numEl.value); });
+    rngEl.addEventListener('input', function () { upd(rngEl.value); });
+  }
+  bindDimPair(ofEls.numLarg, ofEls.rngLarg, 'largura');
+  bindDimPair(ofEls.numComp, ofEls.rngComp, 'comprimento');
+  bindDimPair(ofEls.numAlt, ofEls.rngAlt, 'altura');
+  bindDimPair(ofEls.numPeso, ofEls.rngPeso, 'peso');
+  ofEls.genPeso.addEventListener('input', function () {
+    var v = parseMaxWeightG(ofEls.genPeso.value);
+    if (v > 0) ofState.peso = v;
+  });
+
+  // Drag to orbit on Esqueleto 3D canvas
+  (function () {
+    var dragging = false, lx = 0, ly = 0;
+    ofEls.canvas3d.addEventListener('pointerdown', function (e) { dragging = true; lx = e.clientX; ly = e.clientY; ofEls.canvas3d.setPointerCapture(e.pointerId); });
+    ofEls.canvas3d.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      ofState.yaw += (e.clientX - lx) * 0.012;
+      ofState.pitch = Math.max(-1.1, Math.min(1.25, ofState.pitch + (e.clientY - ly) * 0.01));
+      lx = e.clientX; ly = e.clientY;
+      drawOficina3d();
+    });
+    ofEls.canvas3d.addEventListener('pointerup', function () { dragging = false; });
+    ofEls.canvas3d.addEventListener('pointercancel', function () { dragging = false; });
+  })();
+
+  // Drag sensors on Raio-X 2D canvas
+  (function () {
+    ofEls.canvas2d.addEventListener('pointerdown', function (e) {
+      var rect = ofEls.canvas2d.getBoundingClientRect();
+      var x = e.clientX - rect.left, y = e.clientY - rect.top;
+      for (var i = ofState.sensors.length - 1; i >= 0; i--) {
+        var s = ofState.sensors[i];
+        if (Math.hypot(x - (s._px || -99), y - (s._py || -99)) <= 14) {
+          ofState.dragSenIdx = i;
+          ofEls.canvas2d.setPointerCapture(e.pointerId);
+          drawOficina2d();
+          break;
+        }
+      }
+    });
+    ofEls.canvas2d.addEventListener('pointermove', function (e) {
+      if (ofState.dragSenIdx < 0) return;
+      var rect = ofEls.canvas2d.getBoundingClientRect();
+      var w = ofEls.canvas2d.width, h = ofEls.canvas2d.height;
+      var scale = Math.min(w, h) * 0.52 / Math.max(ofState.largura, ofState.comprimento, 160);
+      var rw = ofState.largura * scale, rh = ofState.comprimento * scale;
+      var nx = ((e.clientX - rect.left) - w * 0.5) / (rw * 0.5);
+      var ny = -((e.clientY - rect.top) - h * 0.5) / (rh * 0.5);
+      var s = ofState.sensors[ofState.dragSenIdx];
+      s.lat = Math.round(Math.max(-28, Math.min(28, nx * 30)));
+      s.fwd = Math.round(Math.max(-28, Math.min(30, ny * 30)));
+      drawOficina2d();
+    });
+    function stopDrag() { if (ofState.dragSenIdx >= 0) { ofState.dragSenIdx = -1; drawOficina2d(); } }
+    ofEls.canvas2d.addEventListener('pointerup', stopDrag);
+    ofEls.canvas2d.addEventListener('pointercancel', stopDrag);
+  })();
+
+  // Upload triggers (Oficina & Genérico share file inputs)
+  document.getElementById('ofBtnStl').addEventListener('click', function () { ofEls.fileStl.click(); });
+  document.getElementById('ofGenBtnStl').addEventListener('click', function () { ofEls.fileStl.click(); });
+  document.getElementById('ofBtnIno').addEventListener('click', function () { ofEls.fileIno.click(); });
+  document.getElementById('ofGenBtnIno').addEventListener('click', function () { ofEls.fileIno.click(); });
+  document.getElementById('ofBtnFotos').addEventListener('click', function () { ofEls.fileFotos.click(); });
+  document.getElementById('ofGenBtnFotos').addEventListener('click', function () { ofEls.fileFotos.click(); });
+
+  ofEls.fileStl.addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    ofState.stlName = f.name;
+    var rd = new FileReader();
+    rd.onload = function () {
+      ofState.stlBuffer = rd.result;
+      var blobUrl = URL.createObjectURL(f);
+      ofState.stlFiles = [{ label: 'Chassi', file: f.name, url: blobUrl }];
+      if (f.size <= 220000) {
+        var r2 = new FileReader();
+        r2.onload = function () { ofState.stlFiles = [{ label: 'Chassi', file: f.name, url: r2.result }]; };
+        r2.readAsDataURL(f);
+      }
+      ofState.view = 'stl';
+      syncOficinaUI();
+      if (window.__rsOficinaStlPreview) window.__rsOficinaStlPreview(ofState.stlBuffer, f.name);
+    };
+    rd.readAsArrayBuffer(f);
+    this.value = '';
+  });
+
+  ofEls.fileIno.addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    ofState.arquivoCodigo = f.name;
+    ofEls.genArq.value = f.name;
+    var rd = new FileReader();
+    rd.onload = function () {
+      ofState.customCode = String(rd.result || '');
+      ofEls.genCodigo.value = ofState.customCode;
+      syncOficinaUI();
+    };
+    rd.readAsText(f);
+    this.value = '';
+  });
+
+  ofEls.fileFotos.addEventListener('change', function () {
+    var list = Array.prototype.slice.call(this.files || []).slice(0, 4);
+    list.forEach(function (f) {
+      var rd = new FileReader();
+      rd.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var maxW = 480;
+          var sc = img.width > maxW ? (maxW / img.width) : 1;
+          var cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * sc);
+          cv.height = Math.round(img.height * sc);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          ofState.fotos.push({ label: f.name, file: f.name, url: cv.toDataURL('image/jpeg', 0.72) });
+          syncOficinaUI();
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    });
+    this.value = '';
+  });
 
   document.getElementById('formCat').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -2854,16 +3662,53 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     e.preventDefault();
     var c = categorias.find(function (x) { return x.id === activeCatId; });
     if (!c) return;
-    var fd = new FormData(e.target);
-    var novoRobo = {
-      nome: fd.get('nome'), codigo: fd.get('codigo'), peso: fd.get('peso'),
-      stl: fd.get('stl'), arquivoCodigo: fd.get('arquivoCodigo'), info: fd.get('info')
+    var nome = ofEls.nome.value.trim();
+    if (!nome) return;
+    var isGen = ofState.modo === 'generico';
+    var catHw = defaultHwForCategory(c.id);
+    var hwCfg = {
+      driveId: ofState.driveId,
+      driveCustomized: true,
+      motorId: ofState.motorId,
+      batteryId: catHw.batteryId,
+      sensorsCustomized: true,
+      sensors: ofState.sensors.map(function (s) { return Object.assign({}, s); })
     };
-    ensureRobotCodigos(c.id, novoRobo);
-    c.robos.push(novoRobo);
+    var arq = (isGen ? ofEls.genArq.value : ofState.arquivoCodigo).trim() || (nome.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_v1.ino');
+    var infoTxt = (isGen ? (ofEls.genInfo.value || ofEls.info.value) : ofEls.info.value).trim();
+    if (!infoTxt) {
+      infoTxt = isGen
+        ? 'Modo Genérico (código editável · esqueleto ajustável depois na Oficina)'
+        : (ofState.largura + '×' + ofState.comprimento + '×' + ofState.altura + ' mm · ' + ofState.driveId + ' · ' + ofState.sensors.length + ' sensores');
+    }
+    var customCod = (isGen ? ofEls.genCodigo.value : ofState.customCode).trim();
+    var existing = ofState.editIdx >= 0 ? c.robos[ofState.editIdx] : null;
+    var roboObj = Object.assign({}, existing || {}, {
+      nome: nome,
+      codigo: ofEls.codigo.value.trim(),
+      peso: ofState.peso + ' g',
+      modo: ofState.modo,
+      dimensoes: { largura: ofState.largura, comprimento: ofState.comprimento, altura: ofState.altura },
+      hwConfig: hwCfg,
+      stl: ofState.stlName || '',
+      arquivoCodigo: arq,
+      fotos: ofState.fotos.slice(),
+      info: infoTxt
+    });
+    if (ofState.stlFiles && ofState.stlFiles.length) roboObj.stlFiles = ofState.stlFiles;
+    ensureRobotCodigos(c.id, roboObj);
+    if (roboObj.codigos && roboObj.codigos[0]) {
+      if (customCod) {
+        roboObj.codigos[0].codigo = customCod;
+        roboObj.codigos[0].codigoOriginal = customCod;
+      }
+      roboObj.codigos[0].arquivo = arq;
+      roboObj.codigos[0].hwConfig = hwCfg;
+    }
+    if (ofState.editIdx >= 0) c.robos[ofState.editIdx] = roboObj;
+    else c.robos.push(roboObj);
     saveData(categorias);
     dlgRobo.close();
-    e.target.reset();
     renderCat(activeCatId);
   });
 
@@ -3266,6 +4111,71 @@ window.initRobostorm3DViewers = function () {
     });
   });
 };
+
+// Preview STL em tempo real na Oficina de Robô (Preview STL)
+(function () {
+  let ofEngine = null;
+  function ensureOfEngine() {
+    if (ofEngine) return ofEngine;
+    const cv = document.getElementById('ofCanvasStl');
+    const stage = document.getElementById('ofStlStage');
+    if (!cv || !stage) return null;
+    const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, 16 / 10, 0.1, 3000);
+    const controls = new OrbitControls(camera, cv);
+    controls.enableDamping = true;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.95));
+    const d1 = new THREE.DirectionalLight(0xffffff, 1.25); d1.position.set(120, 180, 140); scene.add(d1);
+    const group = new THREE.Group(); group.rotation.x = -Math.PI / 2; scene.add(group);
+    let raf = 0;
+    function resize() {
+      const w = stage.clientWidth || 540, h = stage.clientHeight || 400;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    }
+    new ResizeObserver(resize).observe(stage);
+    (function loop() { raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+    ofEngine = {
+      loadGeom(geom) {
+        while (group.children.length) group.remove(group.children[0]);
+        geom.computeVertexNormals();
+        const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color: '#1b649c', roughness: 0.42, metalness: 0.16 }));
+        group.add(mesh);
+        group.position.set(0, 0, 0); group.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(group);
+        const c = new THREE.Vector3(), sz = new THREE.Vector3();
+        box.getCenter(c); box.getSize(sz);
+        group.position.sub(c);
+        const dist = Math.max(sz.length() * 1.15, 25);
+        camera.position.set(dist * 0.78, dist * 0.58, dist * 0.78);
+        camera.near = Math.max(0.1, dist * 0.01); camera.far = dist * 20; camera.updateProjectionMatrix();
+        controls.target.set(0, 0, 0); controls.update();
+        resize();
+      }
+    };
+    return ofEngine;
+  }
+  const loader = new STLLoader();
+  window.__rsOficinaStlPreview = function (arrayBuffer) {
+    const eng = ensureOfEngine();
+    if (!eng || !arrayBuffer) return;
+    try { eng.loadGeom(loader.parse(arrayBuffer)); } catch (e) {}
+  };
+  window.__rsOficinaStlUrl = function (f) {
+    const eng = ensureOfEngine();
+    if (!eng || !f || !f.url) return;
+    const inlineB64 = window.ROBOSTORM_STL_DATA && window.ROBOSTORM_STL_DATA[f.file];
+    if (inlineB64) {
+      const bin = atob(inlineB64); const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      eng.loadGeom(loader.parse(u8.buffer));
+      return;
+    }
+    loader.load(f.url, (geom) => eng.loadGeom(geom));
+  };
+})();
 </script>
 </body>
 </html>

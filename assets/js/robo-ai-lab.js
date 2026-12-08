@@ -930,7 +930,7 @@
       ? ensureSensorSetForHybrid(baseSensorsSpec, preset, Boolean(freedom.addSensors))
       : baseSensorsSpec;
     var eliteSensorsSpec = (allowSensorPos && Array.isArray(optsF.eliteSensors) && optsF.eliteSensors.length)
-      ? cloneSensorSpecs(optsF.eliteSensors)
+      ? (allowHybrid ? ensureSensorSetForHybrid(cloneSensorSpecs(optsF.eliteSensors), preset, Boolean(freedom.addSensors)) : cloneSensorSpecs(optsF.eliteSensors))
       : hybridBaseSensors;
     var baseDriveId = (hwCfg && hwCfg.driveId) || '2wd-traseira';
     var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
@@ -2237,6 +2237,7 @@
         return;
       }
       if (!state.baseCodeSnapshot || state.baseCodeSnapshot !== code) {
+        var hadSnapshot = Boolean(state.baseCodeSnapshot);
         state.baseCodeSnapshot = code;
         state.evolveCode = code;
         state.lastAppliedR1Code = '';
@@ -2244,10 +2245,17 @@
         var bVec = {};
         state.params.forEach(function (p) { bVec[p.name] = p.initial; });
         state.baseVec = bVec;
-        if (!state.eliteVec) {
+        if (hadSnapshot) {
+          state.elitePool = null;
+          state.bestGenome = null;
+          state.bestSensors = null;
+          state.apiAddedSensors = false;
           state.eliteVec = Object.assign({}, bVec);
+          state.bestAiCode = code;
+        } else {
+          if (!state.eliteVec) state.eliteVec = Object.assign({}, bVec);
+          if (!state.bestAiCode) state.bestAiCode = code;
         }
-        if (!state.bestAiCode) state.bestAiCode = code;
       }
     }
 
@@ -3183,6 +3191,16 @@
     [ui.optParams, ui.optLogic, ui.optSensorPos, ui.optAddSensors, ui.optDrive].forEach(function (chk) {
       if (chk) chk.addEventListener('change', function () {
         saveFreedom();
+        if (chk === ui.optAddSensors || chk === ui.optLogic) {
+          state.bestSensors = null;
+          state.apiAddedSensors = false;
+          state.elitePool = null;
+          state.bestGenome = null;
+          if (state.liveMode && restartLiveOnPresetChange) {
+            restartLiveOnPresetChange();
+            return;
+          }
+        }
         renderUI();
       });
     });
@@ -3193,6 +3211,8 @@
       simPresetEl.addEventListener('change', function () {
         state.elitePool = null;
         state.bestGenome = null;
+        state.bestSensors = null;
+        state.apiAddedSensors = false;
         state.completed = false;
         state.maxWpReached = 0;
         state.wpTotal = 0;
