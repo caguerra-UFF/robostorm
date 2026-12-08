@@ -437,6 +437,20 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .ai-input{height:24px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:500 10.5px var(--mono);min-width:0}
 .ai-input:focus{outline:none;border-color:var(--rs-accent)}
 .ai-api-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font:500 10px var(--mono);color:var(--fraca)}
+.ai-rew-drawer{padding:6px 7px;background:var(--sup-2);border:1px solid var(--linha);border-left:2px solid var(--rs-accent);display:flex;flex-direction:column;gap:5px;border-radius:0}
+.ai-rew-drawer[hidden]{display:none}
+.ai-rew-head{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.ai-rew-presets{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.ai-rew-presets .sim-btn{height:21px;padding:0 6px;font-size:9.5px}
+.ai-rew-sec{font:700 9.5px var(--mono);text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
+.ai-rew-sec.pen{color:#F87171}
+.ai-rew-sec.rew{color:#34D399}
+.ai-rew-sec.sim{color:#38BDF8}
+.ai-rew-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+.ai-rew-item{display:grid;grid-template-columns:minmax(0,1fr) 54px 38px;align-items:center;gap:4px;font:500 9.5px var(--mono);color:var(--tinta-2)}
+.ai-rew-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-rew-item input[type="range"]{width:100%;margin:0;accent-color:var(--rs-accent);cursor:pointer;height:14px}
+.ai-rew-val{text-align:right;font:700 9.5px var(--mono);color:var(--tinta);background:var(--bg);border:1px solid var(--linha);padding:1px 3px;white-space:nowrap}
 .ai-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .ai-kpi{padding:4px 6px;background:var(--sup-2);border:1px solid var(--linha);min-width:0}
 .ai-kpi small{display:block;font:600 9.5px var(--mono);color:var(--fraca);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -926,7 +940,8 @@ match /robostorm/{allPaths=**} {
               <button type="button" class="sim-btn" id="aiBtnLive" data-ai-tip="live">▶ Treinar</button>
               <button type="button" class="sim-btn-prim" id="aiBtnTurbo5" data-ai-tip="turbo5">⚡ Turbo +5</button>
               <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1</button>
-              <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" title="Reiniciar treino">↺</button>
+              <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" data-tip="Reiniciar treino">↺</button>
+              <button type="button" class="sim-ico-btn" id="aiBtnRewards" style="width:26px;height:24px" aria-expanded="false" aria-label="Recompensas, Penalidades e Realismo" data-tip="Recompensas, Penalidades &amp; Realismo"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="12" y1="3" x2="12" y2="20"/><line x1="5" y1="7" x2="19" y2="7"/><line x1="8" y1="20" x2="16" y2="20"/><path d="M5 7l-2.5 6h5L5 7z"/><path d="M19 7l-2.5 6h5L19 7z"/></svg></button>
               <span class="ai-mode-badge" id="aiModeBadge" title="Modo de evolução ativa">Neuro → .ino</span>
             </div>
             <div class="sim-bar-group">
@@ -943,6 +958,41 @@ match /robostorm/{allPaths=**} {
             </div>
           </div>
           <div class="sim-ai-wrap">
+            <div class="ai-rew-drawer" id="aiRewardsDrawer" hidden>
+              <div class="ai-rew-head">
+                <div class="ai-rew-presets" id="aiRewPresets">
+                  <button type="button" class="sim-btn ativo" data-rew-preset="padrao">Padrão</button>
+                  <button type="button" class="sim-btn" data-rew-preset="prudente">Prudente</button>
+                  <button type="button" class="sim-btn" data-rew-preset="velocista">Velocista</button>
+                  <button type="button" class="sim-btn" data-rew-preset="zero_erros">Zero Erros</button>
+                  <button type="button" class="sim-btn" data-rew-preset="realista">Realista</button>
+                </div>
+                <button type="button" class="sim-ico-btn" id="aiRewReset" style="width:22px;height:21px" aria-label="Restaurar padrão" data-tip="Restaurar valores padrão">↺</button>
+              </div>
+              <div class="ai-rew-sec pen">Penalidades · Erros</div>
+              <div class="ai-rew-grid">
+                <label class="ai-rew-item" data-tip="Desconto por tocar borda branca / sair do ringue"><span>Borda / Ringue</span><input type="range" min="0" max="20" step="0.5" value="5" data-rew-key="penBorda"><span class="ai-rew-val" data-rew-val="penBorda">-5.0</span></label>
+                <label class="ai-rew-item" data-tip="Desconto por sair da linha preta no Segue-Linha"><span>Perder linha</span><input type="range" min="0" max="5" step="0.25" value="0.75" data-rew-key="penLinha"><span class="ai-rew-val" data-rew-val="penLinha">-0.75</span></label>
+                <label class="ai-rew-item" data-tip="Desconto por colisão com parede ou obstáculo"><span>Colisão parede</span><input type="range" min="0" max="25" step="0.5" value="8" data-rew-key="penColisao"><span class="ai-rew-val" data-rew-val="penColisao">-8.0</span></label>
+                <label class="ai-rew-item" data-tip="Desconto quando o robô fica travado ou girando parado"><span>Travado / giro</span><input type="range" min="0" max="20" step="0.5" value="6" data-rew-key="penTravado"><span class="ai-rew-val" data-rew-val="penTravado">-6.0</span></label>
+                <label class="ai-rew-item" data-tip="Desconto por andar de ré no Labirinto / Slalom"><span>Andar de ré</span><input type="range" min="0" max="8" step="0.2" value="1.8" data-rew-key="penRe"><span class="ai-rew-val" data-rew-val="penRe">-1.8</span></label>
+                <label class="ai-rew-item" data-tip="Desconto por trocas bruscas de direção (zigue-zague)"><span>Zigue-zague</span><input type="range" min="0" max="5" step="0.2" value="0" data-rew-key="penZigzag"><span class="ai-rew-val" data-rew-val="penZigzag">0.0</span></label>
+                <label class="ai-rew-item" data-tip="Custo por cada sensor extra adicionado pela IA"><span>Custo / sensor</span><input type="range" min="0" max="100" step="5" value="0" data-rew-key="penSensorExtra"><span class="ai-rew-val" data-rew-val="penSensorExtra">0</span></label>
+              </div>
+              <div class="ai-rew-sec rew">Recompensas · Ganhos</div>
+              <div class="ai-rew-grid">
+                <label class="ai-rew-item" data-tip="Multiplicador de ganho por avanço e exploração"><span>Avanço / área</span><input type="range" min="0.2" max="3" step="0.1" value="1" data-rew-key="rewAvanco"><span class="ai-rew-val" data-rew-val="rewAvanco">1.0x</span></label>
+                <label class="ai-rew-item" data-tip="Pontos extras ao atingir cada checkpoint da prova"><span>Checkpoint</span><input type="range" min="0" max="400" step="10" value="150" data-rew-key="rewCheckpoint"><span class="ai-rew-val" data-rew-val="rewCheckpoint">+150</span></label>
+                <label class="ai-rew-item" data-tip="Prêmio ao completar todos os checkpoints ou meta"><span>Prova completa</span><input type="range" min="100" max="1500" step="50" value="600" data-rew-key="rewCompleta"><span class="ai-rew-val" data-rew-val="rewCompleta">+600</span></label>
+                <label class="ai-rew-item" data-tip="Bônus extra proporcional ao tempo restante ao completar"><span>Bônus rapidez</span><input type="range" min="0" max="400" step="10" value="0" data-rew-key="rewRapidez"><span class="ai-rew-val" data-rew-val="rewRapidez">0</span></label>
+                <label class="ai-rew-item" data-tip="Prêmio por manter distância segura das paredes"><span>Margem parede</span><input type="range" min="0" max="3" step="0.2" value="0" data-rew-key="rewMargem"><span class="ai-rew-val" data-rew-val="rewMargem">0.0</span></label>
+              </div>
+              <div class="ai-rew-sec sim">Realismo Sim-to-Real</div>
+              <div class="ai-rew-grid">
+                <label class="ai-rew-item" data-tip="Ruído aleatório nas leituras IR e ultrassom no treino"><span>Ruído sensores</span><input type="range" min="0" max="15" step="1" value="0" data-rew-key="simNoisePct"><span class="ai-rew-val" data-rew-val="simNoisePct">0%</span></label>
+                <label class="ai-rew-item" data-tip="Diferença entre motor esquerdo e direito no treino"><span>Desbalanço motor</span><input type="range" min="0" max="15" step="1" value="0" data-rew-key="simBiasPct"><span class="ai-rew-val" data-rew-val="simBiasPct">0%</span></label>
+              </div>
+            </div>
             <div class="ai-step-lbl">1 · Configurar alvo e permissões</div>
             <div class="ai-target-bar" data-ai-tip="target">
               <span>Alvo do treino:</span>
@@ -1173,7 +1223,7 @@ match /robostorm/{allPaths=**} {
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207k"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261208b"></script>
 
 <script>
 (function () {

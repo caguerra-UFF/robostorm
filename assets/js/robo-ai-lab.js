@@ -6,9 +6,106 @@
   var STORAGE_MODEL = 'robostorm_ai_model';
   var LEGACY_STORAGE_MODEL = 'robostorm_gemini_model';
   var STORAGE_FREEDOM = 'robostorm_ai_freedom_v1';
+  var STORAGE_REWARDS = 'robostorm_ai_rewards_v1';
   var ARENA_W = 900;
   var ARENA_H = 588;
   var WHEELBASE = 34;
+
+  var DEFAULT_REWARD_CFG = {
+    penBorda: 5.0,
+    penLinha: 0.75,
+    penColisao: 8.0,
+    penTravado: 6.0,
+    penRe: 1.8,
+    penZigzag: 0.0,
+    penSensorExtra: 0,
+    rewAvanco: 1.0,
+    rewCheckpoint: 150,
+    rewCompleta: 600,
+    rewRapidez: 0,
+    rewMargem: 0.0,
+    simNoisePct: 0,
+    simBiasPct: 0
+  };
+
+  var REWARD_PRESETS = {
+    padrao: Object.assign({}, DEFAULT_REWARD_CFG),
+    prudente: Object.assign({}, DEFAULT_REWARD_CFG, {
+      penBorda: 9.0,
+      penColisao: 14.0,
+      penTravado: 9.0,
+      penRe: 2.6,
+      penZigzag: 1.2,
+      penSensorExtra: 15,
+      rewMargem: 0.8
+    }),
+    velocista: Object.assign({}, DEFAULT_REWARD_CFG, {
+      rewAvanco: 1.6,
+      rewCheckpoint: 220,
+      rewCompleta: 900,
+      rewRapidez: 250,
+      penTravado: 10.0
+    }),
+    zero_erros: Object.assign({}, DEFAULT_REWARD_CFG, {
+      penBorda: 15.0,
+      penLinha: 2.5,
+      penColisao: 18.0,
+      penTravado: 12.0,
+      penZigzag: 1.6,
+      rewCompleta: 800,
+      rewMargem: 1.0
+    }),
+    realista: Object.assign({}, DEFAULT_REWARD_CFG, {
+      penZigzag: 1.0,
+      penSensorExtra: 25,
+      rewRapidez: 120,
+      rewMargem: 0.8,
+      simNoisePct: 5,
+      simBiasPct: 4
+    })
+  };
+
+  function loadRewardCfg() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORAGE_REWARDS) || 'null');
+      if (raw && typeof raw === 'object') {
+        var out = Object.assign({}, DEFAULT_REWARD_CFG);
+        Object.keys(DEFAULT_REWARD_CFG).forEach(function (k) {
+          if (typeof raw[k] === 'number' && isFinite(raw[k])) out[k] = raw[k];
+        });
+        return out;
+      }
+    } catch (e) {}
+    return Object.assign({}, DEFAULT_REWARD_CFG);
+  }
+
+  function saveRewardCfg(cfg) {
+    try { localStorage.setItem(STORAGE_REWARDS, JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  function formatRewardVal(key, v) {
+    var n = Number(v) || 0;
+    if (key === 'rewAvanco') return n.toFixed(1) + 'x';
+    if (key === 'simNoisePct' || key === 'simBiasPct') return Math.round(n) + '%';
+    if (key === 'penLinha') return (n > 0 ? '-' : '') + n.toFixed(2);
+    if (key === 'penBorda' || key === 'penColisao' || key === 'penTravado' || key === 'penRe' || key === 'penZigzag') {
+      return (n > 0 ? '-' : '') + n.toFixed(1);
+    }
+    if (key === 'penSensorExtra') return (n > 0 ? '-' : '') + Math.round(n);
+    if (key === 'rewMargem') return (n > 0 ? '+' : '') + n.toFixed(1);
+    return (n > 0 ? '+' : '') + Math.round(n);
+  }
+
+  function summarizeRewardCfg(rc) {
+    if (!rc) return '';
+    var diffs = [];
+    Object.keys(DEFAULT_REWARD_CFG).forEach(function (k) {
+      if (Math.abs((rc[k] || 0) - DEFAULT_REWARD_CFG[k]) > 0.001) {
+        diffs.push(k + '=' + formatRewardVal(k, rc[k]));
+      }
+    });
+    return diffs.length ? ('PESOS CUSTOMIZADOS DE TREINO: ' + diffs.join(', ')) : '';
+  }
 
   var DRIVE_CHOICES = [
     { id: '2wd-traseira', axleFwd: -10 },
@@ -245,6 +342,7 @@
     var usBeams = [];
     var useDist = arenaHasObstacles(preset, env);
     var maxAbsLat = 16;
+    var noiseFrac = ((env && env.rewardCfg && env.rewardCfg.simNoisePct) || 0) / 100;
 
     for (var i = 0; i < agent.sensors.length; i++) {
       var s = agent.sensors[i];
@@ -253,13 +351,14 @@
       var wy = agent.y + sin * s.fwd + cos * s.lat;
       if (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a') {
         var lum = env.sampleFloor(wx, wy);
-        var val = Math.round(clamp(910 - lum * 790, 25, 1000));
+        var val = Math.round(clamp(910 - lum * 790 + (noiseFrac > 0 ? (Math.random() * 2 - 1) * 900 * noiseFrac : 0), 25, 1000));
         irList.push({ lat: s.lat || 0, val: val });
         if (Math.abs(s.lat || 0) > maxAbsLat) maxAbsLat = Math.abs(s.lat || 0);
       } else if (useDist && (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80')) {
         var ang = Number(s.angleDeg) || 0;
         var rayTh = agent.theta + (ang * Math.PI) / 180;
         var c = env.raycast(wx, wy, rayTh, 165);
+        if (noiseFrac > 0) c = clamp(c * (1 + (Math.random() * 2 - 1) * noiseFrac), 2, 165);
         usBeams.push({ ang: ang, cm: c });
         if (c < distCm) distCm = c;
       }
@@ -1048,7 +1147,12 @@
         loopRunning: false,
         aborted: false,
         program: null,
-        serialSamples: []
+        serialSamples: [],
+        baseSensorCount: baseSensorsSpec.length,
+        sensorCostApplied: false,
+        prevOmega: 0,
+        elapsedSec: 0,
+        biasSign: (i % 2 === 0 ? 1 : -1)
       });
     }
     return agents;
@@ -1111,13 +1215,15 @@
 
     function readSensor(s) {
       var wp = sensorWorld(s);
+      var noiseFrac = ((env && env.rewardCfg && env.rewardCfg.simNoisePct) || 0) / 100;
       if (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a') {
         var lum = env.sampleFloor(wp.x, wp.y);
-        var val = Math.round(clamp(910 - lum * 790, 25, 1000));
+        var val = Math.round(clamp(910 - lum * 790 + (noiseFrac > 0 ? (Math.random() * 2 - 1) * 900 * noiseFrac : 0), 25, 1000));
         return { analog: val, digital: val < 500 ? 0 : 1, cm: 120 };
       }
       if (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80') {
         var cm = env.raycast(wp.x, wp.y, wp.rayTheta, 165);
+        if (noiseFrac > 0) cm = clamp(cm * (1 + (Math.random() * 2 - 1) * noiseFrac), 2, 165);
         return { analog: Math.round(clamp(cm * 5, 0, 1023)), digital: cm <= 35 ? 1 : 0, cm: cm };
       }
       var touchWall = wp.x <= 8 || wp.x >= ARENA_W - 8 || wp.y <= 8 || wp.y >= ARENA_H - 8;
@@ -1220,16 +1326,28 @@
   }
 
   function stepVirtualAgent(agent, dtSec, env, preset) {
+    var rc = (env && env.rewardCfg) || DEFAULT_REWARD_CFG;
     var dtMs = dtSec * 1000;
+    agent.elapsedSec = (agent.elapsedSec || 0) + dtSec;
+    if (!agent.sensorCostApplied && agent.baseSensorCount !== undefined && agent.sensors && agent.sensors.length > agent.baseSensorCount && rc.penSensorExtra > 0) {
+      agent.score -= (agent.sensors.length - agent.baseSensorCount) * rc.penSensorExtra;
+      agent.sensorCostApplied = true;
+    }
     if (agent._advanceClock) agent._advanceClock(dtMs);
     if (agent.isHybrid) stepHybridAgent(agent, dtSec, env, preset);
 
     var speedPx = agent._speedPx || 142;
     var axleFwd = agent._axleFwd !== undefined ? agent._axleFwd : -10;
-    var vL = agent.leftPower * speedPx;
-    var vR = agent.rightPower * speedPx;
+    var biasFrac = ((rc.simBiasPct || 0) / 100) * 0.5 * (agent.biasSign || 1);
+    var vL = agent.leftPower * speedPx * (1 + biasFrac);
+    var vR = agent.rightPower * speedPx * (1 - biasFrac);
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
+    if (rc.penZigzag > 0 && agent.prevOmega !== undefined) {
+      var dOm = Math.abs(omega - agent.prevOmega);
+      if (dOm > 1.2) agent.score -= rc.penZigzag * 0.35;
+    }
+    agent.prevOmega = omega;
 
     var prevX = agent.x;
     var prevY = agent.y;
@@ -1249,6 +1367,7 @@
 
     // Obstacle collision check (AABB círculo vs retângulo)
     var obsHit = false;
+    var minObsDist = 999;
     if (env.obstacles && env.obstacles.length) {
       for (var oi = 0; oi < env.obstacles.length; oi++) {
         var ob = env.obstacles[oi];
@@ -1260,6 +1379,7 @@
         var dx = agent.x - cx;
         var dy = agent.y - cy;
         var dist = Math.hypot(dx, dy);
+        if (dist < minObsDist) minObsDist = dist;
         if (dist < minDist) {
           obsHit = true;
           var nx = dist > 0.001 ? dx / dist : (agent.x >= ob.x ? 1 : -1);
@@ -1301,61 +1421,66 @@
     var cellKey = Math.floor(agent.x / 28) + ':' + Math.floor(agent.y / 28);
     var newCell = !agent.visitedCells[cellKey];
     if (newCell) agent.visitedCells[cellKey] = true;
+    var advMult = rc.rewAvanco > 0 ? rc.rewAvanco : 1.0;
 
     if (isLinePreset(preset)) {
       var onTrack = lum < 0.42;
       if (onTrack) {
         agent.onLineTicks++;
-        agent.score += 1.2 + moved * 0.22 + (newCell ? 3.5 : 0);
+        agent.score += (1.2 + moved * 0.22 + (newCell ? 3.5 : 0)) * advMult;
       } else {
         if (agent.prevOnLine) agent.errLinha++;
-        agent.score -= 0.75;
+        agent.score -= rc.penLinha;
       }
       agent.prevOnLine = onTrack;
-      if (wallHit || obsHit) agent.score -= 6;
+      if (wallHit || obsHit) agent.score -= rc.penColisao * 0.75;
     } else if (preset === 'sumo') {
       var distCenter = Math.hypot(agent.x - ARENA_W / 2, agent.y - ARENA_H / 2);
       var outBorder = distCenter > 224;
       if (outBorder) {
         if (!agent.prevInBorder) agent.errBorda++;
-        agent.score -= 5.5;
+        agent.score -= rc.penBorda * 1.1;
       } else {
-        agent.score += 1.6 + Math.max(0, 1 - distCenter / 224) * 0.8 + moved * 0.08 + (obsHit ? 2.2 : 0);
+        agent.score += (1.6 + Math.max(0, 1 - distCenter / 224) * 0.8 + moved * 0.08 + (obsHit ? 2.2 : 0)) * advMult;
       }
       agent.prevInBorder = outBorder;
     } else if (isObstaclePreset(preset)) {
       var inWhiteObs = lum > 0.72 || agent.x < 36 || agent.x > ARENA_W - 36 || agent.y < 36 || agent.y > ARENA_H - 36;
       if (inWhiteObs) {
         if (!agent.prevInBorder) agent.errBorda++;
-        agent.score -= 5.0;
+        agent.score -= rc.penBorda;
       } else {
-        agent.score += 0.3 + (v > 10 ? (moved * 0.2 + (newCell ? 3.5 : 0)) : 0.05);
-        if (v < -5) agent.score -= 1.8;
+        agent.score += (0.3 + (v > 10 ? (moved * 0.2 + (newCell ? 3.5 : 0)) : 0.05)) * advMult;
+        if (v < -5) agent.score -= rc.penRe;
+        if (rc.rewMargem > 0 && minObsDist > 26 && minObsDist < 95 && !wallHit && !obsHit && moved > 0.2) {
+          agent.score += rc.rewMargem * 0.4;
+        }
       }
       if (agent.x > agent.maxProgressX) {
-        agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.2 : 1.0);
+        agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.2 : 1.0) * advMult;
         agent.maxProgressX = agent.x;
       }
       if (preset === 'labirinto' && !agent.reachedGoal && agent.x >= 735 && agent.x <= 845 && agent.y >= 455 && agent.y <= 537) {
         agent.reachedGoal = true;
+        var speedGoalBonus = (!agent.completed && rc.rewRapidez > 0) ? rc.rewRapidez * Math.max(0.1, 1 - agent.elapsedSec / 28) : 0;
         agent.completed = true;
-        agent.score += 550;
+        agent.score += Math.max(100, rc.rewCompleta * 0.92) + speedGoalBonus;
       }
       agent.prevInBorder = inWhiteObs;
-      if (wallHit || obsHit) agent.score -= 8.0;
-      if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= 4.0;
+      if (wallHit || obsHit) agent.score -= rc.penColisao;
+      if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= rc.penTravado * 0.67;
     } else {
       // Futebol / Desvio de branco
       var inWhite = lum > 0.72 || agent.x < 38 || agent.x > ARENA_W - 38 || agent.y < 38 || agent.y > ARENA_H - 38;
       if (inWhite) {
         if (!agent.prevInBorder) agent.errBorda++;
-        agent.score -= 5.0;
+        agent.score -= rc.penBorda;
       } else {
         var forwardBonus = v > 10 ? (moved * 0.3 + (newCell ? 5.2 : 0)) : 0.1;
-        agent.score += 0.4 + forwardBonus;
+        agent.score += (0.4 + forwardBonus) * advMult;
       }
       agent.prevInBorder = inWhite;
-      if (wallHit) agent.score -= 4.0;
+      if (wallHit) agent.score -= rc.penColisao * 0.5;
     }
 
     // Fitness shaping por waypoints sequenciais
@@ -1364,7 +1489,7 @@
       var curWp = wps[agent.wpIdx % wps.length];
       var dWp = Math.hypot(agent.x - curWp[0], agent.y - curWp[1]);
       if (agent.prevWpDist !== null && dWp < agent.prevWpDist) {
-        agent.score += (agent.prevWpDist - dWp) * 0.55;
+        agent.score += (agent.prevWpDist - dWp) * 0.55 * advMult;
       }
       var captureRadius = isLinePreset(preset) ? 46 : 56;
       var lineOk = !isLinePreset(preset) || lum < 0.42 || dWp <= 34;
@@ -1372,10 +1497,12 @@
       if (canAdvanceWp && dWp <= captureRadius && lineOk) {
         agent.wpIdx++;
         if (agent.wpIdx > agent.maxWpReached) agent.maxWpReached = agent.wpIdx;
-        agent.score += 150;
+        agent.score += rc.rewCheckpoint;
         if (agent.wpIdx >= wps.length) {
+          var firstComp = !agent.completed;
           agent.completed = true;
-          agent.score += 600;
+          var fastBonus = (firstComp && rc.rewRapidez > 0) ? rc.rewRapidez * Math.max(0.1, 1 - agent.elapsedSec / 28) : 0;
+          agent.score += rc.rewCompleta + fastBonus;
           if (/^segue-linha/.test(preset)) {
             agent.laps++;
             agent.wpIdx = 0;
@@ -1389,7 +1516,7 @@
     }
 
     // Penalidades leves por erro discreto
-    if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= 6;
+    if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= rc.penTravado;
   }
 
   async function runGenerationHeadless(baseCode, paramsList, baseVec, eliteVec, opts) {
@@ -1689,6 +1816,7 @@
       '\nDIAGNÓSTICO NA ARENA (Base Score: ' + ctxInfo.baseScore + ' pts | Melhor IA Evolutiva: ' + ctxInfo.bestScore + ' pts):',
       errLines,
       ctxInfo.serialSample && ctxInfo.serialSample.length ? ('\nAmostra Serial:\n' + ctxInfo.serialSample.join(' | ')) : '',
+      ctxInfo.rewardSummary ? ('\n' + ctxInfo.rewardSummary) : '',
       ctxInfo.extraGoal ? ('\nOBJETIVO EXTRA PEDIDO PELO USUÁRIO:\n' + ctxInfo.extraGoal) : '',
       '',
       'Responda EXCLUSIVAMENTE em JSON válido com estas chaves:',
@@ -1987,6 +2115,7 @@
       duelLastTs: 0,
       duelRemainSec: 25,
       duelStats: null,
+      rewardCfg: loadRewardCfg(),
       diagText: 'Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b> para evoluir na arena.'
     };
 
@@ -2078,6 +2207,7 @@
         preset: info.preset,
         obstacles: info.obstacles,
         initialPose: info.initialPose,
+        rewardCfg: Object.assign({}, state.rewardCfg || DEFAULT_REWARD_CFG),
         sampleFloor: function (x, y) { return sim.sampleFloorLuminance(x, y); },
         raycast: function (x, y, th, maxCm) { return sim.raycastDistanceCm(x, y, th, maxCm, -1); }
       };
@@ -2837,6 +2967,7 @@
             causas: state.causas.base,
             compileError: baseCompile.ok ? '' : baseCompile.error,
             serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
+            rewardSummary: summarizeRewardCfg(state.rewardCfg),
             extraGoal: [userExtraGoal, retryHint].filter(Boolean).join('\n'),
             timeoutMs: 45000,
             signal: thisAbort.signal,
@@ -3278,6 +3409,68 @@
         hooks.createNewVersionFromAI(codeToSave, state.bestOrigin + ' · ' + state.bestScore + ' pts');
       }
     });
+
+    (function setupRewardControls() {
+      var btnRew = document.getElementById('aiBtnRewards');
+      var drawer = document.getElementById('aiRewardsDrawer');
+      var presetBar = document.getElementById('aiRewPresets');
+      var btnReset = document.getElementById('aiRewReset');
+      var sliders = drawer ? drawer.querySelectorAll('[data-rew-key]') : [];
+      var presetBtns = presetBar ? presetBar.querySelectorAll('[data-rew-preset]') : [];
+
+      function syncRewardsUI(activePresetId) {
+        sliders.forEach(function (inp) {
+          var k = inp.getAttribute('data-rew-key');
+          var v = state.rewardCfg[k] !== undefined ? state.rewardCfg[k] : DEFAULT_REWARD_CFG[k];
+          inp.value = String(v);
+          var valEl = drawer.querySelector('[data-rew-val="' + k + '"]');
+          if (valEl) valEl.textContent = formatRewardVal(k, v);
+        });
+        presetBtns.forEach(function (b) {
+          var pId = b.getAttribute('data-rew-preset');
+          var match = activePresetId ? (pId === activePresetId) : Object.keys(DEFAULT_REWARD_CFG).every(function (k) {
+            return Math.abs((state.rewardCfg[k] || 0) - REWARD_PRESETS[pId][k]) < 0.001;
+          });
+          b.classList.toggle('ativo', Boolean(match));
+        });
+      }
+
+      if (btnRew && drawer) {
+        btnRew.addEventListener('click', function () {
+          var open = drawer.hidden;
+          drawer.hidden = !open;
+          btnRew.classList.toggle('ativo', open);
+          btnRew.setAttribute('aria-expanded', String(open));
+        });
+      }
+      if (presetBar) {
+        presetBar.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-rew-preset]');
+          if (!b) return;
+          var pId = b.getAttribute('data-rew-preset');
+          if (!REWARD_PRESETS[pId]) return;
+          state.rewardCfg = Object.assign({}, REWARD_PRESETS[pId]);
+          saveRewardCfg(state.rewardCfg);
+          syncRewardsUI(pId);
+        });
+      }
+      if (btnReset) {
+        btnReset.addEventListener('click', function () {
+          state.rewardCfg = Object.assign({}, DEFAULT_REWARD_CFG);
+          saveRewardCfg(state.rewardCfg);
+          syncRewardsUI('padrao');
+        });
+      }
+      sliders.forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var k = inp.getAttribute('data-rew-key');
+          state.rewardCfg[k] = Number(inp.value);
+          saveRewardCfg(state.rewardCfg);
+          syncRewardsUI('');
+        });
+      });
+      syncRewardsUI('');
+    })();
 
     renderUI();
 
