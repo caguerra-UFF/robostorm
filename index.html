@@ -93,6 +93,7 @@ html.embutido .modal.modal-cod .modal-topo{padding:5px 12px}
 .secao-tag{font:500 12px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.08em}
 
 .tema,.btn-voltar,.btn-prim{height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:7px;background:var(--sup);color:var(--tinta);border:1px solid var(--linha);font:600 12.5px var(--sans);cursor:pointer;transition:border-color .15s,background .15s}
+.tema[hidden],.btn-voltar[hidden],.btn-prim[hidden],.btn-cloud[hidden]{display:none}
 .tema:hover,.btn-voltar:hover{border-color:var(--rs-accent)}
 .btn-prim{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
 .btn-prim:hover{filter:brightness(.92)}
@@ -456,6 +457,23 @@ dialog.modal::backdrop{background:rgba(8,16,28,.65)}
 .modal-form label{display:flex;flex-direction:column;gap:4px;font:600 12px var(--sans);color:var(--tinta-2)}
 .modal-form input,.modal-form select,.modal-form textarea{padding:8px 10px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:13.5px var(--sans)}
 .modal-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.btn-cloud{height:32px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;background:var(--sup);color:var(--tinta-2);border:1px solid var(--linha);font:600 11.5px var(--mono);cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.btn-cloud:hover{border-color:var(--rs-accent);color:var(--tinta)}
+.btn-cloud.ok{border-color:#10B981;color:#34D399}
+.btn-cloud.busy{border-color:#38BDF8;color:#38BDF8}
+.btn-cloud.warn{border-color:#F59E0B;color:#FBBF24}
+.cloud-dlg-body{padding:14px 18px;display:flex;flex-direction:column;gap:10px;max-height:78vh;overflow-y:auto}
+.cloud-status-pill{padding:7px 10px;background:var(--sup-2);border:1px solid var(--linha);font:600 11.5px/1.35 var(--mono);color:var(--tinta)}
+.cloud-status-pill.ok{border-color:#10B981;color:#34D399}
+.cloud-status-pill.warn{border-color:#F59E0B;color:#FBBF24}
+.cloud-status-pill.busy{border-color:#38BDF8;color:#38BDF8}
+.cloud-meta-row{font:500 11px/1.4 var(--mono);color:var(--fraca);word-break:break-word}
+.cloud-err{padding:7px 10px;background:color-mix(in srgb,#EF4444 12%,var(--bg));border:1px solid #EF4444;color:#FCA5A5;font:500 11px/1.35 var(--mono);word-break:break-word}
+.cloud-err[hidden]{display:none}
+.cloud-btn-row{display:flex;flex-wrap:wrap;gap:7px}
+.cloud-rules-det{border:1px solid var(--linha);background:var(--bg);padding:8px 10px;font:500 11.5px var(--sans);color:var(--tinta-2)}
+.cloud-rules-det summary{cursor:pointer;font:600 11.5px var(--mono);color:var(--rs-accent)}
+.cloud-rules-pre{margin:8px 0;padding:8px;background:#07111e;border:1px solid var(--linha);color:#cbd5e1;font:500 10.5px/1.38 var(--mono);overflow-x:auto;white-space:pre}
 
 /* Competições */
 .premios-secao{margin-top:42px;padding-top:28px;border-top:1px solid var(--linha)}
@@ -523,6 +541,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="secao-cabecalho">
         <h2 class="secao-titulo">Categorias de Competição</h2>
         <div class="secao-dir">
+          <button type="button" class="btn-cloud" id="btnCloudStatus" title="Sincronização Firebase (duapp-ea6a8)">☁ Conectando...</button>
           <button type="button" class="btn-prim" id="btnAbrirSimDireto">⚡ Simulador ao Vivo</button>
           <button type="button" class="tema" id="btnTema" aria-pressed="true">
             <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -576,7 +595,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 <footer>
   <div class="caixa">
     <span>Organização de Material · <b>RoboStorm</b></span>
-    <span class="mono">Protótipo local · localStorage</span>
+    <span class="mono" id="footerSyncStatus">Firebase · duapp-ea6a8</span>
   </div>
 </footer>
 
@@ -590,6 +609,38 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     <label>Resumo da competição<input name="resumo" required placeholder="Ex.: Navegação autônoma por GPS e visão"></label>
     <div class="modal-acoes"><button type="submit" class="btn-prim">Salvar Categoria</button></div>
   </form>
+</dialog>
+
+<dialog class="modal" id="dlgCloud" closedby="any" aria-labelledby="cloudDlgTitle">
+  <div class="modal-topo"><h3 id="cloudDlgTitle">Nuvem Firebase · Acervo RoboStorm</h3><button type="button" id="fecharCloud" aria-label="Fechar">✕</button></div>
+  <div class="cloud-dlg-body">
+    <div class="cloud-status-pill" id="cloudDlgBadge">Conectando ao Firebase (duapp-ea6a8)...</div>
+    <div class="cloud-meta-row">Usuário: <strong id="cloudDlgUser">Não autenticado</strong></div>
+    <div class="cloud-meta-row" id="cloudDlgMeta">Coleção: robostorm_categorias · Bucket: duapp-ea6a8.firebasestorage.app</div>
+    <div class="cloud-err" id="cloudDlgErr" hidden></div>
+    <div class="cloud-btn-row">
+      <button type="button" class="btn-prim" id="btnCloudGoogle">Entrar com Google</button>
+      <button type="button" class="btn-voltar" id="btnCloudSignOut" hidden>Sair</button>
+      <button type="button" class="btn-voltar" id="btnCloudSyncNow">↻ Sincronizar agora</button>
+      <button type="button" class="btn-voltar" id="btnCloudExport">⬇ Exportar JSON</button>
+      <button type="button" class="btn-voltar" id="btnCloudImport">⬆ Importar JSON</button>
+      <input type="file" id="inpCloudImport" accept=".json,application/json" hidden>
+    </div>
+    <details class="cloud-rules-det" id="cloudRulesDetails">
+      <summary>Regras isoladas para o projeto duapp-ea6a8 (não afetam outros apps)</summary>
+      <p style="margin:6px 0 4px">Se aparecer erro de permissão no Firestore/Storage, adicione apenas estes blocos nas regras do Console do Firebase (<code>duapp-ea6a8</code>):</p>
+      <pre class="cloud-rules-pre" id="cloudRulesCode">// Firestore Rules (adicionar dentro de service cloud.firestore -> match /databases/{database}/documents):
+match /robostorm_categorias/{catId} {
+  allow read, write: if true; // ou request.auth != null para exigir login Google
+}
+
+// Storage Rules (adicionar dentro de service firebase.storage -> match /b/{bucket}/o):
+match /robostorm/{allPaths=**} {
+  allow read, write: if true; // ou request.auth != null para exigir login Google
+}</pre>
+      <button type="button" class="btn-voltar" id="btnCloudCopyRules">Copiar regras</button>
+    </details>
+  </div>
 </dialog>
 
 <dialog class="modal modal-oficina" id="dlgRobo" closedby="any" aria-labelledby="ofTitulo">
@@ -1864,92 +1915,100 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     }
   ];
 
-  function loadData() {
+  function mergeWithDefaults(saved) {
     var seed = JSON.parse(JSON.stringify(DEFAULT_DATA));
     seed.forEach(function (cat) {
       if (Array.isArray(cat.robos)) {
         cat.robos.forEach(function (r) { ensureRobotCodigos(cat.id, r); });
       }
     });
+    if (!Array.isArray(saved)) return { list: seed, changed: false };
+    var list = JSON.parse(JSON.stringify(saved));
+    var changed = false;
+    seed.forEach(function (def) {
+      var idx = list.findIndex(function (x) { return x && x.id === def.id; });
+      if (idx === -1) {
+        list.push(def);
+        changed = true;
+      } else {
+        if (def.fotoSvg && list[idx].fotoSvg !== def.fotoSvg) {
+          list[idx].fotoSvg = def.fotoSvg;
+          changed = true;
+        }
+        if (list[idx].fotoImg && !def.fotoImg) {
+          delete list[idx].fotoImg;
+          changed = true;
+        }
+        if (def.id === 'futebol') {
+          var oldCodigos = list[idx] && list[idx].robos && list[idx].robos[0] && list[idx].robos[0].codigos;
+          var extraRobos = (list[idx] && Array.isArray(list[idx].robos) && list[idx].robos.length > 1) ? list[idx].robos.slice(1) : [];
+          var fresh = JSON.parse(JSON.stringify(def));
+          if (Array.isArray(oldCodigos)) {
+            oldCodigos.forEach(function (oldCv, ci) {
+              if (fresh.robos[0].codigos[ci]) {
+                if (typeof oldCv.comentario === 'string') fresh.robos[0].codigos[ci].comentario = oldCv.comentario;
+                if (typeof oldCv.codigo === 'string') fresh.robos[0].codigos[ci].codigo = oldCv.codigo;
+                if (oldCv.sensorOffsets && typeof oldCv.sensorOffsets === 'object') fresh.robos[0].codigos[ci].sensorOffsets = oldCv.sensorOffsets;
+                if (oldCv.hwConfig && typeof oldCv.hwConfig === 'object') fresh.robos[0].codigos[ci].hwConfig = oldCv.hwConfig;
+              } else if (oldCv && typeof oldCv.codigo === 'string') {
+                fresh.robos[0].codigos.push(oldCv);
+              }
+            });
+          }
+          if (extraRobos.length) fresh.robos = fresh.robos.concat(extraRobos);
+          list[idx] = fresh;
+          changed = true;
+        } else if (Array.isArray(def.robos)) {
+          if (!Array.isArray(list[idx].robos)) list[idx].robos = [];
+          def.robos.forEach(function (defRobo) {
+            var existIdx = list[idx].robos.findIndex(function (sr) { return sr && sr.codigo === defRobo.codigo; });
+            if (existIdx === -1) {
+              list[idx].robos.push(JSON.parse(JSON.stringify(defRobo)));
+              changed = true;
+            } else {
+              var sr = list[idx].robos[existIdx];
+              if (defRobo.stlFiles && !sr.stlFiles) {
+                sr.nome = defRobo.nome;
+                sr.stl = defRobo.stl;
+                sr.stlFiles = JSON.parse(JSON.stringify(defRobo.stlFiles));
+                sr.info = defRobo.info;
+                changed = true;
+              }
+              if (defRobo.extraDownloads && !sr.extraDownloads) {
+                sr.extraDownloads = JSON.parse(JSON.stringify(defRobo.extraDownloads));
+                changed = true;
+              }
+            }
+          });
+        }
+      }
+    });
+    list.forEach(function (cat) {
+      if (Array.isArray(cat.robos)) {
+        cat.robos.forEach(function (r) {
+          if (!r.semCodigo && (!Array.isArray(r.codigos) || !r.codigos.length)) changed = true;
+          ensureRobotCodigos(cat.id, r);
+        });
+      }
+    });
+    return { list: list, changed: changed };
+  }
+
+  function loadData() {
     try {
       var raw = localStorage.getItem('robostorm_portal_v1');
       if (raw) {
-        var saved = JSON.parse(raw);
-        if (Array.isArray(saved)) {
-          var changed = false;
-          seed.forEach(function (def) {
-            var idx = saved.findIndex(function (x) { return x.id === def.id; });
-            if (idx === -1) {
-              saved.push(def);
-              changed = true;
-            } else {
-              if (def.fotoSvg && saved[idx].fotoSvg !== def.fotoSvg) {
-                saved[idx].fotoSvg = def.fotoSvg;
-                changed = true;
-              }
-              if (saved[idx].fotoImg && !def.fotoImg) {
-                delete saved[idx].fotoImg;
-                changed = true;
-              }
-              if (def.id === 'futebol') {
-                var oldCodigos = saved[idx] && saved[idx].robos && saved[idx].robos[0] && saved[idx].robos[0].codigos;
-                var fresh = JSON.parse(JSON.stringify(def));
-                if (Array.isArray(oldCodigos)) {
-                  oldCodigos.forEach(function (oldCv, ci) {
-                    if (fresh.robos[0].codigos[ci]) {
-                      if (typeof oldCv.comentario === 'string') fresh.robos[0].codigos[ci].comentario = oldCv.comentario;
-                      if (typeof oldCv.codigo === 'string') fresh.robos[0].codigos[ci].codigo = oldCv.codigo;
-                      if (oldCv.sensorOffsets && typeof oldCv.sensorOffsets === 'object') fresh.robos[0].codigos[ci].sensorOffsets = oldCv.sensorOffsets;
-                      if (oldCv.hwConfig && typeof oldCv.hwConfig === 'object') fresh.robos[0].codigos[ci].hwConfig = oldCv.hwConfig;
-                    } else if (oldCv && typeof oldCv.codigo === 'string') {
-                      fresh.robos[0].codigos.push(oldCv);
-                    }
-                  });
-                }
-                saved[idx] = fresh;
-                changed = true;
-              } else if (Array.isArray(def.robos)) {
-                if (!Array.isArray(saved[idx].robos)) saved[idx].robos = [];
-                def.robos.forEach(function (defRobo) {
-                  var existIdx = saved[idx].robos.findIndex(function (sr) { return sr && sr.codigo === defRobo.codigo; });
-                  if (existIdx === -1) {
-                    saved[idx].robos.push(JSON.parse(JSON.stringify(defRobo)));
-                    changed = true;
-                  } else {
-                    var sr = saved[idx].robos[existIdx];
-                    if (defRobo.stlFiles && !sr.stlFiles) {
-                      sr.nome = defRobo.nome;
-                      sr.stl = defRobo.stl;
-                      sr.stlFiles = JSON.parse(JSON.stringify(defRobo.stlFiles));
-                      sr.info = defRobo.info;
-                      changed = true;
-                    }
-                    if (defRobo.extraDownloads && !sr.extraDownloads) {
-                      sr.extraDownloads = JSON.parse(JSON.stringify(defRobo.extraDownloads));
-                      changed = true;
-                    }
-                  }
-                });
-              }
-            }
-          });
-          saved.forEach(function (cat) {
-            if (Array.isArray(cat.robos)) {
-              cat.robos.forEach(function (r) {
-                if (!r.semCodigo && (!Array.isArray(r.codigos) || !r.codigos.length)) changed = true;
-                ensureRobotCodigos(cat.id, r);
-              });
-            }
-          });
-          if (changed) saveData(saved);
-          return saved;
-        }
+        var parsed = JSON.parse(raw);
+        var res = mergeWithDefaults(parsed);
+        if (res.changed) saveData(res.list, true);
+        return res.list;
       }
     } catch (e) {}
-    return seed;
+    return mergeWithDefaults(null).list;
   }
-  function saveData(d) {
+  function saveData(d, skipCloud) {
     try { localStorage.setItem('robostorm_portal_v1', JSON.stringify(d)); } catch (e) {}
+    if (!skipCloud && window.RoboStormCloud) window.RoboStormCloud.syncSave(d);
   }
 
   var categorias = loadData();
@@ -3616,12 +3675,31 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       ofState.stlFiles = [{ label: 'Chassi', file: f.name, url: blobUrl }];
       if (f.size <= 220000) {
         var r2 = new FileReader();
-        r2.onload = function () { ofState.stlFiles = [{ label: 'Chassi', file: f.name, url: r2.result }]; };
+        r2.onload = function () {
+          if (!ofState.stlFiles[0] || !ofState.stlFiles[0].storagePath) {
+            ofState.stlFiles = [{ label: 'Chassi', file: f.name, url: r2.result }];
+          }
+        };
         r2.readAsDataURL(f);
       }
       ofState.view = 'stl';
       syncOficinaUI();
       if (window.__rsOficinaStlPreview) window.__rsOficinaStlPreview(ofState.stlBuffer, f.name);
+      if (window.RoboStormCloud && typeof window.RoboStormCloud.uploadStl === 'function') {
+        ofEls.stlName.textContent = f.name + ' (enviando para Firebase...)';
+        window.RoboStormCloud.uploadStl(f, activeCatId || 'geral').then(function (cloudItem) {
+          if (cloudItem && cloudItem.url) {
+            ofState.stlFiles = [cloudItem];
+            ofEls.stlName.textContent = f.name + ' (☁ Storage)';
+            if (ofState._lastSavedRobo && ofState._lastSavedRobo.stl === f.name) {
+              ofState._lastSavedRobo.stlFiles = [cloudItem];
+              saveData(categorias);
+            }
+          }
+        }).catch(function () {
+          ofEls.stlName.textContent = f.name + ' (local)';
+        });
+      }
     };
     rd.readAsArrayBuffer(f);
     this.value = '';
@@ -3655,8 +3733,21 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
           cv.width = Math.round(img.width * sc);
           cv.height = Math.round(img.height * sc);
           cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-          ofState.fotos.push({ label: f.name, file: f.name, url: cv.toDataURL('image/jpeg', 0.72) });
+          var fotoEntry = { label: f.name, file: f.name, url: cv.toDataURL('image/jpeg', 0.72) };
+          ofState.fotos.push(fotoEntry);
           syncOficinaUI();
+          if (window.RoboStormCloud && typeof window.RoboStormCloud.uploadPhoto === 'function' && cv.toBlob) {
+            cv.toBlob(function (blob) {
+              if (!blob) return;
+              window.RoboStormCloud.uploadPhoto(blob, f.name, activeCatId || 'geral').then(function (cloudFoto) {
+                if (cloudFoto && cloudFoto.url) {
+                  fotoEntry.url = cloudFoto.url;
+                  fotoEntry.storagePath = cloudFoto.storagePath;
+                  if (ofState._lastSavedRobo) saveData(categorias);
+                }
+              }).catch(function () {});
+            }, 'image/jpeg', 0.78);
+          }
         };
         img.src = rd.result;
       };
@@ -3729,10 +3820,27 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     }
     if (ofState.editIdx >= 0) c.robos[ofState.editIdx] = roboObj;
     else c.robos.push(roboObj);
+    ofState._lastSavedRobo = roboObj;
     saveData(categorias);
     dlgRobo.close();
     renderCat(activeCatId);
   });
+
+  window.__rsPortalBridge = {
+    getCategorias: function () { return categorias; },
+    getActiveCatId: function () { return activeCatId; },
+    applyRemoteCategorias: function (remoteList, pushToCloud) {
+      var res = mergeWithDefaults(remoteList);
+      categorias = res.list;
+      saveData(categorias, !pushToCloud);
+      if (activeCatId && categorias.some(function (x) { return x.id === activeCatId; })) {
+        renderCat(activeCatId);
+      } else {
+        renderHub();
+      }
+      populateRobo2Templates();
+    }
+  };
 
   renderHub();
 })();
@@ -4199,5 +4307,6 @@ window.initRobostorm3DViewers = function () {
   };
 })();
 </script>
+<script type="module" src="assets/js/robo-cloud.js?v=20261208a"></script>
 </body>
 </html>
