@@ -1168,6 +1168,7 @@
 
     this.preset = 'futebol';
     this.tool = 'arrastar';
+    this.obstacleType = 'bloco';
     this.simSpeed = 1;
     this.paused = false;
 
@@ -1238,6 +1239,28 @@
         self.lastPaintPt = pt;
         self._paintDot(pt, self.tool === 'branco' ? '#f8fafc' : '#11151d');
         canvas.setPointerCapture(ev.pointerId);
+        return;
+      }
+
+      if (self.tool === 'obstaculo') {
+        for (var oi = self.obstacles.length - 1; oi >= 0; oi--) {
+          var exOb = self.obstacles[oi];
+          if (Math.abs(pt.x - exOb.x) <= exOb.w * 0.65 && Math.abs(pt.y - exOb.y) <= exOb.h * 0.65) {
+            self.obstacles.splice(oi, 1);
+            self._drawFrame();
+            return;
+          }
+        }
+        var ox = clamp(pt.x, 28, ARENA_W - 28);
+        var oy = clamp(pt.y, 28, ARENA_H - 28);
+        var t = self.obstacleType || 'bloco';
+        var newOb = t === 'cone'
+          ? { x: ox, y: oy, w: 36, h: 36, movable: false, label: 'Cone' }
+          : (t === 'parede'
+            ? { x: ox, y: oy, w: 24, h: 120, movable: false, label: 'Parede' }
+            : { x: ox, y: oy, w: 34, h: 34, movable: true, label: 'Obs' });
+        self.obstacles.push(newOb);
+        self._drawFrame();
         return;
       }
 
@@ -2067,6 +2090,10 @@
   RoboStormSimulator.prototype.setTool = function (tool) {
     this.tool = tool;
     this.canvas.style.cursor = tool === 'arrastar' ? 'grab' : 'crosshair';
+  };
+
+  RoboStormSimulator.prototype.setObstacleType = function (type) {
+    this.obstacleType = (type === 'cone' || type === 'parede') ? type : 'bloco';
   };
 
   RoboStormSimulator.prototype.setSpeed = function (mult) {

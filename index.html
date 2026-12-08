@@ -1078,6 +1078,11 @@ match /robostorm/{allPaths=**} {
             <option value="1" selected>1x</option>
             <option value="2">2x</option>
           </select>
+          <select class="sim-select" id="simObsType" hidden aria-label="Tipo de obstáculo" data-tip="Tipo de obstáculo a inserir">
+            <option value="bloco">Obs: Bloco OBR</option>
+            <option value="cone">Obs: Cone</option>
+            <option value="parede">Obs: Parede</option>
+          </select>
         </div>
 
         <div class="sim-canvas-wrap">
@@ -1103,6 +1108,9 @@ match /robostorm/{allPaths=**} {
               </button>
               <button type="button" class="sim-ico-btn" data-sim-tool="preto" aria-label="Pintar preto" data-tip="Pintar faixa preta">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 3l3 3-9 9-3-3 9-9z"/><path d="M9 12c-2.5 0-4 2-4 4.5 0 1.2-.8 2-1.8 2.5H8c2.2 0 4-1.5 4-4v-1"/><rect x="16" y="16" width="5" height="5" fill="#07111e" stroke="currentColor" stroke-width="1.5"/></svg>
+              </button>
+              <button type="button" class="sim-ico-btn" data-sim-tool="obstaculo" aria-label="Inserir ou remover obstáculo" data-tip="Inserir / remover obstáculo (clique na arena)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"><polygon points="12 3 21 7.5 12 12 3 7.5 12 3"/><polyline points="3 7.5 3 16.5 12 21 21 16.5 21 7.5"/><line x1="12" y1="12" x2="12" y2="21"/></svg>
               </button>
             </div>
             <button type="button" class="sim-ico-btn" id="simResetArena" aria-label="Limpar arena" data-tip="Limpar arena">
@@ -1222,8 +1230,8 @@ match /robostorm/{allPaths=**} {
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261208b"></script>
+<script src="assets/js/robo-sim.js?v=20261208c"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261208c"></script>
 
 <script>
 (function () {
@@ -3152,11 +3160,20 @@ match /robostorm/{allPaths=**} {
     if (simInstance) simInstance.setSpeed(Number(this.value));
   });
 
+  var simObsTypeEl = document.getElementById('simObsType');
+  if (simObsTypeEl) {
+    simObsTypeEl.addEventListener('change', function () {
+      if (simInstance && simInstance.setObstacleType) simInstance.setObstacleType(this.value);
+    });
+  }
+
   document.getElementById('simTools').addEventListener('click', function (e) {
     var btnTool = e.target.closest('[data-sim-tool]');
     if (!btnTool || !simInstance) return;
+    var tool = btnTool.getAttribute('data-sim-tool');
     document.querySelectorAll('[data-sim-tool]').forEach(function (b) { b.classList.toggle('ativo', b === btnTool); });
-    simInstance.setTool(btnTool.getAttribute('data-sim-tool'));
+    if (simObsTypeEl) simObsTypeEl.hidden = (tool !== 'obstaculo');
+    simInstance.setTool(tool);
   });
 
   document.getElementById('simResetArena').addEventListener('click', function () {
