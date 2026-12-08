@@ -2436,6 +2436,23 @@
         ctx.save();
         ctx.translate(a.x, a.y);
         ctx.rotate(a.theta);
+        if (isBest && Array.isArray(a.sensors)) {
+          for (var si = 0; si < a.sensors.length; si++) {
+            var s = a.sensors[si];
+            if (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80') {
+              var sAng = ((Number(s.angleDeg) || 0) * Math.PI) / 180;
+              ctx.fillStyle = 'rgba(34, 211, 238, 0.20)';
+              ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
+              ctx.lineWidth = 1.0;
+              ctx.beginPath();
+              ctx.moveTo(s.fwd || 22, s.lat || 0);
+              ctx.arc(s.fwd || 22, s.lat || 0, 110, sAng - 0.19, sAng + 0.19);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+        }
         ctx.globalAlpha = isBest ? 0.96 : (a.isBase ? 0.78 : 0.34);
         ctx.fillStyle = isBest ? '#38BDF8' : (a.isBase ? '#FF5A1F' : '#10B981');
         ctx.strokeStyle = isBest ? '#ffffff' : '#0f172a';
@@ -2709,11 +2726,15 @@
             : '';
 
           if (state.liveGensLeft <= 0) {
-            applyBestCodeToTargetRobot();
-            state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
             stopLiveSwarm();
+            applyBestCodeToTargetRobot(true);
+            state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
             renderUI();
             return;
+          }
+          if (bestAg.completed && state.targetRobot === 1) {
+            applyBestCodeToTargetRobot(false);
+            sim.setOverlayRenderer(drawSwarmOverlay);
           }
 
           state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
@@ -2910,7 +2931,7 @@
           ? ('<ul style="margin:4px 0 0 16px;padding:0">' + resFinal.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
           : '';
         state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(resFinal.diagnostico || 'Código aperfeiçoado.') + sensorSyncInfo + melHtml;
-        applyBestCodeToTargetRobot();
+        applyBestCodeToTargetRobot(true);
         updateApiStatus('Código ' + pLabel + ' aplicado no ' + targetLabel() + ' (' + state.bestScore + ' pts)!', false);
         renderUI();
       } catch (err) {
@@ -2922,7 +2943,7 @@
       }
     }
 
-    function applyBestCodeToTargetRobot() {
+    function applyBestCodeToTargetRobot(autoSelectTarget) {
       syncSourceCodeIfNeeded();
       var aiCode = state.bestAiCode || state.baseCodeSnapshot;
       if (!aiCode) return;
@@ -2990,6 +3011,7 @@
         sim.setHardwareConfig(hw2, 1, true);
         sim.applyCodeToRobot(1, aiCode);
       }
+      if (autoSelectTarget && sim.selectRobot) sim.selectRobot(1);
       if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
     }
 
@@ -3239,7 +3261,7 @@
     if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
     if (ui.btnLoadR2) ui.btnLoadR2.addEventListener('click', function () {
       stopLiveSwarm();
-      applyBestCodeToTargetRobot();
+      applyBestCodeToTargetRobot(true);
       state.diagText = state.targetRobot === 0
         ? '<b>IA aplicada no Robô 1!</b> Teste agora o robô principal na arena ou edite o código.'
         : '<b>IA aplicada no Robô 2!</b> Agora você vê os dois robôs juntos na arena e pode alternar entre "Robô 1" e "Robô 2" na barra superior.';

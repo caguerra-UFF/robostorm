@@ -970,6 +970,13 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 
       <!-- DIREITA (3a COLUNA): Hardware, Bateria, Raio-X e Catálogo de Sensores -->
       <div class="sim-col sim-xray-col">
+        <div class="sim-bar" style="padding:3px 6px;background:var(--sup-2);border:1px solid var(--linha)">
+          <span class="mono" style="font-size:10px;color:var(--fraca);text-transform:uppercase">Raio-X:</span>
+          <div class="sim-bar-group">
+            <button type="button" class="sim-robo-pill ativo" id="simXrayR1" style="height:20px;font-size:10px"><span class="dot"></span>Robô 1</button>
+            <button type="button" class="sim-robo-pill r2" id="simXrayR2" style="height:20px;font-size:10px"><span class="dot"></span>Robô 2</button>
+          </div>
+        </div>
         <div class="sim-hw-box">
           <div class="sim-hw-row"><span>Rodas</span><select id="simHwDrive" aria-label="Configuração de rodas e tração"></select></div>
           <div class="sim-hw-row"><span>Motor</span><select id="simHwMotor" aria-label="Potência e modelo do motor"></select></div>
@@ -1029,7 +1036,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261207d"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261207j"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261207k"></script>
 
 <script>
 (function () {
@@ -2139,6 +2146,8 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
   var simSensorListEl = document.getElementById('simSensorList');
   var simSelRobo1El = document.getElementById('simSelRobo1');
   var simSelRobo2El = document.getElementById('simSelRobo2');
+  var simXrayR1El = document.getElementById('simXrayR1');
+  var simXrayR2El = document.getElementById('simXrayR2');
   var simToggleRobo2El = document.getElementById('simToggleRobo2');
   var simRobo2TemplateEl = document.getElementById('simRobo2Template');
   var XRAY_DEFAULT_HINT = 'Arraste qualquer sensor no raio-X para reposicionar no chassi.';
@@ -2322,6 +2331,11 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
     simToggleRobo2El.classList.toggle('ativo', r2On);
     simSelRobo1El.classList.toggle('ativo', sel === 0);
     simSelRobo2El.classList.toggle('ativo', sel === 1);
+    if (simXrayR1El) simXrayR1El.classList.toggle('ativo', sel === 0);
+    if (simXrayR2El) {
+      simXrayR2El.classList.toggle('ativo', sel === 1);
+      simXrayR2El.title = r2On ? 'Inspecionar Raio-X e código do Robô 2' : 'Ativar e abrir Raio-X do Robô 2';
+    }
     document.getElementById('dlgCodigoComentario').disabled = (sel === 1);
   }
 
@@ -2937,6 +2951,14 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 
   simSelRobo1El.addEventListener('click', function () { switchSelectedStudioRobot(0); });
   simSelRobo2El.addEventListener('click', function () { switchSelectedStudioRobot(1); });
+  if (simXrayR1El) simXrayR1El.addEventListener('click', function () { switchSelectedStudioRobot(0); });
+  if (simXrayR2El) simXrayR2El.addEventListener('click', function () {
+    if (!simInstance) return;
+    if (!simInstance.isSecondRobotEnabled()) {
+      simToggleRobo2El.click();
+    }
+    switchSelectedStudioRobot(1);
+  });
 
   simToggleRobo2El.addEventListener('click', function () {
     if (!simInstance) return;
