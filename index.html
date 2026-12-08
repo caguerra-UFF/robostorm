@@ -93,7 +93,7 @@ html.embutido .modal.modal-cod .modal-topo{padding:5px 12px}
 .secao-tag{font:500 12px var(--mono);color:var(--fraca);text-transform:uppercase;letter-spacing:.08em}
 
 .tema,.btn-voltar,.btn-prim{height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:7px;background:var(--sup);color:var(--tinta);border:1px solid var(--linha);font:600 12.5px var(--sans);cursor:pointer;transition:border-color .15s,background .15s}
-.tema[hidden],.btn-voltar[hidden],.btn-prim[hidden],.btn-cloud[hidden]{display:none}
+.tema[hidden],.btn-voltar[hidden],.btn-prim[hidden],.btn-cloud[hidden],.sim-btn[hidden],.sim-btn-prim[hidden],.sim-ico-btn[hidden],.sim-adv-panel[hidden],.sim-adv-drawer[hidden],.sim-hover-tip[hidden]{display:none}
 .tema:hover,.btn-voltar:hover{border-color:var(--rs-accent)}
 .btn-prim{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
 .btn-prim:hover{filter:brightness(.92)}
@@ -252,9 +252,48 @@ dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
 .modal.modal-cod{width:min(1480px,97vw);height:min(96vh,860px);max-height:96vh;overflow:hidden}
 .modal.modal-cod[open]{display:flex;flex-direction:column}
-.modal.modal-cod .modal-topo{flex-shrink:0;padding:7px 14px}
-.modal.modal-cod .modal-topo h3{font-size:15px}
-.modal-cod-body{padding:7px 10px;display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;overflow:hidden}
+.modal.modal-cod .modal-topo{flex-shrink:0;padding:6px 12px}
+.modal.modal-cod .modal-topo h3{font-size:14.5px}
+.modal-cod-body{padding:6px 10px;display:flex;flex-direction:column;gap:5px;flex:1;min-height:0;overflow:hidden}
+.sim-modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sim-modal-brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 200px}
+.sim-modal-logo{width:28px;height:28px;padding:2px;background:#fff;border:1px solid var(--linha);object-fit:contain;flex-shrink:0;display:block;border-radius:0}
+.sim-modal-brand h3{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-modal-mid{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;flex-shrink:0}
+.sim-modal-acts{display:flex;align-items:center;gap:5px;flex-shrink:0}
+#dlgCodigo .sim-modal-head button{width:auto;height:28px;padding:0 8px;white-space:nowrap;flex-shrink:0}
+#dlgCodigo .sim-modal-head .sim-ico-btn,#dlgCodigo .sim-modal-head #fecharCodigo{width:28px;height:28px;padding:0}
+#dlgCodigo .sim-modal-head .sim-btn-prim{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
+#dlgCodigo .sim-modal-head .sim-btn-prim:hover{filter:brightness(.93);color:#fff}
+#dlgCodigo .sim-modal-head .sim-robo-pill{background:var(--sup);border:1.5px solid var(--linha);color:var(--tinta-2)}
+#dlgCodigo .sim-modal-head .sim-robo-pill.ativo{border-color:#38BDF8;color:var(--tinta);background:color-mix(in srgb,#38BDF8 14%,var(--sup))}
+#dlgCodigo .sim-modal-head .sim-robo-pill.r2.ativo{border-color:#FB923C;background:color-mix(in srgb,#FB923C 14%,var(--sup))}
+#dlgCodigo .sim-modal-head .sim-adv-btn{background:var(--sup);color:var(--tinta);padding:0 9px}
+#dlgCodigo .sim-modal-head .sim-adv-btn.ativo{border-color:var(--rs-accent);color:var(--rs-accent)}
+#dlgCodigo button,#dlgCodigo select,#dlgCodigo input,#dlgCodigo textarea,#dlgCodigo .sim-robo-pill,#dlgCodigo .sim-robo-pill .dot,#dlgCodigo .sim-hud-dock,#dlgCodigo .sim-adv-panel,#dlgCodigo .sim-adv-drawer,#dlgCodigo .sim-hover-tip,#dlgCodigo .sim-ico-btn{border-radius:0}
+.sim-ico-btn{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);cursor:pointer;flex-shrink:0;transition:border-color .15s,background .15s,color .15s}
+.sim-ico-btn:hover,.sim-ico-btn:focus-visible{border-color:var(--rs-accent);color:var(--tinta)}
+.sim-ico-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
+.sim-ico-btn svg{display:block;pointer-events:none}
+.sim-hud-dock{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 12px);display:flex;align-items:center;flex-wrap:nowrap;gap:4px;padding:3px 6px;background:rgba(8,16,28,.92);border:1px solid var(--linha);box-shadow:0 10px 26px rgba(0,0,0,.58)}
+.sim-hud-dock .sim-bar-group{flex-wrap:nowrap;flex-shrink:0}
+.sim-hud-sep{width:1px;height:20px;background:var(--linha);margin:0 2px;flex-shrink:0}
+.sim-play-main{width:46px;height:32px;padding:0;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:var(--rs-accent);border:1px solid var(--rs-accent);color:#fff;cursor:pointer;transition:filter .15s,background .15s}
+.sim-play-main:hover{filter:brightness(1.08)}
+.sim-play-main:not(.ativo){background:#10B981;border-color:#10B981}
+.sim-play-main svg{display:block;pointer-events:none}
+.sim-apply-big{height:30px;padding:0 13px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.sim-adv-panel,.sim-adv-drawer{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 7px;background:var(--sup-2);border:1px solid var(--linha);border-left:2px solid var(--rs-accent)}
+.sim-adv-stack{flex-direction:column;align-items:stretch;gap:5px}
+.sim-adv-btn.ativo{border-color:var(--rs-accent);color:var(--rs-accent)}
+.sim-drawer-toggle{padding:0;border:0;background:transparent;color:var(--fraca);font:700 10px var(--mono);text-transform:uppercase;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.sim-drawer-toggle:hover{color:var(--tinta)}
+.sim-serial-wrap.collapsed{flex:0 0 auto;min-height:0}
+.sim-serial-wrap.collapsed .sim-serial{display:none}
+.sim-sensor-manager.collapsed{flex:0 0 auto;min-height:0}
+.sim-sensor-manager.collapsed .sim-sensor-add,.sim-sensor-manager.collapsed .sim-sensor-list{display:none}
+.sim-sensor-mgr-head{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sim-hover-tip{position:fixed;z-index:9999;pointer-events:none;padding:4px 8px;background:#07111e;color:#EEF4FC;border:1px solid var(--rs-accent);font:600 11px var(--mono);white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.55)}
 /* Oficina de Robô · Bancada CAD 3 Colunas (Opção C) */
 .modal.modal-oficina{width:min(1180px,97vw);height:min(730px,93vh);max-height:93vh;overflow:hidden}
 .modal.modal-oficina[open]{display:flex;flex-direction:column}
@@ -324,7 +363,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 
 .sim-robo-pill{height:24px;padding:0 8px;background:var(--sup);border:1.5px solid var(--linha);color:var(--tinta-2);font:700 10.5px var(--mono);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 .sim-robo-pill[hidden]{display:none}
-.sim-robo-pill .dot{width:7px;height:7px;border-radius:50%;background:#38BDF8}
+.sim-robo-pill .dot{width:7px;height:7px;border-radius:0;background:#38BDF8}
 .sim-robo-pill.r2 .dot{background:#FB923C}
 .sim-robo-pill.ativo{border-color:#38BDF8;color:var(--tinta);background:color-mix(in srgb,#38BDF8 14%,var(--sup))}
 .sim-robo-pill.r2.ativo{border-color:#FB923C;background:color-mix(in srgb,#FB923C 14%,var(--sup))}
@@ -779,22 +818,43 @@ match /robostorm/{allPaths=**} {
 </dialog>
 
 <dialog class="modal modal-cod" id="dlgCodigo" closedby="any" aria-labelledby="dlgCodigoTitulo">
-  <div class="modal-topo"><h3 id="dlgCodigoTitulo">Código &amp; Simulador ao Vivo</h3><button type="button" id="fecharCodigo" aria-label="Fechar">✕</button></div>
+  <div class="modal-topo sim-modal-head">
+    <div class="sim-modal-brand">
+      <img class="sim-modal-logo" src="assets/img/logo_robostorm.png" alt="RoboStorm">
+      <h3 id="dlgCodigoTitulo">Código &amp; Simulador ao Vivo</h3>
+    </div>
+    <div class="sim-modal-mid">
+      <select class="sim-select" id="dlgVerSelect" aria-label="Versão do código" data-tip="Trocar versão do código"></select>
+      <button type="button" class="sim-ico-btn" id="dlgNovaVersao" data-tip="Criar nova versão" aria-label="Nova versão" style="width:26px;height:24px">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <span class="modal-cod-sep" aria-hidden="true"></span>
+      <button type="button" class="sim-robo-pill ativo" id="simSelRobo1" data-sel-robo="0" data-tip="Selecionar Robô 1"><span class="dot"></span>R1</button>
+      <button type="button" class="sim-robo-pill r2" id="simSelRobo2" data-sel-robo="1" hidden data-tip="Selecionar Robô 2"><span class="dot"></span>R2</button>
+      <button type="button" class="sim-btn sim-adv-btn" id="btnTopAdv" aria-expanded="false" data-tip="Opções avançadas (Robô 2 e versões)">⚙ Avançado</button>
+    </div>
+    <div class="sim-modal-acts">
+      <button type="button" class="sim-ico-btn" id="dlgToggleNota" aria-expanded="false" aria-label="Nota da versão" data-tip="Nota da versão">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M14 2H6v20h12V6l-4-4z"/><polyline points="14 2 14 6 18 6"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+      </button>
+      <button type="button" class="sim-ico-btn" id="dlgCodigoBaixar" aria-label="Baixar .ino" data-tip="Baixar .ino">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M4 19h16"/></svg>
+      </button>
+      <button type="button" class="sim-ico-btn sim-btn-prim" id="dlgCodigoCopiar" aria-label="Copiar código" data-tip="Copiar código" style="padding:0;width:30px;height:30px">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4V4h11v1"/></svg>
+      </button>
+      <button type="button" id="fecharCodigo" aria-label="Fechar" data-tip="Fechar janela">✕</button>
+    </div>
+  </div>
   <div class="modal-cod-body">
-    <div class="modal-cod-topo-bar">
+    <div class="sim-adv-panel" id="simTopAdvPanel" hidden>
       <div class="sim-bar-group">
+        <span class="mono" style="font-size:10px;color:var(--fraca);text-transform:uppercase">Versões:</span>
         <div class="modal-cod-tabs" id="dlgCodigoTabs"></div>
-        <button type="button" class="robo-ver-add" id="dlgNovaVersao">+ Nova versão</button>
-        <span class="modal-cod-sep" aria-hidden="true"></span>
-        <button type="button" class="sim-robo-pill ativo" id="simSelRobo1" data-sel-robo="0"><span class="dot"></span>Robô 1</button>
-        <button type="button" class="sim-robo-pill r2" id="simSelRobo2" data-sel-robo="1" hidden><span class="dot"></span>Robô 2</button>
-        <button type="button" class="sim-btn" id="simToggleRobo2">+ Robô 2</button>
-        <select class="sim-select" id="simRobo2Template" hidden aria-label="Carregar código existente no Robô 2"></select>
       </div>
       <div class="sim-bar-group">
-        <button type="button" class="sim-btn" id="dlgToggleNota" aria-expanded="false">Nota</button>
-        <button type="button" class="sim-btn" id="dlgCodigoBaixar">Baixar .ino</button>
-        <button type="button" class="sim-btn-prim" id="dlgCodigoCopiar">Copiar código</button>
+        <button type="button" class="sim-btn" id="simToggleRobo2" data-tip="Ativar ou remover o Robô 2 na arena">+ Robô 2</button>
+        <select class="sim-select" id="simRobo2Template" hidden aria-label="Carregar código existente no Robô 2"></select>
       </div>
     </div>
     <label class="modal-cod-label modal-cod-note-wrap" id="dlgNotaWrap" hidden><span>Nota</span>
@@ -813,11 +873,15 @@ match /robostorm/{allPaths=**} {
 
         <div class="sim-code-pane" id="simEditorPane">
           <div class="sim-bar">
-            <div class="sim-bar-group">
-              <button type="button" class="sim-btn-prim" id="simAplicar">Aplicar código</button>
-              <button type="button" class="sim-btn" id="simRestaurar" title="Restaurar código original de fábrica">Restaurar original</button>
-            </div>
-            <label class="sim-check"><input type="checkbox" id="simAutoAplicar" checked> Auto-aplicar</label>
+            <button type="button" class="sim-btn-prim sim-apply-big" id="simAplicar" data-tip="Aplicar e rodar código no robô">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>
+              <span>Aplicar</span>
+            </button>
+            <button type="button" class="sim-btn sim-adv-btn" id="btnCodeAdv" aria-expanded="false" data-tip="Restaurar original e Auto-aplicar">⚙ Avançado</button>
+          </div>
+          <div class="sim-adv-drawer" id="simCodeAdvDrawer" hidden>
+            <button type="button" class="sim-btn" id="simRestaurar" data-tip="Restaurar código original de fábrica">↺ Restaurar original</button>
+            <label class="sim-check"><input type="checkbox" id="simAutoAplicar" checked> Auto-aplicar ao digitar</label>
           </div>
           <div class="sim-status" id="simStatus">Pronto para simular.</div>
           <textarea class="sim-editor" id="dlgCodigoEditor" spellcheck="false" aria-label="Editor de código Arduino"></textarea>
@@ -945,45 +1009,56 @@ match /robostorm/{allPaths=**} {
         </div>
       </div>
 
-      <!-- DIREITA: Arena 2D interativa + Telemetria + Serial -->
+      <!-- CENTRO: Arena 2D interativa + HUD + Telemetria + Serial -->
       <div class="sim-col">
-        <div class="sim-bar">
-          <div class="sim-bar-group">
-            <button type="button" class="sim-btn ativo" id="simPausar">Pausar</button>
-            <button type="button" class="sim-btn" id="simResetRobo" title="Reposicionar robô">Reset robô</button>
-            <button type="button" class="sim-btn" id="simGirar" title="Girar robô +45°">Girar 45°</button>
-          </div>
-          <div class="sim-bar-group">
-            <select class="sim-select" id="simPreset" aria-label="Cenário da arena">
-              <option value="futebol">Arena: Futebol (Desvio)</option>
-              <option value="segue-linha">Arena: Segue-Linha (Clássica)</option>
-              <option value="segue-linha-8">Arena: Segue-Linha (Em 8)</option>
-              <option value="segue-linha-90">Arena: Segue-Linha (Curvas 90°)</option>
-              <option value="segue-linha-gap">Arena: Segue-Linha (Com Falhas)</option>
-              <option value="sumo">Arena: Sumô 3kg</option>
-              <option value="resgate">Arena: Resgate OBR</option>
-              <option value="labirinto">Arena: Labirinto (Paredes)</option>
-              <option value="slalom">Arena: Slalom (Cones)</option>
-            </select>
-            <select class="sim-select" id="simVel" aria-label="Velocidade da simulação">
-              <option value="0.5">0.5x</option>
-              <option value="1" selected>1x</option>
-              <option value="2">2x</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="sim-bar">
-          <div class="sim-bar-group" id="simTools">
-            <button type="button" class="sim-btn ativo" data-sim-tool="arrastar">Mover robô</button>
-            <button type="button" class="sim-btn" data-sim-tool="branco">Pintar branco</button>
-            <button type="button" class="sim-btn" data-sim-tool="preto">Pintar preto</button>
-          </div>
-          <button type="button" class="sim-btn" id="simResetArena">Limpar arena</button>
+        <div class="sim-bar" style="justify-content:center;gap:8px">
+          <select class="sim-select" id="simPreset" aria-label="Cenário da arena" data-tip="Escolher cenário da arena">
+            <option value="futebol">Arena: Futebol (Desvio)</option>
+            <option value="segue-linha">Arena: Segue-Linha (Clássica)</option>
+            <option value="segue-linha-8">Arena: Segue-Linha (Em 8)</option>
+            <option value="segue-linha-90">Arena: Segue-Linha (Curvas 90°)</option>
+            <option value="segue-linha-gap">Arena: Segue-Linha (Com Falhas)</option>
+            <option value="sumo">Arena: Sumô 3kg</option>
+            <option value="resgate">Arena: Resgate OBR</option>
+            <option value="labirinto">Arena: Labirinto (Paredes)</option>
+            <option value="slalom">Arena: Slalom (Cones)</option>
+          </select>
+          <select class="sim-select" id="simVel" aria-label="Velocidade da simulação" data-tip="Velocidade da simulação">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+          </select>
         </div>
 
         <div class="sim-canvas-wrap">
           <canvas class="sim-canvas" id="simCanvas"></canvas>
+          <div class="sim-hud-dock" role="toolbar" aria-label="Controles da arena">
+            <button type="button" class="sim-ico-btn" id="simResetRobo" aria-label="Resetar robô" data-tip="Resetar posição do robô">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+            </button>
+            <button type="button" class="sim-ico-btn" id="simGirar" aria-label="Girar 45 graus" data-tip="Girar robô +45°">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+            </button>
+            <span class="sim-hud-sep" aria-hidden="true"></span>
+            <button type="button" class="sim-play-main ativo" id="simPausar" aria-label="Pausar simulação" data-tip="Pausar simulação">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="none"><rect x="6" y="4" width="4.5" height="16"/><rect x="13.5" y="4" width="4.5" height="16"/></svg>
+            </button>
+            <span class="sim-hud-sep" aria-hidden="true"></span>
+            <div class="sim-bar-group" id="simTools">
+              <button type="button" class="sim-ico-btn ativo" data-sim-tool="arrastar" aria-label="Mover robô" data-tip="Mover robô">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="miter"><polygon points="4 3 19 10 12 13 9 20 4 3"/></svg>
+              </button>
+              <button type="button" class="sim-ico-btn" data-sim-tool="branco" aria-label="Pintar branco" data-tip="Pintar faixa branca">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 3l3 3-9 9-3-3 9-9z"/><path d="M9 12c-2.5 0-4 2-4 4.5 0 1.2-.8 2-1.8 2.5H8c2.2 0 4-1.5 4-4v-1"/><rect x="16" y="16" width="5" height="5" fill="#ffffff" stroke="currentColor" stroke-width="1.5"/></svg>
+              </button>
+              <button type="button" class="sim-ico-btn" data-sim-tool="preto" aria-label="Pintar preto" data-tip="Pintar faixa preta">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 3l3 3-9 9-3-3 9-9z"/><path d="M9 12c-2.5 0-4 2-4 4.5 0 1.2-.8 2-1.8 2.5H8c2.2 0 4-1.5 4-4v-1"/><rect x="16" y="16" width="5" height="5" fill="#07111e" stroke="currentColor" stroke-width="1.5"/></svg>
+              </button>
+            </div>
+            <button type="button" class="sim-ico-btn" id="simResetArena" aria-label="Limpar arena" data-tip="Limpar arena">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M19 3l-8 8"/><path d="M7 11l6 6-2 4H3l2-6 2-4z"/><line x1="6" y1="17" x2="5" y2="21"/><line x1="9" y1="18" x2="8" y2="21"/></svg>
+            </button>
+          </div>
         </div>
 
         <div class="sim-legend">
@@ -992,10 +1067,12 @@ match /robostorm/{allPaths=**} {
 
         <div class="sim-energia-bar">
           <div class="sim-bat-esq">
-            <div class="sim-bat-track" title="Carga restante da bateria"><div class="sim-bat-fill" id="simBatFill"></div></div>
+            <div class="sim-bat-track" data-tip="Carga restante da bateria"><div class="sim-bat-fill" id="simBatFill"></div></div>
             <span id="simBateriaTexto">100% · 45 mA · -- min</span>
           </div>
-          <button type="button" class="sim-btn" id="simRecarregar" style="height:24px;padding:0 8px;font-size:10.5px">Recarregar</button>
+          <button type="button" class="sim-ico-btn" id="simRecarregar" style="width:26px;height:24px;color:#34D399" aria-label="Recarregar bateria" data-tip="Recarregar bateria">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="none"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10"/></svg>
+          </button>
         </div>
 
         <div class="sim-telemetria">
@@ -1010,37 +1087,42 @@ match /robostorm/{allPaths=**} {
           <div class="sim-sensores" id="simSensores"></div>
         </div>
 
-        <div class="sim-serial-wrap">
+        <div class="sim-serial-wrap" id="simSerialWrap">
           <div class="sim-serial-head">
-            <span>Monitor Serial (9600 baud simulado)</span>
-            <button type="button" class="sim-btn" id="simLimparSerial" style="height:22px;padding:0 7px;font-size:10.5px">Limpar</button>
+            <button type="button" class="sim-drawer-toggle" id="btnToggleSerial" aria-expanded="true" data-tip="Recolher ou expandir Monitor Serial">▾ Monitor Serial (9600 baud)</button>
+            <button type="button" class="sim-ico-btn" id="simLimparSerial" style="width:24px;height:22px" aria-label="Limpar serial" data-tip="Limpar monitor serial">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M19 3l-8 8"/><path d="M7 11l6 6-2 4H3l2-6 2-4z"/></svg>
+            </button>
           </div>
           <pre class="sim-serial" id="simSerial"></pre>
         </div>
       </div>
 
-      <!-- DIREITA (3a COLUNA): Hardware, Bateria, Raio-X e Catálogo de Sensores -->
+      <!-- DIREITA (3a COLUNA): Raio-X + Avançado (Hardware/Arranjos) + Sensores -->
       <div class="sim-col sim-xray-col">
         <div class="sim-bar" style="padding:3px 6px;background:var(--sup-2);border:1px solid var(--linha)">
-          <span class="mono" style="font-size:10px;color:var(--fraca);text-transform:uppercase">Raio-X:</span>
           <div class="sim-bar-group">
-            <button type="button" class="sim-robo-pill ativo" id="simXrayR1" style="height:20px;font-size:10px"><span class="dot"></span>Robô 1</button>
-            <button type="button" class="sim-robo-pill r2" id="simXrayR2" style="height:20px;font-size:10px"><span class="dot"></span>Robô 2</button>
+            <span class="mono" style="font-size:10px;color:var(--fraca);text-transform:uppercase">Raio-X:</span>
+            <button type="button" class="sim-robo-pill ativo" id="simXrayR1" style="height:22px;font-size:10px" data-tip="Ver Raio-X do Robô 1"><span class="dot"></span>Robô 1</button>
+            <button type="button" class="sim-robo-pill r2" id="simXrayR2" style="height:22px;font-size:10px" data-tip="Ver/ativar Raio-X do Robô 2"><span class="dot"></span>Robô 2</button>
           </div>
-        </div>
-        <div class="sim-hw-box">
-          <div class="sim-hw-row"><span>Rodas</span><select id="simHwDrive" aria-label="Configuração de rodas e tração"></select></div>
-          <div class="sim-hw-row"><span>Motor</span><select id="simHwMotor" aria-label="Potência e modelo do motor"></select></div>
-          <div class="sim-hw-row"><span>Bateria</span><select id="simHwBattery" aria-label="Bateria pré-configurada"></select></div>
+          <button type="button" class="sim-btn sim-adv-btn" id="btnHwAdv" aria-expanded="false" data-tip="Rodas, Motor, Bateria e arranjos de sensores">⚙ Avançado</button>
         </div>
 
-        <div class="sim-bar">
-          <div class="sim-bar-group" id="simXrayPresets">
-            <button type="button" class="sim-btn" data-xray-preset="linha">Linha</button>
-            <button type="button" class="sim-btn" data-xray-preset="v">Em V</button>
-            <button type="button" class="sim-btn" data-xray-preset="perimetro">Bordas</button>
+        <div class="sim-adv-drawer sim-adv-stack" id="simHwAdvDrawer" hidden>
+          <div class="sim-hw-box" style="padding:0;border:0;background:transparent">
+            <div class="sim-hw-row"><span>Rodas</span><select id="simHwDrive" aria-label="Configuração de rodas e tração"></select></div>
+            <div class="sim-hw-row"><span>Motor</span><select id="simHwMotor" aria-label="Potência e modelo do motor"></select></div>
+            <div class="sim-hw-row"><span>Bateria</span><select id="simHwBattery" aria-label="Bateria pré-configurada"></select></div>
           </div>
-          <button type="button" class="sim-btn" id="simXrayReset" title="Ressincronizar sensores automaticamente a partir do código">Sinc. código</button>
+          <div class="sim-bar" style="padding:4px 0 0;border:0;border-top:1px solid var(--linha);background:transparent">
+            <div class="sim-bar-group" id="simXrayPresets">
+              <button type="button" class="sim-btn" data-xray-preset="linha">Linha</button>
+              <button type="button" class="sim-btn" data-xray-preset="v">Em V</button>
+              <button type="button" class="sim-btn" data-xray-preset="perimetro">Bordas</button>
+            </div>
+            <button type="button" class="sim-btn" id="simXrayReset" data-tip="Ressincronizar sensores automaticamente a partir do código">Sinc. código</button>
+          </div>
         </div>
 
         <div class="sim-xray-wrap">
@@ -1048,16 +1130,20 @@ match /robostorm/{allPaths=**} {
         </div>
         <div class="sim-xray-info" id="simXrayInfo">Arraste qualquer sensor no raio-X para reposicionar no chassi.</div>
 
-        <div class="sim-sensor-manager">
+        <div class="sim-sensor-manager" id="simSensorMgr">
+          <div class="sim-sensor-mgr-head">
+            <button type="button" class="sim-drawer-toggle" id="btnToggleSensors" aria-expanded="true" data-tip="Recolher ou expandir lista de sensores">▾ Sensores (<span id="simSenCountBadge">3</span>)</button>
+          </div>
           <div class="sim-sensor-add">
             <select class="sim-select" id="simAddSensorSelect" aria-label="Escolher sensor com gasto energético"></select>
-            <button type="button" class="sim-btn-prim" id="simAddSensorBtn" style="height:26px;padding:0 8px">+ Sensor</button>
+            <button type="button" class="sim-btn-prim" id="simAddSensorBtn" style="height:26px;padding:0 8px" data-tip="Adicionar sensor ao robô">+ Sensor</button>
           </div>
           <div class="sim-sensor-list" id="simSensorList"></div>
         </div>
       </div>
     </div>
   </div>
+  <div class="sim-hover-tip" id="simHoverTip" role="tooltip" hidden></div>
 </dialog>
 
 <dialog class="modal modal-fotos" id="dlgFotos" closedby="any" aria-labelledby="dlgFotosTitulo">
@@ -2255,6 +2341,8 @@ match /robostorm/{allPaths=**} {
     simHwDriveEl.value = hwCfg.driveId;
     simHwMotorEl.value = hwCfg.motorId;
     simHwBatteryEl.value = hwCfg.batteryId;
+    var senBadge = document.getElementById('simSenCountBadge');
+    if (senBadge) senBadge.textContent = (hwCfg.sensors || []).length;
 
     if (!hwCfg.sensors || !hwCfg.sensors.length) {
       simSensorListEl.innerHTML = '<div style="padding:4px;font:500 10.5px var(--mono);color:var(--fraca)">Nenhum sensor conectado (use + Sensor).</div>';
@@ -2416,6 +2504,20 @@ match /robostorm/{allPaths=**} {
     return { c: c, r: r, cv: cv };
   }
 
+  var SIM_SVG_PLAY = '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>';
+  var SIM_SVG_PAUSE = '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="none"><rect x="6" y="4" width="4.5" height="16"/><rect x="13.5" y="4" width="4.5" height="16"/></svg>';
+  var SIM_SVG_COPY = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4V4h11v1"/></svg>';
+  var SIM_SVG_CHECK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><polyline points="4 13 9 18 20 6"/></svg>';
+
+  function setSimPauseBtnUI(paused) {
+    if (!simPausarEl) return;
+    simPausarEl.innerHTML = paused ? SIM_SVG_PLAY : SIM_SVG_PAUSE;
+    var tipTxt = paused ? 'Iniciar simulação' : 'Pausar simulação';
+    simPausarEl.setAttribute('data-tip', tipTxt);
+    simPausarEl.setAttribute('aria-label', tipTxt);
+    simPausarEl.classList.toggle('ativo', !paused);
+  }
+
   function renderCodigoModal(roboIdx, verIdx, preservePose) {
     var c = categorias.find(function (x) { return x.id === activeCatId; });
     var r = c && c.robos[roboIdx];
@@ -2426,6 +2528,12 @@ match /robostorm/{allPaths=**} {
     modalCodeState.roboIdx = roboIdx;
     modalCodeState.verIdx = verIdx;
     document.getElementById('dlgCodigoTitulo').textContent = r.nome + ' · ' + cv.versao + ' (' + cv.arquivo + ')';
+    var verSel = document.getElementById('dlgVerSelect');
+    if (verSel) {
+      verSel.innerHTML = r.codigos.map(function (v, vi) {
+        return '<option value="' + vi + '"' + (vi === verIdx ? ' selected' : '') + '>' + escHtml(v.versao) + '</option>';
+      }).join('');
+    }
     document.getElementById('dlgCodigoTabs').innerHTML = r.codigos.map(function (v, vi) {
       return '<button type="button" class="robo-ver-btn' + (vi === verIdx ? ' ativo' : '') + '" data-modal-ver="' + vi + '">' + escHtml(v.versao) + '</button>';
     }).join('');
@@ -2443,8 +2551,7 @@ match /robostorm/{allPaths=**} {
       simInstance.setSecondRobotEnabled(false);
       simInstance.selectRobot(0);
       simInstance.setPaused(false);
-      simPausarEl.textContent = 'Pausar';
-      simPausarEl.classList.add('ativo');
+      setSimPauseBtnUI(false);
       var baseHw = defaultHwForCategory(c.id);
       var savedHw = cv.hwConfig || {
         driveId: baseHw.driveId,
@@ -2662,6 +2769,89 @@ match /robostorm/{allPaths=**} {
     var b = e.target.closest('[data-modal-ver]');
     if (b) renderCodigoModal(modalCodeState.roboIdx, Number(b.getAttribute('data-modal-ver')), false);
   });
+
+  var dlgVerSelectEl = document.getElementById('dlgVerSelect');
+  if (dlgVerSelectEl) {
+    dlgVerSelectEl.addEventListener('change', function () {
+      renderCodigoModal(modalCodeState.roboIdx, Number(this.value), false);
+    });
+  }
+
+  function wireAdvDrawer(btnId, panelId) {
+    var btn = document.getElementById(btnId);
+    var panel = document.getElementById(panelId);
+    if (!btn || !panel) return;
+    btn.addEventListener('click', function () {
+      var open = panel.hidden;
+      panel.hidden = !open;
+      btn.classList.toggle('ativo', open);
+      btn.setAttribute('aria-expanded', String(open));
+    });
+  }
+  wireAdvDrawer('btnTopAdv', 'simTopAdvPanel');
+  wireAdvDrawer('btnCodeAdv', 'simCodeAdvDrawer');
+  wireAdvDrawer('btnHwAdv', 'simHwAdvDrawer');
+
+  var btnToggleSerial = document.getElementById('btnToggleSerial');
+  var simSerialWrapEl = document.getElementById('simSerialWrap');
+  if (btnToggleSerial && simSerialWrapEl) {
+    btnToggleSerial.addEventListener('click', function () {
+      var collapsed = simSerialWrapEl.classList.toggle('collapsed');
+      btnToggleSerial.setAttribute('aria-expanded', String(!collapsed));
+      btnToggleSerial.textContent = (collapsed ? '▸' : '▾') + ' Monitor Serial (9600 baud)';
+    });
+  }
+
+  var btnToggleSensors = document.getElementById('btnToggleSensors');
+  var simSensorMgrEl = document.getElementById('simSensorMgr');
+  if (btnToggleSensors && simSensorMgrEl) {
+    btnToggleSensors.addEventListener('click', function () {
+      var collapsed = simSensorMgrEl.classList.toggle('collapsed');
+      btnToggleSensors.setAttribute('aria-expanded', String(!collapsed));
+      var cnt = (document.getElementById('simSenCountBadge') || {}).textContent || '0';
+      btnToggleSensors.innerHTML = (collapsed ? '▸' : '▾') + ' Sensores (<span id="simSenCountBadge">' + escHtml(cnt) + '</span>)';
+    });
+  }
+
+  (function setupSimHoverTips() {
+    var tipEl = document.getElementById('simHoverTip');
+    if (!dlgCodigo || !tipEl) return;
+    var activeTarget = null;
+    function positionTip(el) {
+      var text = el && el.getAttribute('data-tip');
+      if (!text) { tipEl.hidden = true; return; }
+      tipEl.textContent = text;
+      tipEl.hidden = false;
+      var r = el.getBoundingClientRect();
+      var tw = tipEl.offsetWidth || 120;
+      var th = tipEl.offsetHeight || 24;
+      var left = Math.round(r.left + r.width / 2 - tw / 2);
+      left = Math.max(8, Math.min(window.innerWidth - tw - 8, left));
+      var top = Math.round(r.top - th - 6);
+      if (top < 8) top = Math.round(r.bottom + 6);
+      tipEl.style.left = left + 'px';
+      tipEl.style.top = top + 'px';
+    }
+    dlgCodigo.addEventListener('pointerover', function (e) {
+      var el = e.target.closest('[data-tip]');
+      if (!el) return;
+      activeTarget = el;
+      positionTip(el);
+    });
+    dlgCodigo.addEventListener('pointerout', function (e) {
+      if (!activeTarget) return;
+      if (e.relatedTarget && activeTarget.contains(e.relatedTarget)) return;
+      activeTarget = null;
+      tipEl.hidden = true;
+    });
+    dlgCodigo.addEventListener('pointerdown', function () {
+      tipEl.hidden = true;
+    });
+    dlgCodigo.addEventListener('close', function () {
+      activeTarget = null;
+      tipEl.hidden = true;
+    });
+  })();
 
   document.getElementById('dlgNovaVersao').addEventListener('click', function () {
     var cur = currentCodeObj();
@@ -2893,8 +3083,7 @@ match /robostorm/{allPaths=**} {
   simPausarEl.addEventListener('click', function () {
     if (!simInstance) return;
     var paused = simInstance.togglePause();
-    simPausarEl.textContent = paused ? 'Retomar' : 'Pausar';
-    simPausarEl.classList.toggle('ativo', !paused);
+    setSimPauseBtnUI(paused);
   });
 
   document.getElementById('simResetRobo').addEventListener('click', function () {
@@ -3104,8 +3293,14 @@ match /robostorm/{allPaths=**} {
     var txtCod = dlgCodigoEditor.value;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(txtCod).then(function () {
-        btnCop.textContent = 'Copiado!';
-        setTimeout(function () { btnCop.textContent = 'Copiar código'; }, 1400);
+        btnCop.innerHTML = SIM_SVG_CHECK;
+        btnCop.setAttribute('data-tip', 'Copiado!');
+        var tipEl = document.getElementById('simHoverTip');
+        if (tipEl && !tipEl.hidden) tipEl.textContent = 'Copiado!';
+        setTimeout(function () {
+          btnCop.innerHTML = SIM_SVG_COPY;
+          btnCop.setAttribute('data-tip', 'Copiar código');
+        }, 1400);
       }).catch(function () {});
     }
   });
