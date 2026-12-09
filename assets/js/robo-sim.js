@@ -907,6 +907,1014 @@
     return [];
   }
 
+  // ==================== 2b. PISTAS ALEATÓRIAS (GERADAS POR SEMENTE) ====================
+  // Mesma semente => mesma pista (justo para comparar candidatos). Cada arena sorteia o que faz
+  // sentido nela: curvas/falhas na linha, posição dos obstáculos, paredes, largada.
+
+  var COR_PISO_CLARO = '#f3f6fb';
+  var COR_LINHA = '#11161f';
+  var COR_PISO_ESCURO = '#11151d';
+
+  function rngPista(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function sortear(rng, a, b) { return a + rng() * (b - a); }
+  function sortearInt(rng, a, b) { return Math.min(b, Math.floor(sortear(rng, a, b + 1))); }
+  function novaSementePista() { return 1 + Math.floor(Math.random() * 999999999); }
+
+  function catmullRomFechada(ctrl, porSeg) {
+    var out = [];
+    var n = ctrl.length;
+    for (var i = 0; i < n; i++) {
+      var p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
+      for (var k = 0; k < porSeg; k++) {
+        var t = k / porSeg, t2 = t * t, t3 = t2 * t;
+        out.push({
+          x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+        });
+      }
+    }
+    return out;
+  }
+
+  // Comprimento acumulado ao longo da polilinha fechada (o último trecho volta ao início).
+  function arcoAcumulado(pts) {
+    var cum = [0];
+    for (var i = 1; i <= pts.length; i++) {
+      var a = pts[i - 1], b = pts[i % pts.length];
+      cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.y - a.y));
+    }
+    return cum;
+  }
+
+  function pontoNoArco(pts, cum, s) {
+    var total = cum[cum.length - 1];
+    s = ((s % total) + total) % total;
+    var i = 1;
+    while (i < cum.length - 1 && cum[i] < s) i++;
+    var a = pts[i - 1], b = pts[i % pts.length];
+    var seg = cum[i] - cum[i - 1] || 1;
+    var f = (s - cum[i - 1]) / seg;
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, theta: Math.atan2(b.y - a.y, b.x - a.x) };
+  }
+
+  // Raio de curvatura local (círculo por 3 pontos espaçados) — evita curvas impossíveis.
+  function raioLocal(pts, i, passo) {
+    var n = pts.length;
+    var a = pts[(i - passo + n) % n], b = pts[i], c = pts[(i + passo) % n];
+    var ab = Math.hypot(b.x - a.x, b.y - a.y), bc = Math.hypot(c.x - b.x, c.y - b.y), ca = Math.hypot(a.x - c.x, a.y - c.y);
+    var area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    if (area2 < 1e-6) return 1e9;
+    return (ab * bc * ca) / (2 * area2);
+  }
+
+  function segmentosCruzam(p, q, r, s) {
+    function o(a, b, c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
+    var d1 = o(p, q, r), d2 = o(p, q, s), d3 = o(r, s, p), d4 = o(r, s, q);
+    return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+  }
+
+  function lacoSeCruza(pts) {
+    var n = pts.length;
+    for (var i = 0; i < n; i++) {
+      for (var j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        if (segmentosCruzam(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+      }
+    }
+    return false;
+  }
+
+  function tracarPolilinha(ctx, pts, fechada) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    if (fechada) ctx.closePath();
+  }
+
+  function pisoLinha(ctx) {
+    ctx.fillStyle = COR_PISO_CLARO;
+    ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+    ctx.strokeStyle = COR_LINHA;
+    ctx.lineWidth = 10;
+  }
+
+  // Põe o início do laço no trecho mais reto (largada estável) e devolve pose/waypoints.
+  function prepararLaco(pts) {
+    var n = pts.length;
+    var melhor = 0, melhorRaio = -1;
+    for (var i = 0; i < n; i += 2) {
+      var minR = 1e9;
+      for (var k = -6; k <= 6; k += 2) minR = Math.min(minR, raioLocal(pts, (i + k + n) % n, 3));
+      if (minR > melhorRaio) { melhorRaio = minR; melhor = i; }
+    }
+    var rot = pts.slice(melhor).concat(pts.slice(0, melhor));
+    var cum = arcoAcumulado(rot);
+    return { pts: rot, cum: cum, total: cum[cum.length - 1] };
+  }
+
+  function waypointsDoLaco(laco, passo) {
+    var wps = [];
+    for (var s = 130; s < laco.total - 75; s += passo) {
+      var p = pontoNoArco(laco.pts, laco.cum, s);
+      wps.push([Math.round(p.x), Math.round(p.y)]);
+    }
+    var p0 = pontoNoArco(laco.pts, laco.cum, 0);
+    wps.push([Math.round(p0.x), Math.round(p0.y)]);
+    return wps;
+  }
+
+  function poseNoArco(laco, s) {
+    var p = pontoNoArco(laco.pts, laco.cum, s);
+    var q = pontoNoArco(laco.pts, laco.cum, s + 12);
+    return { x: p.x, y: p.y, theta: Math.atan2(q.y - p.y, q.x - p.x) };
+  }
+
+  function gerarLacoSuave(rng) {
+    for (var tent = 0; tent < 60; tent++) {
+      var n = sortearInt(rng, 6, 10);
+      var cx = 450 + sortear(rng, -25, 25), cy = 294 + sortear(rng, -15, 15);
+      var ax = sortear(rng, 300, 345), ay = sortear(rng, 175, 205);
+      var fase = rng() * Math.PI * 2;
+      var ctrl = [];
+      for (var i = 0; i < n; i++) {
+        var ang = fase + ((i + sortear(rng, -0.22, 0.22)) / n) * Math.PI * 2;
+        var f = sortear(rng, 0.48, 1.0);
+        ctrl.push({ x: cx + Math.cos(ang) * ax * f, y: cy + Math.sin(ang) * ay * f });
+      }
+      var pts = catmullRomFechada(ctrl, 22);
+      var fora = pts.some(function (p) { return p.x < 62 || p.x > ARENA_W - 62 || p.y < 62 || p.y > ARENA_H - 62; });
+      if (fora) continue;
+      var minR = 1e9;
+      for (var j = 0; j < pts.length; j++) minR = Math.min(minR, raioLocal(pts, j, 3));
+      if (minR < 42) continue;
+      if (lacoSeCruza(pts)) continue;
+      return pts;
+    }
+    var elip = [];
+    for (var e = 0; e < 160; e++) {
+      var t = (e / 160) * Math.PI * 2;
+      elip.push({ x: 450 + 320 * Math.cos(t), y: 294 + 190 * Math.sin(t) });
+    }
+    return elip;
+  }
+
+  function pistaLacoSuave(preset, rng) {
+    var laco = prepararLaco(gerarLacoSuave(rng));
+    var falhas = [];
+    if (preset === 'segue-linha-gap') {
+      var qtd = sortearInt(rng, 2, 4);
+      for (var tent = 0; tent < 300 && falhas.length < qtd; tent++) {
+        var s0 = sortear(rng, 180, laco.total - 140);
+        var len = sortear(rng, 30, 46);
+        if (s0 + len > laco.total / 2 - 90 && s0 < laco.total / 2 + 90) continue; // largada do Robô 2
+        var reto = true;
+        for (var ds = 0; ds <= len; ds += 8) {
+          var idx = Math.round(((s0 + ds) / laco.total) * laco.pts.length) % laco.pts.length;
+          if (raioLocal(laco.pts, idx, 3) < 110) { reto = false; break; }
+        }
+        if (!reto) continue;
+        var longe = falhas.every(function (g) { return Math.abs(g[0] - s0) > 190; });
+        if (longe) falhas.push([s0, s0 + len]);
+      }
+    }
+    var p1 = poseNoArco(laco, 0);
+    var p2 = poseNoArco(laco, laco.total / 2);
+    return {
+      waypoints: waypointsDoLaco(laco, 150),
+      pose: function (idx) { return idx === 1 ? Object.assign({}, p2) : Object.assign({}, p1); },
+      obstaculos: function () { return []; },
+      desenhar: function (ctx) {
+        pisoLinha(ctx);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        tracarPolilinha(ctx, laco.pts, true);
+        ctx.stroke();
+        falhas.forEach(function (g) {
+          var seg = [];
+          for (var s = g[0]; s <= g[1]; s += 3) seg.push(pontoNoArco(laco.pts, laco.cum, s));
+          ctx.strokeStyle = COR_PISO_CLARO;
+          ctx.lineWidth = 16;
+          ctx.lineCap = 'butt';
+          tracarPolilinha(ctx, seg, false);
+          ctx.stroke();
+        });
+      },
+      resumo: falhas.length ? (falhas.length + ' falhas na linha') : 'curvas sorteadas'
+    };
+  }
+
+  function pistaOito(rng) {
+    var pts;
+    for (var tent = 0; tent < 30; tent++) {
+      var A = sortear(rng, 290, 350), B = sortear(rng, 160, 205);
+      var cx = 450 + sortear(rng, -20, 20), cy = 294 + sortear(rng, -12, 12);
+      var h = sortear(rng, 0, 26), fase = rng() * Math.PI * 2, assim = sortear(rng, -0.14, 0.14);
+      pts = [];
+      for (var s = 0; s < 240; s++) {
+        var t = -Math.PI / 4 + (s / 240) * Math.PI * 2;
+        pts.push({
+          x: cx + A * Math.sin(t) + h * Math.sin(3 * t + fase),
+          y: cy + B * Math.sin(2 * t) * (1 + assim * Math.sin(t))
+        });
+      }
+      var dentro = pts.every(function (p) { return p.x > 60 && p.x < ARENA_W - 60 && p.y > 60 && p.y < ARENA_H - 60; });
+      if (dentro) break;
+    }
+    var laco = { pts: pts, cum: arcoAcumulado(pts) };
+    laco.total = laco.cum[laco.cum.length - 1];
+    var p1 = poseNoArco(laco, 0);
+    var p2 = poseNoArco(laco, laco.cum[120]);
+    var wps = [];
+    for (var k = 1; k <= 12; k++) {
+      var q = pts[(k * 20) % 240];
+      wps.push([Math.round(q.x), Math.round(q.y)]);
+    }
+    return {
+      waypoints: wps,
+      pose: function (idx) { return idx === 1 ? Object.assign({}, p2) : Object.assign({}, p1); },
+      obstaculos: function () { return []; },
+      desenhar: function (ctx) {
+        pisoLinha(ctx);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        tracarPolilinha(ctx, pts, true);
+        ctx.stroke();
+      },
+      resumo: 'oito sorteado'
+    };
+  }
+
+  // Intervalos [a,b] sem sobreposição dentro de [de, ate], largura 110–200, folga ≥ 90.
+  function entalhesSorteados(rng, qtd, de, ate) {
+    var out = [];
+    for (var tent = 0; tent < 200 && out.length < qtd; tent++) {
+      var w = sortear(rng, 110, 200);
+      if (ate - de < w) break;
+      var a = sortear(rng, de, ate - w);
+      var ok = out.every(function (o) { return a + w + 90 <= o[0] || a >= o[1] + 90; });
+      if (ok) out.push([a, a + w]);
+    }
+    return out.sort(function (p, q) { return p[0] - q[0]; });
+  }
+
+  function pistaRetas90(rng) {
+    var x0 = sortear(rng, 90, 130), x1 = sortear(rng, 770, 810);
+    var y0 = sortear(rng, 88, 112), y1 = sortear(rng, 478, 502);
+    var meio = (y0 + y1) / 2;
+    var cima = entalhesSorteados(rng, sortearInt(rng, 1, 2), x0 + 200, x1 - 110).map(function (e) {
+      return { a: e[0], b: e[1], d: sortear(rng, 90, meio - y0 - 55) };
+    });
+    var baixo = entalhesSorteados(rng, sortearInt(rng, 1, 2), x0 + 110, x1 - 190).map(function (e) {
+      return { a: e[0], b: e[1], d: sortear(rng, 90, y1 - meio - 55) };
+    });
+    var v = [];
+    cima.forEach(function (e) { v.push({ x: e.a, y: y0 }, { x: e.a, y: y0 + e.d }, { x: e.b, y: y0 + e.d }, { x: e.b, y: y0 }); });
+    v.push({ x: x1, y: y0 }, { x: x1, y: y1 });
+    baixo.slice().reverse().forEach(function (e) { v.push({ x: e.b, y: y1 }, { x: e.b, y: y1 - e.d }, { x: e.a, y: y1 - e.d }, { x: e.a, y: y1 }); });
+    v.push({ x: x0, y: y1 }, { x: x0, y: y0 });
+    var largada = { x: x0 + 75, y: y0 };
+    var wps = [];
+    var ant = largada;
+    v.concat([largada]).forEach(function (p) {
+      if (Math.hypot(p.x - ant.x, p.y - ant.y) > 220) wps.push([Math.round((p.x + ant.x) / 2), Math.round((p.y + ant.y) / 2)]);
+      wps.push([Math.round(p.x), Math.round(p.y)]);
+      ant = p;
+    });
+    var p2 = { x: x1 - 90, y: y1, theta: Math.PI };
+    return {
+      waypoints: wps,
+      pose: function (idx) { return idx === 1 ? Object.assign({}, p2) : { x: largada.x, y: largada.y, theta: 0 }; },
+      obstaculos: function () { return []; },
+      desenhar: function (ctx) {
+        pisoLinha(ctx);
+        ctx.lineCap = 'square';
+        ctx.lineJoin = 'miter';
+        tracarPolilinha(ctx, v, true);
+        ctx.stroke();
+      },
+      resumo: (cima.length + baixo.length) + ' entalhes de 90°'
+    };
+  }
+
+  function pistaResgate(rng) {
+    var k = sortearInt(rng, 3, 4);
+    var xIni = sortear(rng, 80, 110), xFim = sortear(rng, 560, 620);
+    var passo = (xFim - xIni) / (k - 1);
+    var xs = [];
+    for (var i = 0; i < k; i++) xs.push(i === 0 || i === k - 1 ? (i === 0 ? xIni : xFim) : xIni + i * passo + sortear(rng, -22, 22));
+    var yIni = sortear(rng, 500, 515);
+    var v = [{ x: xs[0], y: yIni }];
+    var sobe = true;
+    var yFimRun = 0;
+    for (var r = 0; r < k; r++) {
+      var y = sobe ? sortear(rng, 100, 135) : sortear(rng, 462, 500);
+      v.push({ x: xs[r], y: y });
+      if (r < k - 1) v.push({ x: xs[r + 1], y: y });
+      yFimRun = y;
+      sobe = !sobe;
+    }
+    var terminouEmCima = !sobe;
+    v.push({ x: xFim + 140, y: yFimRun });
+    var zona = {
+      x: xFim + 95,
+      y: terminouEmCima ? Math.max(40, yFimRun - 59) : Math.min(ARENA_H - 40 - 118, yFimRun - 59),
+      w: 145,
+      h: 118
+    };
+    var raios = v.map(function (p, idx) { return (idx === 0 || idx === v.length - 1 || rng() < 0.4) ? 0 : sortear(rng, 25, 58); });
+
+    var wps = [];
+    for (var s = 1; s < v.length; s++) {
+      var a = v[s - 1], b = v[s];
+      if (Math.abs(b.y - a.y) > 220) wps.push([Math.round(a.x), Math.round((a.y + b.y) / 2)]);
+      if (s < v.length - 1) wps.push([Math.round(b.x), Math.round(b.y)]);
+    }
+    wps.push([Math.round(zona.x + 70), Math.round(yFimRun)]);
+
+    var p1 = { x: xs[0], y: yIni - 25, theta: -Math.PI / 2 };
+    var p2 = { x: xs[1], y: v[1].y + 105, theta: Math.PI / 2 };
+    var obs = [];
+    var qtd = sortearInt(rng, 2, 3);
+    for (var tent = 0; tent < 300 && obs.length < qtd; tent++) {
+      var si = 1 + Math.floor(rng() * (v.length - 2));
+      var pa = v[si - 1], pb = v[si];
+      var len = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+      if (len < 230) continue;
+      var f = sortear(rng, 100 / len, 1 - 100 / len);
+      var o = { x: pa.x + (pb.x - pa.x) * f, y: pa.y + (pb.y - pa.y) * f };
+      if (Math.hypot(o.x - p1.x, o.y - p1.y) < 120 || Math.hypot(o.x - p2.x, o.y - p2.y) < 110) continue;
+      if (wps.some(function (w) { return Math.hypot(o.x - w[0], o.y - w[1]) < 75; })) continue;
+      if (obs.some(function (q) { return Math.hypot(o.x - q.x, o.y - q.y) < 150; })) continue;
+      obs.push({ x: Math.round(o.x), y: Math.round(o.y), w: 34, h: 34, movable: true, label: 'Obs' });
+    }
+    return {
+      waypoints: wps,
+      pose: function (idx) { return Object.assign({}, idx === 1 ? p2 : p1); },
+      obstaculos: function () { return obs.map(function (o) { return Object.assign({}, o); }); },
+      desenhar: function (ctx) {
+        pisoLinha(ctx);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(v[0].x, v[0].y);
+        for (var q = 1; q < v.length - 1; q++) {
+          if (raios[q] > 0) ctx.arcTo(v[q].x, v[q].y, v[q + 1].x, v[q + 1].y, raios[q]);
+          else ctx.lineTo(v[q].x, v[q].y);
+        }
+        ctx.lineTo(v[v.length - 1].x, v[v.length - 1].y);
+        ctx.stroke();
+        ctx.fillStyle = '#171c26';
+        ctx.fillRect(zona.x, zona.y, zona.w, zona.h);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(zona.x + 5, zona.y + 5, zona.w - 10, zona.h - 10);
+      },
+      resumo: k + ' trechos · ' + obs.length + (obs.length === 1 ? ' obstáculo' : ' obstáculos')
+    };
+  }
+
+  function pistaLabirinto(rng) {
+    var k = sortearInt(rng, 3, 4);
+    var topo = 32, base = ARENA_H - 32, dir = ARENA_W - 32;
+    var xPri = sortear(rng, 230, 280), xUlt = sortear(rng, 640, 690);
+    var passo = (xUlt - xPri) / (k - 1);
+    var paredes = [];
+    for (var i = 0; i < k; i++) {
+      var x = (i === 0 ? xPri : (i === k - 1 ? xUlt : xPri + i * passo + sortear(rng, -18, 18)));
+      var deBaixo = (i % 2 === 0);
+      var abertura = sortear(rng, 125, 175);
+      var y0 = deBaixo ? topo + abertura : topo;
+      var y1 = deBaixo ? base : base - abertura;
+      paredes.push({ x: x, y0: y0, y1: y1, deBaixo: deBaixo, abertoY: deBaixo ? topo + abertura / 2 : base - abertura / 2 });
+    }
+    var centros = [];
+    centros.push((topo + paredes[0].x - 12) / 2);
+    for (var c = 1; c < k; c++) centros.push((paredes[c - 1].x + paredes[c].x) / 2);
+    centros.push((paredes[k - 1].x + 12 + dir) / 2);
+    var meioY = ARENA_H / 2;
+    var ultimaDeBaixo = paredes[k - 1].deBaixo;
+    var goal = ultimaDeBaixo
+      ? { x0: centros[k] - 55, x1: centros[k] + 55, y0: 455, y1: 537 }
+      : { x0: centros[k] - 55, x1: centros[k] + 55, y0: 51, y1: 133 };
+    var wps = [];
+    for (var j = 0; j <= k; j++) {
+      if (j > 0) wps.push([Math.round(centros[j]), Math.round(paredes[j - 1].abertoY)]);
+      wps.push([Math.round(centros[j]), Math.round(meioY)]);
+      if (j < k) wps.push([Math.round(centros[j]), Math.round(paredes[j].abertoY)]);
+    }
+    wps.push([Math.round((goal.x0 + goal.x1) / 2), Math.round((goal.y0 + goal.y1) / 2)]);
+    var obs = paredes.map(function (p) {
+      return { x: Math.round(p.x), y: Math.round((p.y0 + p.y1) / 2), w: 24, h: Math.round(p.y1 - p.y0), movable: false, label: 'Parede' };
+    });
+    // Bloco extra num corredor largo (sobra passagem dos dois lados)
+    if (rng() < 0.5 && k >= 2) {
+      var cj = 1 + Math.floor(rng() * (k - 1));
+      var largura = paredes[cj].x - paredes[cj - 1].x - 24;
+      if (largura >= 170) {
+        obs.push({ x: Math.round(centros[cj] + sortear(rng, -15, 15)), y: Math.round(meioY + (rng() < 0.5 ? -1 : 1) * sortear(rng, 70, 110)), w: 34, h: 34, movable: true, label: 'Obs' });
+      }
+    }
+    var p1 = { x: centros[0], y: 485, theta: -Math.PI / 2 };
+    var p2 = { x: centros[0], y: 390, theta: -Math.PI / 2 };
+    return {
+      waypoints: wps,
+      goal: goal,
+      pose: function (idx) { return Object.assign({}, idx === 1 ? p2 : p1); },
+      obstaculos: function () { return obs.map(function (o) { return Object.assign({}, o); }); },
+      desenhar: function (ctx) {
+        ctx.fillStyle = COR_PISO_ESCURO;
+        ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+        ctx.fillStyle = '#14332d';
+        ctx.fillRect(goal.x0, goal.y0, goal.x1 - goal.x0, goal.y1 - goal.y0);
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(goal.x0, goal.y0, goal.x1 - goal.x0, goal.y1 - goal.y0);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 32;
+        ctx.strokeRect(16, 16, ARENA_W - 32, ARENA_H - 32);
+      },
+      resumo: k + ' paredes'
+    };
+  }
+
+  function pistaSlalom(rng) {
+    var k = sortearInt(rng, 4, 6);
+    var cimaPrimeiro = rng() < 0.5;
+    var cones = [];
+    for (var i = 0; i < k; i++) {
+      var x = 240 + (i * (520 / (k - 1))) + sortear(rng, -18, 18);
+      var emCima = (i % 2 === 0) === cimaPrimeiro;
+      cones.push({ x: Math.round(x), y: Math.round(emCima ? sortear(rng, 195, 230) : sortear(rng, 360, 395)) });
+    }
+    var wps = cones.map(function (c) { return [c.x, c.y < 294 ? c.y + 100 : c.y - 100]; });
+    wps.push([835, 294]);
+    return {
+      waypoints: wps,
+      pose: function (idx) { return idx === 1 ? { x: 110, y: 350, theta: 0 } : { x: 110, y: 245, theta: 0 }; },
+      obstaculos: function () { return cones.map(function (c) { return { x: c.x, y: c.y, w: 36, h: 36, movable: false, label: 'Cone' }; }); },
+      desenhar: function (ctx) { drawArenaPreset(ctx, 'slalom'); },
+      resumo: k + ' cones'
+    };
+  }
+
+  function pistaSumo(rng) {
+    var cx = ARENA_W / 2, cy = ARENA_H / 2;
+    var f1 = rng() * Math.PI * 2;
+    var f2 = f1 + Math.PI + sortear(rng, -0.5, 0.5);
+    var r1 = sortear(rng, 60, 120), r2 = sortear(rng, 60, 120);
+    var p1 = { x: cx + Math.cos(f1) * r1, y: cy + Math.sin(f1) * r1, theta: rng() * Math.PI * 2 - Math.PI };
+    var p2 = { x: cx + Math.cos(f2) * r2, y: cy + Math.sin(f2) * r2, theta: rng() * Math.PI * 2 - Math.PI };
+    var tam = Math.round(sortear(rng, 38, 46));
+    return {
+      waypoints: null,
+      pose: function (idx) { return Object.assign({}, idx === 1 ? p2 : p1); },
+      obstaculos: function (two) {
+        return two ? [] : [{ x: Math.round(p2.x), y: Math.round(p2.y), w: tam, h: tam, movable: true, label: 'Rival' }];
+      },
+      desenhar: function (ctx) { drawArenaPreset(ctx, 'sumo'); },
+      resumo: 'largada e rival sorteados'
+    };
+  }
+
+  function pistaFutebol(rng) {
+    function pontoLivre(min, outros, dist) {
+      for (var t = 0; t < 200; t++) {
+        var p = { x: sortear(rng, min, ARENA_W - min), y: sortear(rng, min, ARENA_H - min) };
+        if (outros.every(function (o) { return Math.hypot(p.x - o.x, p.y - o.y) >= dist; })) return p;
+      }
+      return { x: sortear(rng, min, ARENA_W - min), y: sortear(rng, min, ARENA_H - min) };
+    }
+    var a = pontoLivre(110, [], 0);
+    var b = pontoLivre(110, [a], 220);
+    var p1 = { x: a.x, y: a.y, theta: rng() * Math.PI * 2 - Math.PI };
+    var p2 = { x: b.x, y: b.y, theta: rng() * Math.PI * 2 - Math.PI };
+    var obs = [];
+    var qtd = sortearInt(rng, 1, 3);
+    for (var i = 0; i < qtd; i++) {
+      var o = pontoLivre(100, [a, b].concat(obs), 120);
+      obs.push({ x: Math.round(o.x), y: Math.round(o.y), w: 34, h: 34, movable: true, label: 'Obs' });
+    }
+    return {
+      waypoints: null,
+      pose: function (idx) { return Object.assign({}, idx === 1 ? p2 : p1); },
+      obstaculos: function () { return obs.map(function (o) { return Object.assign({}, o); }); },
+      desenhar: function (ctx) { drawArenaPreset(ctx, 'futebol'); },
+      resumo: obs.length + (obs.length === 1 ? ' obstáculo' : ' obstáculos') + ' · largada sorteada'
+    };
+  }
+
+  // Gera a pista sorteada de uma arena. Retorna { preset, seed, desenhar, pose, obstaculos, waypoints, goal, resumo }.
+  function gerarPista(preset, seed) {
+    var s = (Number(seed) >>> 0) || novaSementePista();
+    var rng = rngPista(s);
+    var lay;
+    if (preset === 'segue-linha' || preset === 'segue-linha-gap') lay = pistaLacoSuave(preset, rng);
+    else if (preset === 'segue-linha-8') lay = pistaOito(rng);
+    else if (preset === 'segue-linha-90') lay = pistaRetas90(rng);
+    else if (preset === 'resgate') lay = pistaResgate(rng);
+    else if (preset === 'labirinto') lay = pistaLabirinto(rng);
+    else if (preset === 'slalom') lay = pistaSlalom(rng);
+    else if (preset === 'sumo') lay = pistaSumo(rng);
+    else lay = pistaFutebol(rng);
+    lay.preset = preset;
+    lay.seed = s;
+    if (!lay.goal) lay.goal = null;
+    return lay;
+  }
+
+  // Raio de distância contra paredes da arena + lista de obstáculos (+ teste extra opcional).
+  // lim (opcional): { x0, x1, y0, y1 } das paredes; sem ele, a arena 900×588. Pista infinita: x1 = Infinity.
+  function raycastObstaculos(startX, startY, rayTheta, maxCm, obstacles, extraHit, lim) {
+    var cos = Math.cos(rayTheta);
+    var sin = Math.sin(rayTheta);
+    var maxDistPx = (maxCm || 165) / 0.45;
+    var hitDistPx = maxDistPx;
+    var lx0 = lim ? lim.x0 : 4, lx1 = lim ? lim.x1 : ARENA_W - 4;
+    var ly0 = lim ? lim.y0 : 4, ly1 = lim ? lim.y1 : ARENA_H - 4;
+    for (var d = 4; d <= maxDistPx; d += 3.5) {
+      var rx = startX + cos * d;
+      var ry = startY + sin * d;
+      if (rx <= lx0 || rx >= lx1 || ry <= ly0 || ry >= ly1) { hitDistPx = d; break; }
+      var hit = false;
+      for (var i = 0; i < obstacles.length; i++) {
+        var ob = obstacles[i];
+        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) { hit = true; break; }
+      }
+      if (!hit && extraHit && extraHit(rx, ry)) hit = true;
+      if (hit) { hitDistPx = d; break; }
+    }
+    return Math.max(2, Math.round(hitDistPx * 0.45));
+  }
+
+  // Ambiente de treino de uma pista sorteada (fora da tela): piso, distância, largada, waypoints.
+  var cacheAmbientes = [];
+  function ambientePista(preset, seed, twoRobots) {
+    if (typeof document === 'undefined') return null;
+    var chave = preset + '|' + seed + '|' + (twoRobots ? 2 : 1);
+    for (var i = 0; i < cacheAmbientes.length; i++) {
+      if (cacheAmbientes[i].chave === chave) return cacheAmbientes[i].amb;
+    }
+    var lay = gerarPista(preset, seed);
+    var cv = document.createElement('canvas');
+    cv.width = ARENA_W;
+    cv.height = ARENA_H;
+    var ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.save();
+    lay.desenhar(ctx);
+    ctx.restore();
+    var pix = ctx.getImageData(0, 0, ARENA_W, ARENA_H).data;
+    var obs = lay.obstaculos(Boolean(twoRobots));
+    var amb = {
+      layout: lay,
+      obstacles: obs,
+      waypoints: lay.waypoints,
+      goal: lay.goal,
+      initialPose: function (idx, two) { return lay.pose(idx, two); },
+      sampleFloor: function (x, y) {
+        var ix = clamp(Math.round(x), 0, ARENA_W - 1);
+        var iy = clamp(Math.round(y), 0, ARENA_H - 1);
+        var off = (iy * ARENA_W + ix) * 4;
+        return (0.299 * pix[off] + 0.587 * pix[off + 1] + 0.114 * pix[off + 2]) / 255;
+      },
+      raycast: function (x, y, th, maxCm) { return raycastObstaculos(x, y, th, maxCm, obs, null); }
+    };
+    cacheAmbientes.push({ chave: chave, amb: amb });
+    if (cacheAmbientes.length > 12) cacheAmbientes.shift();
+    return amb;
+  }
+
+  // ==================== 2c. PISTA INFINITA (modo paisagem) ====================
+  // Mundo sem fim em +x, gerado sob demanda a partir de uma semente (mesma semente => mesmo mundo).
+  // Luminância analítica (sem canvas): roda no treino headless e no Node.
+  // Mundo de linha: segue-linha*, resgate. Mundo de obstáculos: labirinto, slalom. Sumô/futebol: não.
+  var PX_PARA_M = 0.0045; // 1 px = 0,45 cm
+  var LIM_MUNDO = { x0: 4, x1: Infinity, y0: 4, y1: ARENA_H - 4 };          // paredes p/ raios e para-choque
+  var LIM_MUNDO_ROBO = { x0: 22, x1: Infinity, y0: 22, y1: ARENA_H - 22 };  // centro do robô
+  var FAIXA_TOPO = 44, FAIXA_BASE = ARENA_H - 44; // faixas brancas do mundo de obstáculos
+  var NIVEL_PX = 1400; // a cada ~6,3 m sobe um nível
+  var NIVEL_MAX = 8;
+
+  function lumHex(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  }
+  var PISOS_CLAROS = ['#f3f6fb', '#f4f1e8', '#eef6f1', '#f1eef8', '#f7efe9'];
+  var PISOS_ESCUROS = ['#11151d', '#121a17', '#1a1512', '#15121c'];
+  var LUM_LINHA = lumHex(COR_LINHA);
+  var LUM_FAIXA = lumHex(COR_PISO_CLARO);
+
+  function infinitoSuportado(preset) {
+    return /^segue-linha|^resgate$/.test(preset || '') || preset === 'labirinto' || preset === 'slalom';
+  }
+
+  var DESAFIOS_NIVEL = {
+    linha: ['Aquecimento', 'Curvas', 'Curvas fechadas', 'Sequências', 'Técnica', 'Precisão', 'Expert', 'Lenda'],
+    obstaculos: ['Aquecimento', 'Corredor', 'Portões', 'Chicanes', 'Denso', 'Estreito', 'Expert', 'Lenda']
+  };
+
+  // Primeiro índice i com arr[i] >= v (arr crescente).
+  function buscaPrimeiro(arr, v) {
+    var lo = 0, hi = arr.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (arr[mid] < v) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+
+  // Pesos das peças por arena: [nome, peso, nível mínimo]
+  function pecasDoPreset(preset) {
+    if (preset === 'segue-linha-8') return [['reta', 1, 1], ['s', 3, 1], ['onda', 3, 1]];
+    if (preset === 'segue-linha-90') return [['reta', 2, 1], ['degrau', 4, 1], ['s', 1, 1], ['zigue', 2, 3]];
+    if (preset === 'segue-linha-gap') return [['reta', 2, 1], ['s', 2, 1], ['falha', 4, 1], ['onda', 1, 3]];
+    if (preset === 'resgate') return [['reta', 1, 1], ['degrau', 2, 1], ['s', 1, 1], ['falha', 2, 2], ['obst', 2, 1]];
+    return [['reta', 2, 1], ['s', 3, 1], ['onda', 2, 2]];
+  }
+
+  function criarMundoInfinito(preset, seed) {
+    var rng = rngPista(seed);
+    var linha = /^segue-linha|^resgate$/.test(preset || '');
+    var m = {
+      tipo: linha ? 'linha' : 'obstaculos',
+      preset: preset,
+      seed: seed,
+      saltoMax: preset === 'resgate' ? 320 : (linha ? 90 : 160),
+      tempoFora: linha ? (preset === 'resgate' ? 4 : 2) : 0.8,
+      limites: LIM_MUNDO_ROBO
+    };
+    var vx = [], vy = [], vs = [], segGap = []; // polilinha central (x nunca decresce); segGap[i]: segmento i..i+1 é falha
+    var obst = [], obstX = [];                   // obstáculos ordenados por x
+    var zonas = [], zonasX = [];
+    var fronteira = 0;
+    var cx = 40, cy = ARENA_H / 2, cs = 0, nivelAtual = 0;
+
+    function abrirZonaSePreciso(xAqui, nivel) {
+      if (nivel <= nivelAtual) return;
+      nivelAtual = nivel;
+      var paleta = linha ? PISOS_CLAROS : PISOS_ESCUROS;
+      var cor = paleta[(nivel - 1) % paleta.length];
+      zonas.push({ x0: xAqui, nivel: nivel, cor: cor, lum: lumHex(cor), nome: DESAFIOS_NIVEL[m.tipo][nivel - 1] });
+      zonasX.push(xAqui);
+    }
+    function pushObst(o) { obst.push(o); obstX.push(o.x); }
+
+    // ---------- mundo de linha ----------
+    function addV(x, y, gap) {
+      if (vx.length) {
+        var dx = x - vx[vx.length - 1], dy = y - vy[vy.length - 1];
+        var dd = Math.hypot(dx, dy);
+        if (dd < 0.01) return;
+        cs += dd;
+        segGap.push(Boolean(gap));
+      }
+      vx.push(x); vy.push(y); vs.push(cs);
+      cx = x; cy = y;
+    }
+    function reta(L, gap) {
+      var n = Math.max(1, Math.ceil(L / 6));
+      var x0 = cx;
+      for (var k = 1; k <= n; k++) addV(x0 + (L * k) / n, cy, gap);
+    }
+    function rMin(nivel) { return Math.max(45, 170 - nivel * 16); }
+    function alvoY(amp) {
+      // sorteia deslocamento vertical que mantém a linha em [90, 498], puxando para o centro
+      var sobe = cy > ARENA_H / 2 ? rng() < 0.7 : rng() < 0.3;
+      var d = sobe ? -amp : amp;
+      var alvo = clamp(cy + d, 90, ARENA_H - 90);
+      return alvo - cy;
+    }
+    function curvaS(nivel) {
+      var dy = alvoY(sortear(rng, 60, 110 + nivel * 25));
+      if (Math.abs(dy) < 30) { reta(120); return; }
+      var L = Math.max(Math.sqrt((rMin(nivel) * Math.PI * Math.PI * Math.abs(dy)) / 2), Math.abs(dy) * 1.1) * sortear(rng, 1, 1.3);
+      var x0 = cx, y0 = cy, n = Math.ceil(L / 6);
+      for (var k = 1; k <= n; k++) {
+        var t = k / n;
+        addV(x0 + L * t, y0 + dy * (1 - Math.cos(Math.PI * t)) / 2);
+      }
+    }
+    function onda(nivel) {
+      var nOnd = (nivel >= 4 && rng() < 0.5) ? 2 : 1;
+      var A = sortear(rng, 40, 60 + nivel * 12);
+      var lado = cy > ARENA_H / 2 ? -1 : 1;
+      if (cy + lado * A < 90 || cy + lado * A > ARENA_H - 90) A = Math.max(30, lado < 0 ? cy - 90 : ARENA_H - 90 - cy);
+      var L = Math.sqrt(rMin(nivel) * 2 * Math.PI * Math.PI * nOnd * nOnd * A) * sortear(rng, 1, 1.25);
+      var x0 = cx, y0 = cy, n = Math.ceil(L / 6);
+      for (var k = 1; k <= n; k++) {
+        var t = k / n;
+        addV(x0 + L * t, y0 + lado * A * (1 - Math.cos(2 * Math.PI * nOnd * t)) / 2);
+      }
+    }
+    function degrau(nivel, dyForcado) {
+      var dy = dyForcado !== undefined ? dyForcado : alvoY(sortear(rng, 90, 220));
+      if (Math.abs(dy) < 60) { reta(100); return; }
+      var r = rng() < Math.min(0.85, 0.35 + nivel * 0.1) ? 0 : sortear(rng, 22, 40);
+      var sg = dy > 0 ? 1 : -1;
+      reta(40);
+      var x0 = cx, y0 = cy, k, n, a;
+      if (r > 0) {
+        n = 8;
+        for (k = 1; k <= n; k++) { a = (k / n) * Math.PI / 2; addV(x0 + r * Math.sin(a), y0 + sg * r * (1 - Math.cos(a))); }
+      }
+      var yv0 = cy, yv1 = y0 + dy - sg * r;
+      n = Math.max(1, Math.ceil(Math.abs(yv1 - yv0) / 6));
+      for (k = 1; k <= n; k++) addV(cx, yv0 + ((yv1 - yv0) * k) / n);
+      if (r > 0) {
+        var xa = cx, ya = cy;
+        n = 8;
+        for (k = 1; k <= n; k++) { a = (k / n) * Math.PI / 2; addV(xa + r * (1 - Math.cos(a)), ya + sg * r * Math.sin(a)); }
+      }
+      reta(60);
+    }
+    function falha(nivel) {
+      reta(sortear(rng, 60, 120));
+      reta(Math.min(50, 26 + nivel * 3), true);
+      reta(sortear(rng, 90, 150));
+    }
+    function obstaculoNaLinha() {
+      var x0 = cx, y0 = cy;
+      reta(400);
+      pushObst({ x: x0 + 200, y: y0, w: 30, h: 30, label: 'Obs' });
+    }
+    function proximaPecaLinha() {
+      var nivel = Math.min(NIVEL_MAX, 1 + Math.floor(cs / NIVEL_PX));
+      abrirZonaSePreciso(cx, nivel);
+      if (vx.length === 0) { addV(cx, cy); reta(300); return; }
+      var lista = pecasDoPreset(preset).filter(function (p) { return nivel >= p[2]; });
+      var tot = lista.reduce(function (acc, p) { return acc + p[1]; }, 0);
+      var sorteio = rng() * tot, escolha = lista[0][0];
+      for (var i = 0; i < lista.length; i++) { sorteio -= lista[i][1]; if (sorteio <= 0) { escolha = lista[i][0]; break; } }
+      if (escolha === 'reta') reta(Math.max(70, sortear(rng, 140, 320) * (1 - 0.07 * (nivel - 1))));
+      else if (escolha === 's') curvaS(nivel);
+      else if (escolha === 'onda') onda(nivel);
+      else if (escolha === 'degrau') degrau(nivel);
+      else if (escolha === 'zigue') {
+        var dy1 = alvoY(sortear(rng, 90, 160));
+        degrau(nivel, dy1);
+        degrau(nivel, -dy1 * sortear(rng, 0.7, 1));
+      } else if (escolha === 'falha') falha(nivel);
+      else if (escolha === 'obst') obstaculoNaLinha();
+      // trecho calmo curto entre peças (cai com o nível)
+      reta(Math.max(20, 80 - nivel * 8));
+    }
+
+    // ---------- mundo de obstáculos ----------
+    var colX = 380;
+    function proximaColuna() {
+      var nivel = Math.min(NIVEL_MAX, 1 + Math.floor(colX / NIVEL_PX));
+      abrirZonaSePreciso(zonas.length ? colX : 0, nivel);
+      var abertura = Math.max(90, 175 - nivel * 11);
+      var gy = sortear(rng, FAIXA_TOPO + 30 + abertura / 2, FAIXA_BASE - 30 - abertura / 2);
+      var lab = preset === 'labirinto';
+      var r = rng();
+      if (lab ? r < 0.55 : r < 0.2) {
+        // portão: paredes acima e abaixo da abertura (ou só uma, vinda de uma das bordas)
+        var soUma = rng() < (lab ? 0.45 : 0.6);
+        var topo = gy - abertura / 2, base = gy + abertura / 2;
+        if (!soUma || rng() < 0.5) pushObst({ x: colX, y: topo / 2, w: 24, h: topo, label: '' });
+        if (!soUma || (soUma && obst.length && obst[obst.length - 1].x !== colX)) pushObst({ x: colX, y: (base + ARENA_H) / 2, w: 24, h: ARENA_H - base, label: '' });
+      } else {
+        // cones/blocos espalhados, sem invadir a abertura
+        var qtd = 1 + Math.floor(nivel / 2) + (lab ? 0 : 1);
+        var postos = [];
+        for (var t = 0; t < qtd * 4 && postos.length < qtd; t++) {
+          var py = sortear(rng, FAIXA_TOPO + 14, FAIXA_BASE - 14);
+          if (Math.abs(py - gy) < abertura / 2 + 14) continue;
+          if (postos.some(function (q) { return Math.abs(q - py) < 50; })) continue;
+          postos.push(py);
+        }
+        postos.sort(function (a, b) { return a - b; });
+        postos.forEach(function (py) {
+          var cone = lab ? rng() < 0.3 : rng() < 0.8;
+          pushObst({ x: colX + sortear(rng, -18, 18), y: py, w: cone ? 22 : 30, h: cone ? 22 : 30, label: cone ? 'Cone' : 'Obs' });
+        });
+      }
+      var passo = Math.max(170, 300 - (nivel - 1) * 19) * sortear(rng, 0.9, 1.2);
+      colX += passo;
+    }
+
+    // Ordena obstáculos que saíram fora de ordem (jitter dos cones).
+    function reordenar() {
+      obst.sort(function (a, b) { return a.x - b.x; });
+      obstX = obst.map(function (o) { return o.x; });
+    }
+
+    function garantirAte(x) {
+      if (x <= fronteira) return;
+      if (linha) {
+        while (cx < x + 400) proximaPecaLinha();
+        fronteira = cx - 400;
+      } else {
+        if (!zonas.length) abrirZonaSePreciso(0, 1);
+        while (colX < x + 400) proximaColuna();
+        reordenar();
+        fronteira = colX - 400;
+      }
+    }
+
+    function zonaEm(x) {
+      garantirAte(x);
+      var i = buscaPrimeiro(zonasX, x + 0.0001) - 1;
+      return zonas[Math.max(0, i)];
+    }
+
+    function lumLinha(x, y) {
+      garantirAte(x + 20);
+      var n = vx.length;
+      var i = Math.max(0, buscaPrimeiro(vx, x - 5) - 1);
+      for (; i < n - 1 && vx[i] <= x + 5; i++) {
+        if (segGap[i]) continue;
+        var ax = vx[i], ay = vy[i], bx = vx[i + 1], by = vy[i + 1];
+        var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+        var t = L2 > 0 ? ((x - ax) * dx + (y - ay) * dy) / L2 : 0;
+        if (t >= 0 && t <= 1) {
+          var ex = x - (ax + t * dx), ey = y - (ay + t * dy);
+          if (ex * ex + ey * ey <= 25) return LUM_LINHA;
+        }
+        // junta redonda no vértice i+1 (os dois segmentos vizinhos sem falha)
+        if (i + 1 < n - 1 && !segGap[i + 1] && (x - bx) * (x - bx) + (y - by) * (y - by) <= 25) return LUM_LINHA;
+      }
+      return zonaEm(x).lum;
+    }
+
+    function lumObst(x, y) {
+      if (y < FAIXA_TOPO || y > FAIXA_BASE) return LUM_FAIXA;
+      return zonaEm(x).lum;
+    }
+
+    // Ponto da linha central mais próximo (raio 40): { s, d } ou null.
+    function maisProximo(x, y) {
+      garantirAte(x + 60);
+      var n = vx.length, melhor = null, melhorD2 = 1600;
+      var i = Math.max(0, buscaPrimeiro(vx, x - 40) - 1);
+      for (; i < n - 1 && vx[i] <= x + 40; i++) {
+        var ax = vx[i], ay = vy[i], bx = vx[i + 1], by = vy[i + 1];
+        var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+        var t = L2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1) : 0;
+        var ex = x - (ax + t * dx), ey = y - (ay + t * dy), d2 = ex * ex + ey * ey;
+        if (d2 < melhorD2) { melhorD2 = d2; melhor = vs[i] + t * (vs[i + 1] - vs[i]); }
+      }
+      return melhor === null ? null : { s: melhor, d: Math.sqrt(melhorD2) };
+    }
+
+    m.garantirAte = garantirAte;
+    m.lum = linha ? lumLinha : lumObst;
+    m.nivelEm = function (x) { return zonaEm(x).nivel; };
+    m.zonaEm = zonaEm;
+    m.progresso = function (x, y) {
+      if (!linha) return { s: x, d: 0, fora: y < FAIXA_TOPO || y > FAIXA_BASE };
+      var p = maisProximo(x, y);
+      return p ? { s: p.s, d: p.d, fora: p.d > 28 } : { s: null, d: 99, fora: true };
+    };
+    m.obstaculosEntre = function (x0, x1) {
+      garantirAte(x1 + 50);
+      var i0 = buscaPrimeiro(obstX, x0 - 40);
+      var i1 = buscaPrimeiro(obstX, x1 + 40);
+      return obst.slice(i0, i1);
+    };
+    m.raycast = function (x, y, th, maxCm, extraHit) {
+      var alcance = (maxCm || 165) / 0.45 + 20;
+      return raycastObstaculos(x, y, th, maxCm, m.obstaculosEntre(x - alcance, x + alcance), extraHit || null, LIM_MUNDO);
+    };
+    m.pose = function (idx, two) {
+      if (linha) return idx === 1 ? { x: 58, y: ARENA_H / 2, theta: 0 } : { x: 110, y: ARENA_H / 2, theta: 0 };
+      if (!two) return { x: 90, y: ARENA_H / 2, theta: 0 };
+      return { x: 90, y: ARENA_H / 2 + (idx === 1 ? 60 : -60), theta: 0 };
+    };
+    m.metros = function (px) { return px * PX_PARA_M; };
+
+    // Desenha o trecho [x0, x1] do mundo (coordenadas de mundo; o chamador já transladou pela câmera).
+    m.desenhar = function (ctx, x0, x1) {
+      garantirAte(x1 + 50);
+      var zi = Math.max(0, buscaPrimeiro(zonasX, x0) - 1);
+      for (var z = zi; z < zonas.length && zonas[z].x0 <= x1; z++) {
+        var za = Math.max(x0 - 2, zonas[z].x0);
+        var zb = Math.min(x1 + 2, z + 1 < zonas.length ? zonas[z + 1].x0 : Infinity);
+        ctx.fillStyle = zonas[z].cor;
+        ctx.fillRect(za, 0, zb - za, ARENA_H);
+      }
+      if (!linha) {
+        ctx.fillStyle = COR_PISO_CLARO;
+        ctx.fillRect(x0 - 2, 0, x1 - x0 + 4, FAIXA_TOPO);
+        ctx.fillRect(x0 - 2, FAIXA_BASE, x1 - x0 + 4, ARENA_H - FAIXA_BASE);
+      } else {
+        var n = vx.length, pen = false;
+        ctx.beginPath();
+        for (var i = Math.max(0, buscaPrimeiro(vx, x0 - 10) - 1); i < n - 1 && vx[i] <= x1 + 10; i++) {
+          if (segGap[i]) { pen = false; continue; }
+          if (!pen) { ctx.moveTo(vx[i], vy[i]); pen = true; }
+          ctx.lineTo(vx[i + 1], vy[i + 1]);
+        }
+        ctx.strokeStyle = COR_LINHA;
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'butt';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+      // Placas de nível e marcas de distância (na borda, fora do alcance da linha)
+      var corTxt = linha ? 'rgba(71, 85, 105, 0.85)' : 'rgba(71, 85, 105, 0.9)';
+      ctx.font = '700 11px monospace';
+      ctx.textBaseline = 'middle';
+      for (z = zi; z < zonas.length && zonas[z].x0 <= x1; z++) {
+        if (zonas[z].x0 < x0 - 300) continue;
+        ctx.strokeStyle = 'rgba(255, 90, 31, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(zonas[z].x0, 0);
+        ctx.lineTo(zonas[z].x0, 22);
+        ctx.stroke();
+        ctx.fillStyle = '#FF5A1F';
+        ctx.textAlign = 'left';
+        ctx.fillText('NÍVEL ' + zonas[z].nivel + ' · ' + zonas[z].nome.toUpperCase(), zonas[z].x0 + 8, 13);
+      }
+      var passoM = 1 / PX_PARA_M; // px por metro
+      var ini = linha ? 110 : 90;
+      ctx.fillStyle = corTxt;
+      ctx.strokeStyle = corTxt;
+      ctx.lineWidth = 1.5;
+      ctx.textAlign = 'center';
+      for (var k = Math.max(0, Math.floor((x0 - ini) / passoM)); ini + k * passoM <= x1; k++) {
+        var mx = ini + k * passoM;
+        var cinco = k % 5 === 0;
+        ctx.beginPath();
+        ctx.moveTo(mx, ARENA_H);
+        ctx.lineTo(mx, ARENA_H - (cinco ? 12 : 6));
+        ctx.stroke();
+        if (cinco && k > 0) ctx.fillText(k + ' m', mx, ARENA_H - 20);
+      }
+      if (x0 < 200) {
+        ctx.fillStyle = '#FF5A1F';
+        ctx.textAlign = 'left';
+        ctx.fillText('LARGADA ▶', 30, ARENA_H - 20);
+      }
+    };
+
+    garantirAte(1200);
+    return m;
+  }
+
+  // Regra de fim de percurso, igual na arena e no treino.
+  // est: estado do robô (comece com {}). Retorna { ganho (px de avanço), morte (motivo ou null) }.
+  function passoRegraInfinita(m, est, x, y, dt, colidiu) {
+    var p = m.progresso(x, y);
+    if (est.max === undefined) {
+      var s0 = p.s !== null ? p.s : x;
+      est.ini = est.max = est.marco = s0;
+      est.tFora = 0;
+      est.tParado = 0;
+    }
+    var ganho = 0;
+    if (p.s !== null && p.s > est.max && p.s - est.max <= m.saltoMax) {
+      ganho = p.s - est.max;
+      est.max = p.s;
+    }
+    if (est.max - est.marco >= 30) { est.marco = est.max; est.tParado = 0; } else est.tParado += dt;
+    est.tFora = p.fora ? est.tFora + dt : 0;
+    est.dist = est.max - est.ini;
+    var morte = null;
+    if (colidiu) morte = 'bateu';
+    else if (est.tFora > m.tempoFora) morte = m.tipo === 'linha' ? 'saiu da linha' : 'saiu da pista';
+    else if (est.tParado > 6) morte = 'parou';
+    return { ganho: ganho, morte: morte };
+  }
+
+  var cacheMundos = [];
+  function obterMundo(preset, seed) {
+    var chave = preset + '|' + seed;
+    for (var i = 0; i < cacheMundos.length; i++) if (cacheMundos[i].chave === chave) return cacheMundos[i].m;
+    var m = criarMundoInfinito(preset, seed);
+    cacheMundos.push({ chave: chave, m: m });
+    if (cacheMundos.length > 10) cacheMundos.shift();
+    return m;
+  }
+
+  // Ambiente de treino (kernel da IA) numa pista infinita.
+  function ambienteInfinito(preset, seed, twoRobots) {
+    if (!infinitoSuportado(preset)) return null;
+    var m = obterMundo(preset, seed);
+    return {
+      infinito: m,
+      obstacles: m.obstaculosEntre(0, 2600),
+      obstaculosPerto: function (x) { return m.obstaculosEntre(x - 60, x + 60); },
+      initialPose: function (idx, two) { return m.pose(idx, two === undefined ? Boolean(twoRobots) : two); },
+      waypoints: null,
+      goal: null,
+      limites: LIM_MUNDO_ROBO,
+      limitesToque: LIM_MUNDO,
+      sampleFloor: m.lum,
+      raycast: function (x, y, th, maxCm) { return m.raycast(x, y, th, maxCm, null); }
+    };
+  }
+
   function defaultLayoutOffset(index, count, mode) {
     var cnt = count || 1;
     var idx = clamp(index, 0, cnt - 1);
@@ -1074,6 +2082,8 @@
       rightPower: 0,
       maneuver: 'PARADO',
       trail: [],
+      morto: null,
+      inf: {},
 
       driveId: '2wd-traseira',
       driveCustomized: false,
@@ -1146,6 +2156,53 @@
     r.lastDistanceCm = minDist;
   }
 
+  // ==================== MODELO ÚNICO DE SENSOR ====================
+  // Usado pela arena (_evaluateSensor) e pelo kernel de treino da IA (robo-ai-lab.js),
+  // para que o robô veja o mesmo mundo no treino e na arena.
+  // fonte: { lum(x,y), dist(x,y,theta,maxCm), obstaculos[], toqueExtra(x,y)?, rand()?, ruido? (0..1, só treino) }
+  function lerSensorModelo(s, wp, fonte) {
+    var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+    var rand = fonte.rand || Math.random;
+    var ruido = fonte.ruido || 0;
+
+    if (spec.kind === 'ir') {
+      var lum = fonte.lum(wp.x, wp.y);
+      var jitter = (rand() - 0.5) * (s.typeId === 'qtr1a' ? 8 : 14);
+      var extra = ruido > 0 ? (rand() * 2 - 1) * 900 * ruido : 0;
+      var raw = Math.round(clamp(910 - lum * 790 + jitter + extra, 25, 1000));
+      var dig = raw < 500 ? 0 : 1; // 0 = branco, 1 = preto
+      if (s.mode === 'digital') {
+        return { analog: dig ? 1023 : 0, digital: dig, cm: 120, badge: dig ? 'HIGH(P)' : 'LOW(B)' };
+      }
+      return { analog: raw, digital: dig, cm: 120, badge: String(raw) };
+    }
+
+    if (spec.kind === 'dist') {
+      var maxCm = spec.maxCm || 165;
+      var cm = fonte.dist(wp.x, wp.y, wp.rayTheta, maxCm);
+      if (ruido > 0) cm = Math.round(clamp(cm * (1 + (rand() * 2 - 1) * ruido), 2, maxCm));
+      return { analog: Math.round(clamp(cm * 5, 0, 1023)), digital: cm <= 30 ? 1 : 0, cm: cm, badge: cm + 'cm' };
+    }
+
+    if (spec.kind === 'prox') {
+      var trig = spec.triggerCm || 35;
+      var pCm = fonte.dist(wp.x, wp.y, wp.rayTheta, trig + 15);
+      var det = pCm <= trig;
+      return { analog: det ? 1023 : 0, digital: det ? 1 : 0, cm: pCm, badge: det ? 'DETEC' : 'LIVRE' };
+    }
+
+    // 'touch' (bumper): paredes da arena, obstáculos e (na arena) o outro robô
+    var limTouch = fonte.limites || { x0: 10, x1: ARENA_W - 10, y0: 10, y1: ARENA_H - 10 };
+    var touched = (wp.x <= limTouch.x0 || wp.x >= limTouch.x1 || wp.y <= limTouch.y0 || wp.y >= limTouch.y1);
+    var obs = fonte.obstaculos || [];
+    for (var i = 0; !touched && i < obs.length; i++) {
+      var ob = obs[i];
+      if (Math.abs(wp.x - ob.x) <= ob.w * 0.55 + 4 && Math.abs(wp.y - ob.y) <= ob.h * 0.55 + 4) touched = true;
+    }
+    if (!touched && fonte.toqueExtra && fonte.toqueExtra(wp.x, wp.y)) touched = true;
+    return { analog: touched ? 1023 : 0, digital: touched ? 1 : 0, cm: touched ? 2 : 120, badge: touched ? 'ATIVO' : 'ABERTO' };
+  }
+
   function RoboStormSimulator(opts) {
     this.canvas = opts.canvas;
     this.ctx = this.canvas.getContext('2d');
@@ -1167,6 +2224,18 @@
     this.arenaDirty = true;
 
     this.preset = 'futebol';
+    this.modoPista = 'fixa';
+    this.pistaAleatoria = false;
+    this.pista = null; // pista sorteada (gerarPista) quando a pista aleatória está ligada
+    this.mundo = null; // mundo infinito (criarMundoInfinito) no modo paisagem infinito
+    this.camX = 0;
+    this.viewW = ARENA_W;
+    this.focoCamX = null;
+    this.recordeInf = {};
+    try {
+      var recRaw = JSON.parse(localStorage.getItem('robostorm_inf_recorde_v1') || 'null');
+      if (recRaw && typeof recRaw === 'object') this.recordeInf = recRaw;
+    } catch (e) {}
     this.tool = 'arrastar';
     this.obstacleType = 'bloco';
     this.simSpeed = 1;
@@ -1194,8 +2263,39 @@
 
     this._bindPointer();
     if (this.xrayCanvas) this._bindXrayPointer();
+    this._bindResize();
     this.resetArena('futebol');
   }
+
+  RoboStormSimulator.prototype._atualizarViewW = function () {
+    if (!this.mundo) {
+      this.viewW = ARENA_W;
+    } else {
+      var wrap = this.canvas && this.canvas.parentElement;
+      var rect = wrap ? wrap.getBoundingClientRect() : null;
+      if (rect && rect.width > 40 && rect.height > 40) {
+        this.viewW = clamp(Math.round(ARENA_H * (rect.width / rect.height)), 900, 1800);
+      } else {
+        this.viewW = 1120;
+      }
+    }
+    if (this.canvas && this.canvas.style) {
+      this.canvas.style.aspectRatio = this.viewW + ' / ' + ARENA_H;
+    }
+  };
+
+  RoboStormSimulator.prototype._bindResize = function () {
+    var self = this;
+    var wrap = this.canvas && this.canvas.parentElement;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    this._resizeObs = new ResizeObserver(function () {
+      if (!self.mundo) return;
+      var prev = self.viewW;
+      self._atualizarViewW();
+      if (self.viewW !== prev) self._drawFrame();
+    });
+    this._resizeObs.observe(wrap);
+  };
 
   RoboStormSimulator.prototype._targetRobot = function (idx) {
     var i = (idx === 0 || idx === 1) ? idx : this.selectedRobotIdx;
@@ -1227,7 +2327,7 @@
     function toLogical(ev) {
       var rect = canvas.getBoundingClientRect();
       return {
-        x: ((ev.clientX - rect.left) / (rect.width || 1)) * ARENA_W,
+        x: (self.mundo ? self.camX : 0) + ((ev.clientX - rect.left) / (rect.width || 1)) * (self.viewW || ARENA_W),
         y: ((ev.clientY - rect.top) / (rect.height || 1)) * ARENA_H
       };
     }
@@ -1235,6 +2335,7 @@
     canvas.addEventListener('pointerdown', function (ev) {
       var pt = toLogical(ev);
       if (self.tool === 'branco' || self.tool === 'preto') {
+        if (self.mundo) return;
         self.painting = true;
         self.lastPaintPt = pt;
         self._paintDot(pt, self.tool === 'branco' ? '#f8fafc' : '#11151d');
@@ -1243,6 +2344,7 @@
       }
 
       if (self.tool === 'obstaculo') {
+        if (self.mundo) return;
         for (var oi = self.obstacles.length - 1; oi >= 0; oi--) {
           var exOb = self.obstacles[oi];
           if (Math.abs(pt.x - exOb.x) <= exOb.w * 0.65 && Math.abs(pt.y - exOb.y) <= exOb.h * 0.65) {
@@ -1293,10 +2395,11 @@
         return;
       }
       if (!self.dragTarget) return;
+      var xMax = self.mundo ? Infinity : (ARENA_W - 22);
       if (self.dragTarget.kind === 'robot') {
         var rb = self.robots[self.dragTarget.roboIdx];
         if (rb) {
-          rb.x = clamp(pt.x - self.dragTarget.dx, 22, ARENA_W - 22);
+          rb.x = clamp(pt.x - self.dragTarget.dx, 22, xMax);
           rb.y = clamp(pt.y - self.dragTarget.dy, 22, ARENA_H - 22);
           rb.trail = [];
           self._refreshAllRobotSensors(rb);
@@ -1305,7 +2408,7 @@
       } else if (self.dragTarget.kind === 'obstacle') {
         var ob = self.obstacles[self.dragTarget.index];
         if (ob) {
-          ob.x = clamp(pt.x - self.dragTarget.dx, 20, ARENA_W - 20);
+          ob.x = clamp(pt.x - self.dragTarget.dx, 20, self.mundo ? Infinity : (ARENA_W - 20));
           ob.y = clamp(pt.y - self.dragTarget.dy, 20, ARENA_H - 20);
           if (self.paused || !self._anyRunning()) self._drawFrame();
         }
@@ -1351,6 +2454,7 @@
   };
 
   RoboStormSimulator.prototype._sampleFloorLuminance = function (px, py) {
+    if (this.mundo) return this.mundo.lum(px, py);
     this._refreshArenaPixels();
     var ix = clamp(Math.round(px), 0, ARENA_W - 1);
     var iy = clamp(Math.round(py), 0, ARENA_H - 1);
@@ -1372,98 +2476,109 @@
   };
 
   RoboStormSimulator.prototype._raycastDistanceCm = function (r, startX, startY, rayTheta, maxCm) {
-    var cos = Math.cos(rayTheta);
-    var sin = Math.sin(rayTheta);
-    var maxDistPx = (maxCm || 165) / 0.45;
-    var hitDistPx = maxDistPx;
     var other = this.robots[r.idx === 0 ? 1 : 0];
+    var outroAtivo = other && other.enabled;
+    var extraHit = outroAtivo ? function (rx, ry) {
+      return Math.hypot(rx - other.x, ry - other.y) <= 19;
+    } : null;
+    if (this.mundo) return this.mundo.raycast(startX, startY, rayTheta, maxCm, extraHit);
+    return raycastObstaculos(startX, startY, rayTheta, maxCm, this.obstacles, extraHit);
+  };
 
-    for (var d = 4; d <= maxDistPx; d += 3.5) {
-      var rx = startX + cos * d;
-      var ry = startY + sin * d;
-      if (rx <= 4 || rx >= ARENA_W - 4 || ry <= 4 || ry >= ARENA_H - 4) {
-        hitDistPx = d;
-        break;
-      }
-      var hit = false;
-      for (var i = 0; i < this.obstacles.length; i++) {
-        var ob = this.obstacles[i];
-        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) {
-          hit = true;
-          break;
-        }
-      }
-      if (!hit && other && other.enabled) {
-        if (Math.hypot(rx - other.x, ry - other.y) <= 19) {
-          hit = true;
-        }
-      }
-      if (hit) {
-        hitDistPx = d;
-        break;
-      }
+  // ---------- Pista fixa × aleatória × infinita ----------
+  RoboStormSimulator.prototype._poseInicial = function (idx, two) {
+    if (this.mundo) return this.mundo.pose(idx, Boolean(two));
+    return this.pista ? this.pista.pose(idx, Boolean(two)) : initialPoseForPreset(this.preset, idx, Boolean(two));
+  };
+
+  RoboStormSimulator.prototype._obstaculosIniciais = function (two) {
+    if (this.mundo) return this.mundo.obstaculosEntre(0, (this.viewW || ARENA_W) + 400);
+    return this.pista ? this.pista.obstaculos(Boolean(two)) : initialObstaclesForPreset(this.preset, Boolean(two));
+  };
+
+  RoboStormSimulator.prototype._regerarPista = function (seed) {
+    var s = seed || novaSementePista();
+    if (this.modoPista === 'infinita' && infinitoSuportado(this.preset)) {
+      this.mundo = criarMundoInfinito(this.preset, s);
+      this.pista = null;
+    } else if (this.modoPista !== 'fixa') {
+      this.mundo = null;
+      this.pista = gerarPista(this.preset, s);
+    } else {
+      this.mundo = null;
+      this.pista = null;
     }
-    return Math.max(2, Math.round(hitDistPx * 0.45));
+  };
+
+  RoboStormSimulator.prototype.setModoPista = function (modo, seed) {
+    this.modoPista = (modo === 'infinita' || modo === 'aleatoria') ? modo : 'fixa';
+    this.pistaAleatoria = (this.modoPista !== 'fixa');
+    this._regerarPista(seed);
+    this._atualizarViewW();
+    this.resetArena();
+    var info = this.getPistaInfo();
+    return info ? info.seed : null;
+  };
+
+  RoboStormSimulator.prototype.getModoPista = function () {
+    return this.modoPista || 'fixa';
+  };
+
+  RoboStormSimulator.prototype.isPistaInfinita = function () {
+    return Boolean(this.mundo);
+  };
+
+  // Liga/desliga a pista aleatória da arena atual (todas as arenas).
+  RoboStormSimulator.prototype.setPistaAleatoria = function (on, seed) {
+    return this.setModoPista(on ? 'aleatoria' : 'fixa', seed);
+  };
+
+  RoboStormSimulator.prototype.isPistaAleatoria = function () {
+    return Boolean(this.pista || this.mundo || this.pistaAleatoria);
+  };
+
+  // Sorteia outra pista (mesma arena). Funciona em aleatória e infinita.
+  RoboStormSimulator.prototype.novaPista = function (seed) {
+    if (this.modoPista === 'fixa') return null;
+    this._regerarPista(seed);
+    this._atualizarViewW();
+    this.resetArena();
+    var info = this.getPistaInfo();
+    return info ? info.seed : null;
+  };
+
+  RoboStormSimulator.prototype.getPistaInfo = function () {
+    if (this.mundo) return { seed: this.mundo.seed, resumo: 'paisagem infinita (' + this.mundo.tipo + ')', modo: 'infinita' };
+    if (this.pista) return { seed: this.pista.seed, resumo: this.pista.resumo || '', modo: 'aleatoria' };
+    return null;
+  };
+
+  RoboStormSimulator.prototype.setFocoCamera = function (x) {
+    this.focoCamX = (typeof x === 'number' && isFinite(x)) ? x : null;
+  };
+
+  RoboStormSimulator.prototype.getViewport = function () {
+    return { x: this.camX || 0, w: this.viewW || ARENA_W, h: ARENA_H };
   };
 
   RoboStormSimulator.prototype._evaluateSensor = function (r, s) {
+    var self = this;
     var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
     var wp = this._sensorWorldPos(r, s);
-
-    if (spec.kind === 'ir') {
-      var lum = this._sampleFloorLuminance(wp.x, wp.y);
-      var jitter = (Math.random() - 0.5) * (s.typeId === 'qtr1a' ? 8 : 14);
-      var rawAnalog = Math.round(clamp(910 - lum * 790 + jitter, 25, 1000));
-      var dig = rawAnalog < 500 ? 0 : 1; // 0 = branco, 1 = preto
-      if (s.mode === 'digital') {
-        s.lastDigital = dig;
-        s.lastAnalog = dig ? 1023 : 0;
-        s.badgeText = dig ? 'HIGH(P)' : 'LOW(B)';
-      } else {
-        s.lastAnalog = rawAnalog;
-        s.lastDigital = dig;
-        s.badgeText = String(rawAnalog);
-      }
-      return s;
-    }
-
-    if (spec.kind === 'dist') {
-      var cm = this._raycastDistanceCm(r, wp.x, wp.y, wp.rayTheta, spec.maxCm || 165);
-      s.lastCm = cm;
-      s.lastAnalog = Math.round(clamp(cm * 5, 0, 1023));
-      s.lastDigital = cm <= 30 ? 1 : 0;
-      s.badgeText = cm + 'cm';
-      return s;
-    }
-
-    if (spec.kind === 'prox') {
-      var pCm = this._raycastDistanceCm(r, wp.x, wp.y, wp.rayTheta, (spec.triggerCm || 35) + 15);
-      var det = pCm <= (spec.triggerCm || 35);
-      s.lastCm = pCm;
-      s.lastDigital = det ? 1 : 0;
-      s.lastAnalog = det ? 1023 : 0;
-      s.badgeText = det ? 'DETEC' : 'LIVRE';
-      return s;
-    }
-
-    // 'touch' bumper
     var other = this.robots[r.idx === 0 ? 1 : 0];
-    var touched = (wp.x <= 10 || wp.x >= ARENA_W - 10 || wp.y <= 10 || wp.y >= ARENA_H - 10);
-    if (!touched) {
-      for (var i = 0; i < this.obstacles.length; i++) {
-        var ob = this.obstacles[i];
-        if (Math.abs(wp.x - ob.x) <= ob.w * 0.55 + 4 && Math.abs(wp.y - ob.y) <= ob.h * 0.55 + 4) {
-          touched = true;
-          break;
-        }
+    var out = lerSensorModelo(s, wp, {
+      lum: function (x, y) { return self._sampleFloorLuminance(x, y); },
+      dist: function (x, y, th, maxCm) { return self._raycastDistanceCm(r, x, y, th, maxCm); },
+      obstaculos: this.obstacles,
+      limites: this.mundo ? LIM_MUNDO : null,
+      toqueExtra: function (x, y) {
+        return Boolean(other && other.enabled && Math.hypot(x - other.x, y - other.y) <= 22);
       }
-    }
-    if (!touched && other && other.enabled && Math.hypot(wp.x - other.x, wp.y - other.y) <= 22) {
-      touched = true;
-    }
-    s.lastDigital = touched ? 1 : 0;
-    s.lastAnalog = touched ? 1023 : 0;
-    s.badgeText = touched ? 'ATIVO' : 'ABERTO';
+    });
+    s.lastAnalog = out.analog;
+    s.lastDigital = out.digital;
+    s.badgeText = out.badge;
+    if (spec.kind === 'dist' || spec.kind === 'prox') s.lastCm = out.cm;
     return s;
   };
 
@@ -1580,14 +2695,21 @@
   RoboStormSimulator.prototype.getArenaInfo = function () {
     var self = this;
     return {
-      width: ARENA_W,
+      width: this.viewW || ARENA_W,
       height: ARENA_H,
       preset: this.preset,
+      modoPista: this.modoPista || 'fixa',
+      aleatoria: Boolean(this.pista || this.mundo),
+      infinito: Boolean(this.mundo),
+      limites: this.mundo ? LIM_MUNDO_ROBO : null,
+      seed: this.mundo ? this.mundo.seed : (this.pista ? this.pista.seed : null),
+      waypoints: this.mundo ? null : (this.pista ? this.pista.waypoints : undefined),
+      goal: this.mundo ? null : (this.pista ? this.pista.goal : null),
       obstacles: this.obstacles.map(function (o) {
         return { x: o.x, y: o.y, w: o.w, h: o.h, label: o.label };
       }),
       initialPose: function (roboIdx, twoRobots) {
-        return initialPoseForPreset(self.preset, roboIdx, Boolean(twoRobots));
+        return self._poseInicial(roboIdx, twoRobots);
       }
     };
   };
@@ -1596,10 +2718,13 @@
     var r1 = this.robots[0];
     var r2 = this.robots[1];
     r2.enabled = true;
-    this.obstacles = initialObstaclesForPreset(this.preset, true);
+    this.obstacles = this._obstaculosIniciais(true);
 
     var p0, p1;
-    if (this.preset === 'segue-linha') {
+    if (this.mundo || this.pista) {
+      p0 = this._poseInicial(0, true);
+      p1 = this._poseInicial(1, true);
+    } else if (this.preset === 'segue-linha') {
       p0 = { x: 210, y: 100, theta: 0 };
       p1 = { x: 300, y: 100, theta: 0 };
     } else if (this.preset === 'segue-linha-8') {
@@ -1620,7 +2745,10 @@
     }
 
     r1.x = p0.x; r1.y = p0.y; r1.theta = p0.theta; r1.trail = []; r1.usedMah = 0;
+    r1.inf = {}; r1.morto = null;
     r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = []; r2.usedMah = 0;
+    r2.inf = {}; r2.morto = null;
+    this.camX = 0;
 
     if (typeof codeR1 === 'string') this.applyCodeToRobot(0, codeR1);
     else this.applyCodeToRobot(0, r1.code || '');
@@ -1664,7 +2792,7 @@
         this.selectedRobotIdx = 0;
         this.robot = this.robots[0];
       }
-      this.obstacles = initialObstaclesForPreset(this.preset, false);
+      this.obstacles = this._obstaculosIniciais(false);
       this._emitSelectedRobotUI();
       this._drawFrame();
       return;
@@ -1677,9 +2805,9 @@
       if (hwDefaults.motorId && MOTORS_BY_ID[hwDefaults.motorId]) r2.motorId = hwDefaults.motorId;
       if (hwDefaults.batteryId && BATTERIES_BY_ID[hwDefaults.batteryId]) r2.batteryId = hwDefaults.batteryId;
     }
-    this.obstacles = initialObstaclesForPreset(this.preset, true);
-    var p0 = initialPoseForPreset(this.preset, 0, true);
-    var p1 = initialPoseForPreset(this.preset, 1, true);
+    this.obstacles = this._obstaculosIniciais(true);
+    var p0 = this._poseInicial(0, true);
+    var p1 = this._poseInicial(1, true);
     this.robots[0].x = p0.x; this.robots[0].y = p0.y; this.robots[0].theta = p0.theta; this.robots[0].trail = [];
     r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = [];
 
@@ -2050,19 +3178,36 @@
   // ==================== CONTROLES DE ARENA E EXECUÇÃO ====================
 
   RoboStormSimulator.prototype.resetArena = function (preset) {
-    if (preset) this.preset = preset;
-    drawArenaPreset(this.arenaCtx, this.preset);
-    this.arenaDirty = true;
+    if (preset && preset !== this.preset) {
+      this.preset = preset;
+      if (this.modoPista !== 'fixa') this._regerarPista();
+    }
+    if (this.modoPista !== 'fixa' && ((!this.pista && !this.mundo) || (this.pista && this.pista.preset !== this.preset) || (this.mundo && this.mundo.preset !== this.preset))) {
+      this._regerarPista();
+    }
+    this._atualizarViewW();
+    this.camX = 0;
+    this.focoCamX = null;
+    if (!this.mundo) {
+      this.arenaCtx.save();
+      if (this.pista) this.pista.desenhar(this.arenaCtx);
+      else drawArenaPreset(this.arenaCtx, this.preset);
+      this.arenaCtx.restore();
+      this.arenaDirty = true;
+    }
     var two = this.robots[1].enabled;
-    this.obstacles = initialObstaclesForPreset(this.preset, two);
+    this.obstacles = this._obstaculosIniciais(two);
     this.resetRobot();
   };
 
   RoboStormSimulator.prototype.resetRobot = function () {
     var two = this.robots[1].enabled;
+    var reviveIdx = [];
+    this.camX = 0;
+    this.focoCamX = null;
     for (var i = 0; i < this.robots.length; i++) {
       var r = this.robots[i];
-      var pose = initialPoseForPreset(this.preset, i, two);
+      var pose = this._poseInicial(i, two);
       r.x = pose.x;
       r.y = pose.y;
       r.theta = pose.theta;
@@ -2070,9 +3215,17 @@
       r.rightPower = 0;
       r.maneuver = 'PARADO';
       r.trail = [];
+      var wasDead = Boolean(r.morto);
+      r.morto = null;
+      r.inf = {};
+      if (wasDead && r.enabled && r.code) reviveIdx.push(i);
       this._refreshAllRobotSensors(r);
     }
-    this.obstacles = initialObstaclesForPreset(this.preset, two);
+    this.obstacles = this._obstaculosIniciais(two);
+    for (var vi = 0; vi < reviveIdx.length; vi++) {
+      var ri = reviveIdx[vi];
+      this.applyCodeToRobot(ri, this.robots[ri].code);
+    }
     this._drawFrame();
   };
 
@@ -2202,6 +3355,8 @@
     this._rejectRobotTimers(r);
     r.leftPower = 0;
     r.rightPower = 0;
+    r.morto = null;
+    r.inf = {};
 
     var prevMeta = r.meta || {};
     var compiled = transpileArduino(code);
@@ -2682,9 +3837,13 @@
       var nextAx = ax + Math.cos(r.theta) * v * dtSim;
       var nextAy = ay + Math.sin(r.theta) * v * dtSim;
 
+      var xMax = this.mundo ? Infinity : (ARENA_W - 22);
+      var rawX = nextAx - Math.cos(nextTheta) * axleFwd;
+      var rawY = nextAy - Math.sin(nextTheta) * axleFwd;
       r.theta = nextTheta;
-      r.x = clamp(nextAx - Math.cos(nextTheta) * axleFwd, 22, ARENA_W - 22);
-      r.y = clamp(nextAy - Math.sin(nextTheta) * axleFwd, 22, ARENA_H - 22);
+      r.x = clamp(rawX, 22, xMax);
+      r.y = clamp(rawY, 22, ARENA_H - 22);
+      var colidiu = (rawX <= 22 || rawY <= 22 || rawY >= ARENA_H - 22);
 
       for (var i = 0; i < this.obstacles.length; i++) {
         var ob = this.obstacles[i];
@@ -2697,6 +3856,7 @@
         var dy = r.y - cy;
         var dist = Math.hypot(dx, dy);
         if (dist < minDist) {
+          colidiu = true;
           var nx, ny, overlap;
           if (dist > 0.001) {
             nx = dx / dist;
@@ -2708,13 +3868,37 @@
             overlap = minDist;
           }
           if (ob.movable) {
-            ob.x = clamp(ob.x - nx * overlap * 0.75, halfW + 22, ARENA_W - halfW - 22);
+            ob.x = clamp(ob.x - nx * overlap * 0.75, halfW + 22, this.mundo ? Infinity : (ARENA_W - halfW - 22));
             ob.y = clamp(ob.y - ny * overlap * 0.75, halfH + 22, ARENA_H - halfH - 22);
-            r.x = clamp(r.x + nx * overlap * 0.25, 22, ARENA_W - 22);
+            r.x = clamp(r.x + nx * overlap * 0.25, 22, xMax);
             r.y = clamp(r.y + ny * overlap * 0.25, 22, ARENA_H - 22);
           } else {
-            r.x = clamp(r.x + nx * overlap, 22, ARENA_W - 22);
+            r.x = clamp(r.x + nx * overlap, 22, xMax);
             r.y = clamp(r.y + ny * overlap, 22, ARENA_H - 22);
+          }
+        }
+      }
+
+      if (this.mundo && r.running && !r.morto) {
+        if (!r.inf) r.inf = {};
+        var resInf = passoRegraInfinita(this.mundo, r.inf, r.x, r.y, dtSim, colidiu);
+        if (resInf.morte) {
+          r.morto = resInf.morte;
+          r.running = false;
+          r.runId++;
+          this._rejectRobotTimers(r);
+          r.leftPower = 0;
+          r.rightPower = 0;
+          r.maneuver = 'FIM (' + resInf.morte.toUpperCase() + ')';
+          var dFin = r.inf.dist || 0;
+          if (dFin > (this.recordeInf[this.preset] || 0)) {
+            this.recordeInf[this.preset] = Math.round(dFin);
+            try { localStorage.setItem('robostorm_inf_recorde_v1', JSON.stringify(this.recordeInf)); } catch (e) {}
+          }
+          var mTxt = (dFin * 0.0045).toFixed(1).replace('.', ',') + ' m';
+          r.status = { ok: false, message: 'Fim do percurso: ' + resInf.morte + ' (' + mTxt + ')' };
+          if (r.idx === this.selectedRobotIdx) {
+            this.onStatus({ ok: false, message: r.status.message, meta: r.meta, roboIdx: r.idx });
           }
         }
       }
@@ -2755,9 +3939,10 @@
         var move0 = overlap * (p1 / sumP);
         var move1 = overlap * (p0 / sumP);
 
-        r0.x = clamp(r0.x + nx * move0, 22, ARENA_W - 22);
+        var xMaxPh = this.mundo ? Infinity : (ARENA_W - 22);
+        r0.x = clamp(r0.x + nx * move0, 22, xMaxPh);
         r0.y = clamp(r0.y + ny * move0, 22, ARENA_H - 22);
-        r1.x = clamp(r1.x - nx * move1, 22, ARENA_W - 22);
+        r1.x = clamp(r1.x - nx * move1, 22, xMaxPh);
         r1.y = clamp(r1.y - ny * move1, 22, ARENA_H - 22);
       }
     }
@@ -2965,21 +4150,39 @@
   RoboStormSimulator.prototype._drawFrame = function () {
     var ctx = this.ctx;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var targetW = Math.round(ARENA_W * dpr);
+    var vw = this.viewW || ARENA_W;
+    var targetW = Math.round(vw * dpr);
     var targetH = Math.round(ARENA_H * dpr);
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
       this.canvas.width = targetW;
       this.canvas.height = targetH;
     }
 
+    if (this.mundo) {
+      var targetX = this.focoCamX !== null
+        ? this.focoCamX
+        : Math.max(this.robots[0].x, this.robots[1].enabled ? this.robots[1].x : 0);
+      this.camX = Math.max(0, targetX - vw * 0.28);
+      this.obstacles = this.mundo.obstaculosEntre(this.camX - 100, this.camX + vw + 150);
+    } else {
+      this.camX = 0;
+    }
+
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.mundo) ctx.translate(-this.camX, 0);
 
-    ctx.drawImage(this.arenaCanvas, 0, 0);
+    if (this.mundo) {
+      this.mundo.desenhar(ctx, this.camX, this.camX + vw);
+    } else {
+      ctx.drawImage(this.arenaCanvas, 0, 0);
+    }
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
     ctx.lineWidth = 1;
-    for (var gx = 50; gx < ARENA_W; gx += 50) {
+    var gxStart = this.mundo ? Math.max(50, Math.floor(this.camX / 50) * 50) : 50;
+    var gxEnd = this.mundo ? (this.camX + vw) : ARENA_W;
+    for (var gx = gxStart; gx < gxEnd; gx += 50) {
       ctx.beginPath();
       ctx.moveTo(gx, 0);
       ctx.lineTo(gx, ARENA_H);
@@ -2987,8 +4190,8 @@
     }
     for (var gy = 50; gy < ARENA_H; gy += 50) {
       ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(ARENA_W, gy);
+      ctx.moveTo(this.camX, gy);
+      ctx.lineTo(gxEnd, gy);
       ctx.stroke();
     }
 
@@ -3039,6 +4242,50 @@
     }
 
     ctx.restore();
+
+    if (this.mundo) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var leadR = this.robots[this.selectedRobotIdx] || this.robots[0];
+      var distPx = (leadR.inf && leadR.inf.dist) || 0;
+      var maxPx = Math.max(distPx, (leadR.inf && leadR.inf.max) || 0);
+      var nv = this.mundo.nivelEm(leadR.x || 0);
+      var recPx = Math.max(distPx, this.recordeInf[this.preset] || 0);
+      var fmtM = function (px) { return (px * 0.0045).toFixed(1).replace('.', ',') + ' m'; };
+      var hudStr = '∞ ' + fmtM(distPx) + ' · NÍVEL ' + nv + ' · RECORDE ' + fmtM(recPx);
+      ctx.font = '700 12px monospace';
+      var hudW = Math.ceil(ctx.measureText(hudStr).width) + 20;
+      ctx.fillStyle = 'rgba(8, 16, 28, 0.88)';
+      ctx.fillRect(vw - hudW - 14, 12, hudW, 26);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(vw - hudW - 14, 12, hudW, 26);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hudStr, vw - 24, 25);
+
+      if (leadR.morto && !this.overlayRenderer) {
+        var boxW = 360;
+        var boxH = 74;
+        var bx = Math.round((vw - boxW) * 0.5);
+        var by = Math.round((ARENA_H - boxH) * 0.5);
+        ctx.fillStyle = 'rgba(8, 16, 28, 0.94)';
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.strokeStyle = '#EF4444';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, boxW, boxH);
+        ctx.fillStyle = '#FCA5A5';
+        ctx.font = '700 13px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('FIM DO PERCURSO: ' + leadR.morto.toUpperCase(), bx + boxW * 0.5, by + 25);
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '600 12px monospace';
+        ctx.fillText('Distância: ' + fmtM(distPx) + ' · Recorde: ' + fmtM(recPx), bx + boxW * 0.5, by + 50);
+      }
+      ctx.restore();
+    }
+
     this._drawXray();
   };
 
@@ -3547,6 +4794,17 @@
     generateCommentedArduino: generateCommentedArduino
   };
   global.RoboStormSimulator = RoboStormSimulator;
+  global.RoboStormSensorModel = { ler: lerSensorModelo };
+  global.RoboStormPista = {
+    gerar: gerarPista,
+    ambiente: ambientePista,
+    novaSemente: novaSementePista,
+    raycast: raycastObstaculos,
+    mundo: criarMundoInfinito,
+    regra: passoRegraInfinita,
+    ambienteInfinito: ambienteInfinito,
+    infinitoSuportado: infinitoSuportado
+  };
   global.RoboStormSchematic = {
     generateWiringDiagram: generateWiringDiagram,
     BOARDS: SCHEMATIC_BOARDS,

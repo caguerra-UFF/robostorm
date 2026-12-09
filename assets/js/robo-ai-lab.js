@@ -120,6 +120,116 @@
     return -10;
   }
 
+  // ==================== 0b. CENÁRIOS DE AVALIAÇÃO JUSTOS ====================
+
+  // Gerador pseudoaleatório com semente (mulberry32): mesmo cenário => mesmo ruído para todos os candidatos.
+  function criarRng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var EPISODIO_PADRAO = { nome: 'Largada padrão', bias: 1, dx: 0, dy: 0, dth: 0, semente: 101 };
+
+  // Cenários em que cada candidato é avaliado; a nota final é a média.
+  // completo = true acrescenta a largada deslocada (usado na avaliação do código vindo do LLM).
+  // env.aleatoria (pista aleatória ligada): os cenários viram pistas sorteadas — as mesmas para
+  // todos os candidatos da geração, novas a cada geração. primeiroNaArena: o 1º é a pista da tela.
+  function episodiosPara(rc, completo, env, primeiroNaArena) {
+    var temDesvio = Boolean(rc && ((rc.simBiasPct || 0) > 0 || (rc.simNoisePct || 0) > 0));
+    if (env && env.aleatoria && global.RoboStormPista) {
+      var sorteio = global.RoboStormPista.novaSemente;
+      var lista = [];
+      if (completo || primeiroNaArena) lista.push({ nome: 'Pista da arena', bias: 1, dx: 0, dy: 0, dth: 0, semente: 101 });
+      var extras = completo ? 2 : (primeiroNaArena ? 1 : 2);
+      for (var i = 0; i < extras; i++) {
+        lista.push({
+          nome: (completo ? 'Pista surpresa ' : 'Pista sorteada ') + (i + 1),
+          bias: (temDesvio && (lista.length % 2 === 1)) ? -1 : 1,
+          dx: 0, dy: 0, dth: 0,
+          semente: 202 + i * 101,
+          pistaSemente: sorteio()
+        });
+      }
+      return lista;
+    }
+    var eps = [EPISODIO_PADRAO];
+    if (rc && ((rc.simBiasPct || 0) > 0 || (rc.simNoisePct || 0) > 0)) {
+      eps.push({ nome: 'Desvio do motor para o outro lado', bias: -1, dx: 0, dy: 0, dth: 0, semente: 202 });
+    }
+    if (completo) {
+      eps.push({ nome: 'Largada deslocada', bias: 1, dx: 6, dy: -5, dth: 0.06, semente: 303 });
+    }
+    return eps;
+  }
+
+  // Ambiente de um cenário: com pistaSemente, troca piso/obstáculos/largada/waypoints pela pista sorteada.
+  function envDoEpisodio(env, ep) {
+    if (!env || !ep || !ep.pistaSemente || !global.RoboStormPista) return env;
+    if (env.infinito && global.RoboStormPista.ambienteInfinito) {
+      var ambInf = global.RoboStormPista.ambienteInfinito(env.preset, ep.pistaSemente, Boolean(env.twoRobots));
+      if (!ambInf) return env;
+      return Object.assign({}, env, {
+        infinito: ambInf.infinito,
+        obstacles: ambInf.obstacles,
+        obstaculosPerto: ambInf.obstaculosPerto,
+        initialPose: ambInf.initialPose,
+        waypoints: null,
+        goal: null,
+        limites: ambInf.limites,
+        limitesToque: ambInf.limitesToque,
+        sampleFloor: ambInf.sampleFloor,
+        raycast: ambInf.raycast,
+        pistaSemente: ep.pistaSemente
+      });
+    }
+    if (!global.RoboStormPista.ambiente) return env;
+    var amb = global.RoboStormPista.ambiente(env.preset, ep.pistaSemente, Boolean(env.twoRobots));
+    if (!amb) return env;
+    return Object.assign({}, env, {
+      obstacles: amb.obstacles,
+      initialPose: amb.initialPose,
+      waypoints: amb.waypoints,
+      goal: amb.goal,
+      sampleFloor: amb.sampleFloor,
+      raycast: amb.raycast,
+      pistaSemente: ep.pistaSemente
+    });
+  }
+
+  // Todos os agentes largam da posição do Robô 1 na arena (+ deslocamento do cenário).
+  function poseDoEpisodio(env, ep) {
+    var e = ep || EPISODIO_PADRAO;
+    var base = (env && env.initialPose)
+      ? env.initialPose(0, Boolean(env.twoRobots))
+      : { x: ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
+    return { x: base.x + (e.dx || 0), y: base.y + (e.dy || 0), theta: base.theta + (e.dth || 0) };
+  }
+
+  // Leitura de sensor no treino pelo MESMO modelo da arena (robo-sim.js · RoboStormSensorModel).
+  function lerSensorKernel(agent, s, env) {
+    var cos = Math.cos(agent.theta);
+    var sin = Math.sin(agent.theta);
+    var wp = {
+      x: agent.x + cos * (s.fwd || 0) - sin * (s.lat || 0),
+      y: agent.y + sin * (s.fwd || 0) + cos * (s.lat || 0),
+      rayTheta: agent.theta + ((Number(s.angleDeg) || 0) * Math.PI) / 180
+    };
+    return global.RoboStormSensorModel.ler(s, wp, {
+      lum: env.sampleFloor,
+      dist: env.raycast,
+      obstaculos: (env && env.obstaculosPerto) ? env.obstaculosPerto(agent.x) : (env.obstacles || []),
+      limites: (env && (env.limitesToque || env.limites)) || null,
+      rand: agent.rand || Math.random,
+      ruido: ((env.rewardCfg && env.rewardCfg.simNoisePct) || 0) / 100
+    });
+  }
+
   function cloneSensorSpecs(list) {
     if (!Array.isArray(list)) return [];
     return list.map(function (s) {
@@ -196,8 +306,9 @@
     'slalom': [[240,310],[370,250],[500,325],[630,245],[755,310],[835,310]]
   };
 
-  function getWaypointsForPreset(preset, pose) {
-    var base = TRACK_WAYPOINTS[preset] || null;
+  // baseOverride: waypoints de uma pista sorteada (env.waypoints); sem ele, os da pista fixa.
+  function getWaypointsForPreset(preset, pose, baseOverride) {
+    var base = Array.isArray(baseOverride) ? baseOverride : (TRACK_WAYPOINTS[preset] || null);
     if (!base || !base.length) return base;
     if (!pose || !/^segue-linha/.test(preset || '')) return base;
     var cos = Math.cos(pose.theta || 0);
@@ -346,23 +457,16 @@
     var usBeams = [];
     var useDist = arenaHasObstacles(preset, env);
     var maxAbsLat = 16;
-    var noiseFrac = ((env && env.rewardCfg && env.rewardCfg.simNoisePct) || 0) / 100;
 
     for (var i = 0; i < agent.sensors.length; i++) {
       var s = agent.sensors[i];
-      var cos = Math.cos(agent.theta), sin = Math.sin(agent.theta);
-      var wx = agent.x + cos * s.fwd - sin * s.lat;
-      var wy = agent.y + sin * s.fwd + cos * s.lat;
       if (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a') {
-        var lum = env.sampleFloor(wx, wy);
-        var val = Math.round(clamp(910 - lum * 790 + (noiseFrac > 0 ? (Math.random() * 2 - 1) * 900 * noiseFrac : 0), 25, 1000));
+        var val = lerSensorKernel(agent, s, env).analog;
         irList.push({ lat: s.lat || 0, val: val });
         if (Math.abs(s.lat || 0) > maxAbsLat) maxAbsLat = Math.abs(s.lat || 0);
       } else if (useDist && (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80')) {
         var ang = Number(s.angleDeg) || 0;
-        var rayTh = agent.theta + (ang * Math.PI) / 180;
-        var c = env.raycast(wx, wy, rayTh, 165);
-        if (noiseFrac > 0) c = clamp(c * (1 + (Math.random() * 2 - 1) * noiseFrac), 2, 165);
+        var c = lerSensorKernel(agent, s, env).cm;
         usBeams.push({ ang: ang, cm: c });
         if (c < distCm) distCm = c;
       }
@@ -959,31 +1063,33 @@
     return { min: Math.min(lo, val), max: Math.max(hi, val), isFloat: isFloat };
   }
 
+  // Declarações numéricas reconhecidas: int/float/long/byte..., com const/static/unsigned opcionais.
+  var PARAM_VAR_RE_SRC = '(^[ \\t]*(?:static\\s+)?(?:const\\s+)?(?:unsigned\\s+)?(?:int|float|double|long|byte|short|uint8_t|uint16_t|int16_t)\\s+)([A-Za-z_]\\w*)(\\s*=\\s*)(-?\\d+(?:\\.\\d+)?)(\\s*;)';
+  var PARAM_DEFINE_RE_SRC = '(^[ \\t]*#define[ \\t]+)([A-Za-z_]\\w*)([ \\t]+)(-?\\d+(?:\\.\\d+)?)(?=[ \\t]*(?:\\/\\/[^\\n]*)?$)';
+  var PARAM_NOME_RE = /^(?:vel|velocidade|ganho|kp|ki|kd|limite|limiar|lim|tempo|dist|alvo|pot|forca|giro|speed|thresh|threshold|base|turn|time|gain)/i;
+
   function extractTunableParams(code) {
     var src = String(code || '');
     var seen = {};
     var params = [];
 
-    // Variáveis numéricas ajustáveis (velocidade, ganho, kp, limite, tempo, dist)
-    var varRe = /(^[ \t]*(?:int|float|double|long)\s+([A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?)\s*;)/gm;
-    var m;
-    while ((m = varRe.exec(src)) !== null) {
-      var full = m[1];
-      var name = m[2];
-      var val = Number(m[3]);
-      if (!isFinite(val) || seen[name]) continue;
-      if (!/^(?:vel|velocidade|ganho|kp|ki|kd|limite|limiar|tempo|dist|alvo|pot|forca|giro)/i.test(name)) continue;
+    function registrar(kind, name, rawVal) {
+      var val = Number(rawVal);
+      if (!isFinite(val) || seen[name]) return;
+      if (!PARAM_NOME_RE.test(name)) return;
       seen[name] = true;
       var b = boundsForParam(name, val);
-      params.push({
-        kind: 'var',
-        name: name,
-        initial: val,
-        min: b.min,
-        max: b.max,
-        isFloat: b.isFloat
-      });
+      params.push({ kind: kind, name: name, initial: val, min: b.min, max: b.max, isFloat: b.isFloat });
     }
+
+    // Variáveis numéricas ajustáveis (velocidade, ganho, kp, limite, tempo, dist...)
+    var varRe = new RegExp(PARAM_VAR_RE_SRC, 'gm');
+    var m;
+    while ((m = varRe.exec(src)) !== null) registrar('var', m[2], m[4]);
+
+    // Constantes #define NOME 123 (ex.: código gerado pelo Lab)
+    var defRe = new RegExp(PARAM_DEFINE_RE_SRC, 'gm');
+    while ((m = defRe.exec(src)) !== null) registrar('define', m[2], m[4]);
 
     // Fallback: se o código tiver menos de 2 variáveis nomeadas, captura os primeiros delay(X)
     if (params.length < 2) {
@@ -1017,13 +1123,18 @@
       if (valuesMap[p.name] === undefined) return;
       var raw = valuesMap[p.name];
       var formatted = p.isFloat ? Number(raw).toFixed(2) : String(Math.round(raw));
-      if (p.kind === 'var') varOverrides[p.name] = formatted;
+      if (p.kind === 'var' || p.kind === 'define') varOverrides[p.name] = formatted;
       else if (p.kind === 'delay') delayOverrides[p.delayIndex] = formatted;
     });
 
-    out = out.replace(/(^[ \t]*(?:int|float|double|long)\s+)([A-Za-z_]\w*)(\s*=\s*)(-?\d+(?:\.\d+)?)(\s*;)/gm,
+    out = out.replace(new RegExp(PARAM_VAR_RE_SRC, 'gm'),
       function (all, pre, name, eq, oldVal, tail) {
         if (varOverrides[name] !== undefined) return pre + name + eq + varOverrides[name] + tail;
+        return all;
+      });
+    out = out.replace(new RegExp(PARAM_DEFINE_RE_SRC, 'gm'),
+      function (all, pre, name, sp, oldVal) {
+        if (varOverrides[name] !== undefined) return pre + name + sp + varOverrides[name];
         return all;
       });
 
@@ -1142,67 +1253,104 @@
         }
       }
 
-      var pose = poseFn ? poseFn(i, popCount) : { x: ARENA_W / 2 - 20, y: ARENA_H / 2 + 10, theta: -0.42 };
-      var agentWps = getWaypointsForPreset(preset, pose);
-      var jitterX = (i <= 1 || isHybridAgent) ? 0 : (Math.random() - 0.5) * 6;
-      var jitterY = (i <= 1 || isHybridAgent) ? 0 : (Math.random() - 0.5) * 6;
-      var firstWpDist = (agentWps && agentWps[0]) ? Math.hypot(pose.x - agentWps[0][0], pose.y - agentWps[0][1]) : null;
+      // Todos largam exatamente da mesma pose (a do Robô 1 na arena): comparação justa.
+      var pose = optsF.env
+        ? poseDoEpisodio(optsF.env, optsF.episodio)
+        : (poseFn ? poseFn(0, false) : poseDoEpisodio(null, optsF.episodio));
 
-      agents.push({
+      agents.push(novoAgente({
         idx: i,
-        isBase: i === 0,
         isBestPrev: i === 1 && (Boolean(eliteVec) || Boolean(elitePool)),
         isHybrid: isHybridAgent,
         genome: genome,
-        waypoints: agentWps,
-        x: pose.x + jitterX,
-        y: pose.y + jitterY,
-        theta: pose.theta,
-        startX: pose.x,
-        startY: pose.y,
-        maxProgressX: pose.x,
-        reachedGoal: false,
-        wpIdx: 0,
-        maxWpReached: 0,
-        laps: 0,
-        completed: false,
-        prevWpDist: firstWpDist,
         vec: vec,
         driveId: agentDriveId,
-        axleFwd: axleFwdForDrive(agentDriveId),
-        leftPower: 0,
-        rightPower: 0,
         sensors: agentSensors,
-        visitedCells: {},
-        anchorX: pose.x,
-        anchorY: pose.y,
-        stuckTimer: 0,
-        prevOnLine: isLinePreset(preset),
-        prevInBorder: false,
-        prevWallHit: false,
-        errBorda: 0,
-        errLinha: 0,
-        errColisao: 0,
-        errTravado: 0,
-        errCodigo: 0,
-        onLineTicks: 0,
-        totalMoveDist: 0,
-        score: 0,
-        trail: [],
-        delayRemainingMs: 0,
-        delayResolve: null,
-        loopRunning: false,
-        aborted: false,
-        program: null,
-        serialSamples: [],
-        baseSensorCount: baseSensorsSpec.length,
-        sensorCostApplied: false,
-        prevOmega: 0,
-        elapsedSec: 0,
-        biasSign: (i % 2 === 0 ? 1 : -1)
-      });
+        baseSensorCount: baseSensorsSpec.length
+      }, pose, preset, optsF.episodio, optsF.env));
     }
     return agents;
+  }
+
+  // Agente virtual "zerado" numa pose; ep define desvio de motor e semente do ruído.
+  function novoAgente(c, pose, preset, ep, env) {
+    var e = ep || EPISODIO_PADRAO;
+    var agentWps = (env && env.infinito) ? null : getWaypointsForPreset(preset, pose, env && env.waypoints);
+    var firstWpDist = (agentWps && agentWps[0]) ? Math.hypot(pose.x - agentWps[0][0], pose.y - agentWps[0][1]) : null;
+    return {
+      idx: c.idx,
+      isBase: c.idx === 0,
+      isBestPrev: Boolean(c.isBestPrev),
+      isHybrid: Boolean(c.isHybrid),
+      genome: c.genome || null,
+      waypoints: agentWps,
+      x: pose.x,
+      y: pose.y,
+      theta: pose.theta,
+      startX: pose.x,
+      startY: pose.y,
+      maxProgressX: pose.x,
+      reachedGoal: false,
+      wpIdx: 0,
+      maxWpReached: 0,
+      laps: 0,
+      completed: false,
+      prevWpDist: firstWpDist,
+      vec: c.vec || {},
+      driveId: c.driveId,
+      axleFwd: axleFwdForDrive(c.driveId),
+      leftPower: 0,
+      rightPower: 0,
+      sensors: c.sensors || [],
+      visitedCells: {},
+      anchorX: pose.x,
+      anchorY: pose.y,
+      stuckTimer: 0,
+      prevOnLine: isLinePreset(preset),
+      prevInBorder: false,
+      prevWallHit: false,
+      errBorda: 0,
+      errLinha: 0,
+      errColisao: 0,
+      errTravado: 0,
+      errCodigo: 0,
+      onLineTicks: 0,
+      totalMoveDist: 0,
+      score: 0,
+      trail: [],
+      delayRemainingMs: 0,
+      delayResolve: null,
+      loopRunning: false,
+      aborted: false,
+      program: null,
+      serialSamples: [],
+      baseSensorCount: c.baseSensorCount || 0,
+      sensorCostApplied: false,
+      prevOmega: 0,
+      elapsedSec: 0,
+      biasSign: e.bias,
+      rand: criarRng(e.semente),
+      inf: {},
+      distInf: 0,
+      morto: null
+    };
+  }
+
+  // Mesmo candidato (código/genoma/sensores) num novo cenário, com placar zerado.
+  function clonarParaEpisodio(a, pose, preset, ep, env) {
+    var n = novoAgente({
+      idx: a.idx,
+      isBestPrev: a.isBestPrev,
+      isHybrid: a.isHybrid,
+      genome: a.genome ? Object.assign({}, a.genome) : null,
+      vec: a.vec,
+      driveId: a.driveId,
+      sensors: (a.sensors || []).map(function (s) { return Object.assign({}, s); }),
+      baseSensorCount: a.baseSensorCount
+    }, pose, preset, ep, env);
+    n._origem = a;
+    n._codigo = a._codigo;
+    return n;
   }
 
   function attachVirtualProgram(agent, compiled, env, speedPx, axleFwd) {
@@ -1250,31 +1398,9 @@
       agent.rightPower = clamp(rightP, -1, 1);
     }
 
-    function sensorWorld(s) {
-      var cos = Math.cos(agent.theta);
-      var sin = Math.sin(agent.theta);
-      return {
-        x: agent.x + cos * s.fwd - sin * s.lat,
-        y: agent.y + sin * s.fwd + cos * s.lat,
-        rayTheta: agent.theta + ((s.angleDeg || 0) * Math.PI) / 180
-      };
-    }
-
+    // Mesmo modelo de sensor da arena (limiares, ruído, para-choque em obstáculos).
     function readSensor(s) {
-      var wp = sensorWorld(s);
-      var noiseFrac = ((env && env.rewardCfg && env.rewardCfg.simNoisePct) || 0) / 100;
-      if (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a') {
-        var lum = env.sampleFloor(wp.x, wp.y);
-        var val = Math.round(clamp(910 - lum * 790 + (noiseFrac > 0 ? (Math.random() * 2 - 1) * 900 * noiseFrac : 0), 25, 1000));
-        return { analog: val, digital: val < 500 ? 0 : 1, cm: 120 };
-      }
-      if (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80') {
-        var cm = env.raycast(wp.x, wp.y, wp.rayTheta, 165);
-        if (noiseFrac > 0) cm = clamp(cm * (1 + (Math.random() * 2 - 1) * noiseFrac), 2, 165);
-        return { analog: Math.round(clamp(cm * 5, 0, 1023)), digital: cm <= 35 ? 1 : 0, cm: cm };
-      }
-      var touchWall = wp.x <= 8 || wp.x >= ARENA_W - 8 || wp.y <= 8 || wp.y >= ARENA_H - 8;
-      return { analog: touchWall ? 1023 : 0, digital: touchWall ? 1 : 0, cm: touchWall ? 2 : 120 };
+      return lerSensorKernel(agent, s, env);
     }
 
     function findPin(label) {
@@ -1404,20 +1530,22 @@
     var nextAx = ax + Math.cos(agent.theta) * v * dtSec;
     var nextAy = ay + Math.sin(agent.theta) * v * dtSec;
 
+    var lim = (env && env.limites) || { x0: 22, x1: ARENA_W - 22, y0: 22, y1: ARENA_H - 22 };
     var rawX = nextAx - Math.cos(nextTheta) * axleFwd;
     var rawY = nextAy - Math.sin(nextTheta) * axleFwd;
-    var wallHit = rawX <= 22 || rawX >= ARENA_W - 22 || rawY <= 22 || rawY >= ARENA_H - 22;
+    var wallHit = rawX <= lim.x0 || rawX >= lim.x1 || rawY <= lim.y0 || rawY >= lim.y1;
 
     agent.theta = nextTheta;
-    agent.x = clamp(rawX, 22, ARENA_W - 22);
-    agent.y = clamp(rawY, 22, ARENA_H - 22);
+    agent.x = clamp(rawX, lim.x0, lim.x1);
+    agent.y = clamp(rawY, lim.y0, lim.y1);
 
     // Obstacle collision check (AABB círculo vs retângulo)
     var obsHit = false;
     var minObsDist = 999;
-    if (env.obstacles && env.obstacles.length) {
-      for (var oi = 0; oi < env.obstacles.length; oi++) {
-        var ob = env.obstacles[oi];
+    var obsList = (env && env.obstaculosPerto) ? env.obstaculosPerto(agent.x) : (env && env.obstacles);
+    if (obsList && obsList.length) {
+      for (var oi = 0; oi < obsList.length; oi++) {
+        var ob = obsList[oi];
         var minDist = 18;
         var halfW = ob.w * 0.5;
         var halfH = ob.h * 0.5;
@@ -1432,8 +1560,8 @@
           var nx = dist > 0.001 ? dx / dist : (agent.x >= ob.x ? 1 : -1);
           var ny = dist > 0.001 ? dy / dist : 0;
           var overlap = dist > 0.001 ? (minDist - dist) : minDist;
-          agent.x = clamp(agent.x + nx * overlap, 22, ARENA_W - 22);
-          agent.y = clamp(agent.y + ny * overlap, 22, ARENA_H - 22);
+          agent.x = clamp(agent.x + nx * overlap, lim.x0, lim.x1);
+          agent.y = clamp(agent.y + ny * overlap, lim.y0, lim.y1);
         }
       }
     }
@@ -1464,11 +1592,27 @@
       agent.stuckTimer = 0;
     }
 
+    var advMult = rc.rewAvanco > 0 ? rc.rewAvanco : 1.0;
+
+    if (env && env.infinito && global.RoboStormPista && global.RoboStormPista.regra) {
+      var rInf = global.RoboStormPista.regra(env.infinito, agent.inf || (agent.inf = {}), agent.x, agent.y, dtSec, wallHit || obsHit);
+      agent.score += rInf.ganho * advMult;
+      agent.distInf = agent.inf.dist || 0;
+      if (rInf.morte) {
+        agent.morto = rInf.morte;
+        agent.aborted = true;
+        if (rInf.morte === 'bateu') agent.errColisao++;
+        else if (rInf.morte === 'saiu da linha') agent.errLinha++;
+        else if (rInf.morte === 'saiu da pista') agent.errBorda++;
+        else if (rInf.morte === 'parou') agent.errTravado++;
+      }
+      return;
+    }
+
     var lum = env.sampleFloor(agent.x, agent.y);
     var cellKey = Math.floor(agent.x / 28) + ':' + Math.floor(agent.y / 28);
     var newCell = !agent.visitedCells[cellKey];
     if (newCell) agent.visitedCells[cellKey] = true;
-    var advMult = rc.rewAvanco > 0 ? rc.rewAvanco : 1.0;
 
     if (isLinePreset(preset)) {
       var onTrack = lum < 0.42;
@@ -1507,7 +1651,8 @@
         agent.score += (agent.x - agent.maxProgressX) * (preset === 'labirinto' ? 1.2 : 1.0) * advMult;
         agent.maxProgressX = agent.x;
       }
-      if (preset === 'labirinto' && !agent.reachedGoal && agent.x >= 735 && agent.x <= 845 && agent.y >= 455 && agent.y <= 537) {
+      var meta = (env && env.goal) || { x0: 735, x1: 845, y0: 455, y1: 537 };
+      if (preset === 'labirinto' && !agent.reachedGoal && agent.x >= meta.x0 && agent.x <= meta.x1 && agent.y >= meta.y0 && agent.y <= meta.y1) {
         agent.reachedGoal = true;
         var speedGoalBonus = (!agent.completed && rc.rewRapidez > 0) ? rc.rewRapidez * Math.max(0.1, 1 - agent.elapsedSec / 28) : 0;
         agent.completed = true;
@@ -1566,6 +1711,124 @@
     if (agent.errTravado > 0 && agent.stuckTimer === 0) agent.score -= rc.penTravado;
   }
 
+  // ==================== 2b. PASSO DO KERNEL (compartilhado: treino, enxame ao vivo, avaliação do LLM) ====================
+
+  function agenteOcupado(a) {
+    return Boolean(a.program) && !a.isHybrid && !a.aborted && a.loopRunning && !a.delayResolve;
+  }
+
+  // Deixa cada loop() correr até parar num delay() (ou terminar) antes do próximo passo de física,
+  // como acontece na arena. Teto de segurança para laços de espera ativa.
+  async function drenarProgramas(agents) {
+    for (var n = 0; n < 400; n++) {
+      var algum = false;
+      for (var i = 0; i < agents.length; i++) {
+        if (agenteOcupado(agents[i])) { algum = true; break; }
+      }
+      if (!algum) return;
+      await Promise.resolve();
+    }
+  }
+
+  function iniciarLoop(a) {
+    a.loopRunning = true;
+    a.program.loop().then(
+      function () { a.loopRunning = false; },
+      function (err) {
+        if (!err || err.message !== '__ABORT__') a.errCodigo++;
+        a.loopRunning = false;
+      }
+    );
+  }
+
+  async function passoKernel(agents, dtSec, env, preset) {
+    for (var j = 0; j < agents.length; j++) {
+      var a = agents[j];
+      if ((!a.program && !a.isHybrid) || a.aborted) continue;
+      if (a._resetGuard) a._resetGuard();
+      stepVirtualAgent(a, dtSec, env, preset);
+      if (a.isHybrid) continue;
+      if (a.delayResolve) {
+        a.delayRemainingMs -= dtSec * 1000;
+        if (a.delayRemainingMs <= 0) {
+          var resFn = a.delayResolve;
+          a.delayResolve = null;
+          resFn();
+        }
+      } else if (!a.loopRunning) {
+        iniciarLoop(a);
+      }
+    }
+    await drenarProgramas(agents);
+  }
+
+  // Compila (com cache) e roda o setup() de cada agente não híbrido.
+  // ctx: { codigoDe(a) -> string, compilado0?, cache, env, speedPx, axleFwd }
+  async function prepararAgentes(lote, ctx) {
+    for (var i = 0; i < lote.length; i++) {
+      var ag = lote[i];
+      var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : ctx.axleFwd;
+      if (ag.isHybrid) {
+        ag._speedPx = ctx.speedPx;
+        ag._axleFwd = agAxle;
+        continue;
+      }
+      var codeStr = ctx.codigoDe(ag);
+      var comp = ctx.cache[codeStr] || global.RoboStormTranspiler.transpileArduino(codeStr);
+      ctx.cache[codeStr] = comp;
+      if (!comp.ok) {
+        ag.errCodigo++;
+        continue;
+      }
+      if (attachVirtualProgram(ag, comp, ctx.env, ctx.speedPx, agAxle)) {
+        ag._inSetup = true;
+        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
+      }
+    }
+  }
+
+  async function simularEpisodio(lote, ticks, dtSec, env, preset) {
+    for (var t = 0; t < ticks; t++) {
+      await passoKernel(lote, dtSec, env, preset);
+      if (lote.every(function (a) { return a.aborted; })) break;
+    }
+    lote.forEach(function (a) { a.aborted = true; });
+  }
+
+  var CAMPOS_ERRO = ['errBorda', 'errLinha', 'errColisao', 'errTravado', 'errCodigo'];
+
+  // Roda os cenários extras (eps) para os mesmos candidatos e grava a MÉDIA no agente original.
+  async function episodiosExtras(agents, eps, ctx, ticks, dtSec, preset, aoCenario) {
+    if (!eps.length) return;
+    var somas = agents.map(function (a) {
+      var o = { score: a.score, completos: a.completed ? 1 : 0 };
+      CAMPOS_ERRO.forEach(function (k) { o[k] = a[k] || 0; });
+      return o;
+    });
+    for (var e = 0; e < eps.length; e++) {
+      if (aoCenario) aoCenario(e, eps[e]);
+      var envE = envDoEpisodio(ctx.envBase || ctx.env, eps[e]);
+      var ctxE = Object.assign({}, ctx, { env: envE });
+      var pose = poseDoEpisodio(envE, eps[e]);
+      var lote = agents.map(function (a) { return clonarParaEpisodio(a, pose, preset, eps[e], envE); });
+      await prepararAgentes(lote, ctxE);
+      await simularEpisodio(lote, ticks, dtSec, envE, preset);
+      lote.forEach(function (c, i) {
+        somas[i].score += c.score;
+        if (c.completed) somas[i].completos++;
+        CAMPOS_ERRO.forEach(function (k) { somas[i][k] += c[k] || 0; });
+      });
+    }
+    var n = eps.length + 1;
+    agents.forEach(function (a, i) {
+      a.scoreEpisodio1 = a.score;
+      a.score = somas[i].score / n;
+      CAMPOS_ERRO.forEach(function (k) { a[k] = Math.round(somas[i][k] / n); });
+      a.cenarios = n;
+      a.cenariosCompletos = somas[i].completos;
+    });
+  }
+
   async function runGenerationHeadless(baseCode, paramsList, baseVec, eliteVec, opts) {
     var popCount = opts.popCount || 24;
     var mutRate = opts.mutRate || 0.28;
@@ -1593,71 +1856,31 @@
       };
     }
 
-    var agents = buildVirtualAgents(baseCompile, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, env.initialPose, {
+    var eps = opts.episodios || episodiosPara(env.rewardCfg, false, env);
+    var env0 = envDoEpisodio(env, eps[0]);
+    var agents = buildVirtualAgents(baseCompile, popCount, paramsList, baseVec, eliteVec, mutRate, mutStrength, hwCfg, preset, env0.initialPose, {
       freedom: opts.freedom,
       hybridMode: hybridMode,
       elitePool: opts.elitePool,
       eliteSensors: opts.eliteSensors,
       eliteDriveId: opts.eliteDriveId,
-      env: env
+      env: env0,
+      episodio: eps[0]
     });
     var compiledCache = {};
+    if (baseCompile.ok) compiledCache[baseCode] = baseCompile;
+    var ctx = {
+      codigoDe: function (ag) { return ag.idx === 0 ? baseCode : applyParamsToCode(evolveSource, paramsList, ag.vec, ''); },
+      cache: compiledCache,
+      env: env0,
+      envBase: env,
+      speedPx: speedPx,
+      axleFwd: axleFwd
+    };
 
-    for (var i = 0; i < agents.length; i++) {
-      var ag = agents[i];
-      var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : axleFwd;
-      if (ag.isHybrid) {
-        ag._speedPx = speedPx;
-        ag._axleFwd = agAxle;
-        continue;
-      }
-      var codeStr = i === 0 ? baseCode : applyParamsToCode(evolveSource, paramsList, ag.vec, '');
-      var comp = (i === 0 && baseCompile.ok)
-        ? baseCompile
-        : (compiledCache[codeStr] || global.RoboStormTranspiler.transpileArduino(codeStr));
-      compiledCache[codeStr] = comp;
-      if (!comp.ok) {
-        ag.errCodigo++;
-        continue;
-      }
-      if (attachVirtualProgram(ag, comp, env, speedPx, agAxle)) {
-        ag._inSetup = true;
-        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
-      }
-    }
-
-    for (var tick = 0; tick < totalTicks; tick++) {
-      for (var j = 0; j < agents.length; j++) {
-        var a = agents[j];
-        if ((!a.program && !a.isHybrid) || a.aborted) continue;
-        if (a._resetGuard) a._resetGuard();
-        stepVirtualAgent(a, dtSec, env, preset);
-
-        if (a.isHybrid) continue;
-        if (a.delayResolve) {
-          a.delayRemainingMs -= dtSec * 1000;
-          if (a.delayRemainingMs <= 0) {
-            var resFn = a.delayResolve;
-            a.delayResolve = null;
-            resFn();
-          }
-        } else if (!a.loopRunning) {
-          a.loopRunning = true;
-          (function (target) {
-            target.program.loop().then(
-              function () { target.loopRunning = false; },
-              function (err) {
-                if (!err || err.message !== '__ABORT__') target.errCodigo++;
-                target.loopRunning = false;
-              }
-            );
-          })(a);
-        }
-      }
-      for (var mf = 0; mf < 6; mf++) await Promise.resolve();
-    }
-
-    agents.forEach(function (a) { a.aborted = true; });
+    await prepararAgentes(agents, ctx);
+    await simularEpisodio(agents, totalTicks, dtSec, env0, preset);
+    await episodiosExtras(agents, eps.slice(1), ctx, totalTicks, dtSec, preset);
 
     var baseAg = agents[0];
     var bestAg = agents[0];
@@ -1694,6 +1917,8 @@
       agents: agents,
       baseAgent: baseAg,
       bestAgent: bestAg,
+      eliteAgent: agents.filter(function (a) { return a.isBestPrev; })[0] || null,
+      pistaAleatoria: Boolean(env.aleatoria),
       baseScore: Math.round(baseAg.score),
       bestScore: Math.round(bestAg.score),
       bestVec: bestAg.vec,
@@ -1705,6 +1930,7 @@
       completed: Boolean(bestAg.completed),
       maxWpReached: bestAg.maxWpReached || 0,
       wpTotal: wpsTotal,
+      cenarios: eps.length,
       causas: {
         base: {
           borda: baseAg.errBorda,
@@ -1846,6 +2072,11 @@
       'Você é engenheiro especialista em robótica competitiva Arduino (RoboStorm).',
       'Analise o código atual, o hardware e os erros medidos na arena "' + ctxInfo.preset + '" e gere uma versão APERFEIÇOADA do código .ino respeitando rigorosamente as permissões abaixo.',
       'OBJETIVO DA ARENA "' + ctxInfo.preset + '": ' + arenaGoalDesc,
+      ctxInfo.infinito
+        ? 'PISTA INFINITA: a pista avança indefinidamente com dificuldade crescente; a nota é a distância percorrida antes de sair da faixa, bater ou parar.'
+        : (ctxInfo.pistaAleatoria
+          ? 'PISTA ALEATÓRIA: o código será avaliado em pistas sorteadas que ele nunca viu (curvas, falhas, obstáculos, paredes e largada mudam). Reaja aos sensores; NÃO dependa de coordenadas, tempos decorados ou sequência fixa de manobras.'
+          : ''),
       '',
       'PERMISSÕES DO USUÁRIO (GRAUS DE LIBERDADE):',
       permLines,
@@ -2148,6 +2379,7 @@
       evolveCode: '',
       lastAppliedR1Code: '',
       bestAiCode: '',
+      championHw: null, // { code, hw } do campeão vindo do LLM
       bestOrigin: 'Evolutivo',
       history: [], // [{ gen, base, best, gemini? }]
       causas: { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } },
@@ -2252,11 +2484,30 @@
 
     function buildEnv() {
       var info = sim.getArenaInfo();
+      var two = sim.isSecondRobotEnabled ? Boolean(sim.isSecondRobotEnabled()) : false;
+      var rwCfg = Object.assign({}, state.rewardCfg || DEFAULT_REWARD_CFG);
+      if (info.infinito && global.RoboStormPista && global.RoboStormPista.ambienteInfinito) {
+        var amb = global.RoboStormPista.ambienteInfinito(info.preset, info.seed, two);
+        if (amb) {
+          return Object.assign({}, amb, {
+            preset: info.preset,
+            twoRobots: two,
+            aleatoria: true,
+            seed: info.seed,
+            rewardCfg: rwCfg
+          });
+        }
+      }
       return {
         preset: info.preset,
         obstacles: info.obstacles,
         initialPose: info.initialPose,
-        rewardCfg: Object.assign({}, state.rewardCfg || DEFAULT_REWARD_CFG),
+        twoRobots: two,
+        aleatoria: Boolean(info.aleatoria),
+        seed: info.seed,
+        waypoints: info.waypoints,
+        goal: info.goal,
+        rewardCfg: rwCfg,
         sampleFloor: function (x, y) { return sim.sampleFloorLuminance(x, y); },
         raycast: function (x, y, th, maxCm) { return sim.raycastDistanceCm(x, y, th, maxCm, -1); }
       };
@@ -2393,7 +2644,7 @@
       }
       if (ui.modeBadge) {
         var frMode = getFreedom();
-        ui.modeBadge.textContent = frMode.logic !== false ? 'Neuro → .ino' : 'Só Parâmetros';
+        ui.modeBadge.textContent = frMode.logic !== false ? 'Lógica evolutiva → .ino' : 'Só Parâmetros';
       }
       if (ui.btnDuel) {
         ui.btnDuel.textContent = state.duelActive ? '⏹ Parar Duelo' : '🏆 Competir: Meu Código vs IA';
@@ -2490,7 +2741,16 @@
       };
     }
 
+    // Pista fixa: compara com a nota guardada. Pista aleatória: as pistas mudam a cada geração, então
+    // só vale vencer o campeão atual (o "elite", reavaliado nas MESMAS pistas desta geração).
+    function superouCampeao(bestAg, eliteAg, bestScore, aleatoria) {
+      if (state.generation === 1) return true;
+      if (aleatoria && eliteAg) return bestAg !== eliteAg && bestAg.score > eliteAg.score;
+      return bestScore > state.bestScore;
+    }
+
     async function runOneGeneration(withNote) {
+      if (activeAiAbort) activeAiAbort.abort();
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
@@ -2524,10 +2784,10 @@
 
       state.baseScore = res.baseScore;
       state.causas = res.causas;
-      if (res.ok && res.elitePool && res.elitePool.length && (res.bestScore >= state.bestScore || !state.elitePool)) {
+      if (res.ok && res.elitePool && res.elitePool.length && (res.pistaAleatoria || res.bestScore >= state.bestScore || !state.elitePool)) {
         state.elitePool = res.elitePool;
       }
-      if (res.ok && (res.bestScore > state.bestScore || state.generation === 1)) {
+      if (res.ok && superouCampeao(res.bestAgent, res.eliteAgent, res.bestScore, Boolean(res.pistaAleatoria))) {
         state.bestScore = res.bestScore;
         state.stagnantGens = 0;
         state.eliteVec = res.bestVec;
@@ -2542,7 +2802,7 @@
         if (isHybridMode && res.bestGenome && res.bestCode) {
           state.bestGenome = res.bestGenome;
           state.bestAiCode = res.bestCode;
-          state.bestOrigin = (res.completed ? 'Neuro Completo' : 'Neuro') + ' (Gen ' + state.generation + ')';
+          state.bestOrigin = 'Lógica evolutiva' + (res.completed ? ' · completa' : '') + ' (Gen ' + state.generation + ')';
         } else {
           state.bestGenome = null;
           state.bestAiCode = applyParamsToCode(
@@ -2555,6 +2815,8 @@
         }
       } else {
         state.stagnantGens++;
+        // Pista aleatória: o campeão foi medido de novo nas pistas desta geração; vale essa nota.
+        if (res.ok && res.pistaAleatoria && res.eliteAgent) state.bestScore = Math.round(res.eliteAgent.score);
       }
       state.history.push({ gen: state.generation, base: res.baseScore, best: state.bestScore });
       state.generation++;
@@ -2588,14 +2850,23 @@
 
     function drawSwarmOverlay(ctx) {
       if (!state.liveAgents || !state.liveAgents.length) return;
+      var info = sim.getArenaInfo ? sim.getArenaInfo() : null;
+      var isInf = Boolean(info && info.infinito);
+      var vp = sim.getViewport ? sim.getViewport() : { x: 0, w: ARENA_W, h: ARENA_H };
+
       var best = state.liveAgents[0];
+      var leaderCam = null;
       for (var i = 0; i < state.liveAgents.length; i++) {
-        if (state.liveAgents[i].score > best.score) best = state.liveAgents[i];
+        var cur = state.liveAgents[i];
+        if (cur.score > best.score) best = cur;
+        if (isInf && !cur.aborted && (!leaderCam || cur.x > leaderCam.x)) leaderCam = cur;
+      }
+      if (isInf && sim.setFocoCamera) {
+        sim.setFocoCamera((leaderCam || best).x);
       }
 
-      var info = sim.getArenaInfo ? sim.getArenaInfo() : null;
       var curPreset = info ? info.preset : '';
-      var wps = best.waypoints || getWaypointsForPreset(curPreset);
+      var wps = isInf ? null : (best.waypoints || getWaypointsForPreset(curPreset));
       if (wps && wps.length) {
         for (var w = 0; w < wps.length; w++) {
           var passed = best.completed || (w < (best.maxWpReached || 0));
@@ -2611,7 +2882,7 @@
 
       for (var j = 0; j < state.liveAgents.length; j++) {
         var a = state.liveAgents[j];
-        var isBest = (a === best);
+        var isBest = (a === (leaderCam || best));
         ctx.save();
         ctx.translate(a.x, a.y);
         ctx.rotate(a.theta);
@@ -2632,42 +2903,54 @@
             }
           }
         }
-        ctx.globalAlpha = isBest ? 0.96 : (a.isBase ? 0.78 : 0.34);
+        ctx.globalAlpha = a.aborted ? 0.22 : (isBest ? 0.96 : (a.isBase ? 0.78 : 0.34));
         ctx.fillStyle = isBest ? '#38BDF8' : (a.isBase ? '#FF5A1F' : '#10B981');
         ctx.strokeStyle = isBest ? '#ffffff' : '#0f172a';
         ctx.lineWidth = isBest ? 2.2 : 1.1;
         ctx.fillRect(-14, -11, 28, 22);
         if (isBest || a.isBase) ctx.strokeRect(-14, -11, 28, 22);
         ctx.restore();
+        if (isInf && a.aborted) {
+          ctx.save();
+          ctx.fillStyle = '#EF4444';
+          ctx.font = '700 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✕', a.x, a.y - 16);
+          ctx.restore();
+        }
       }
 
-      if (best.trail && best.trail.length > 1) {
+      var showTrail = leaderCam || best;
+      if (showTrail.trail && showTrail.trail.length > 1) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(best.trail[0].x, best.trail[0].y);
-        for (var t = 1; t < best.trail.length; t++) ctx.lineTo(best.trail[t].x, best.trail[t].y);
+        ctx.moveTo(showTrail.trail[0].x, showTrail.trail[0].y);
+        for (var t = 1; t < showTrail.trail.length; t++) ctx.lineTo(showTrail.trail[t].x, showTrail.trail[t].y);
         ctx.stroke();
       }
 
       ctx.fillStyle = 'rgba(9, 16, 26, 0.90)';
-      ctx.fillRect(14, 12, ARENA_W - 28, 34);
+      ctx.fillRect(vp.x + 14, 12, vp.w - 28, 34);
       ctx.strokeStyle = best.completed ? '#34D399' : '#38BDF8';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(14, 12, ARENA_W - 28, 34);
+      ctx.strokeRect(vp.x + 14, 12, vp.w - 28, 34);
       ctx.fillStyle = best.completed ? '#6EE7B7' : '#e2e8f0';
       ctx.font = '700 13.5px monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      var cpTxt = (wps && wps.length)
-        ? (best.completed ? (' · ✓ PROVA COMPLETA!') : (' · CP ' + (best.maxWpReached || 0) + '/' + wps.length))
-        : '';
+      var cpTxt = isInf
+        ? (' · ∞ ' + (((leaderCam || best).distInf || 0) * 0.0045).toFixed(1).replace('.', ',') + ' m')
+        : ((wps && wps.length)
+          ? (best.completed ? (' · ✓ PROVA COMPLETA!') : (' · CP ' + (best.maxWpReached || 0) + '/' + wps.length))
+          : '');
       var remLabel = (Number.isFinite(state.liveGensLeft) && state.liveGensLeft > 1)
         ? (' · FALTAM ' + state.liveGensLeft + ' GER')
         : (state.liveRunKind === 'live' ? ' · CONTÍNUO' : '');
       ctx.fillText(
         'GEN ' + state.generation + ' · ' + targetLabel().toUpperCase() + ' · LÍDER: ' + Math.round(best.score) + ' pts' + cpTxt + remLabel,
-        24, 29
+        vp.x + 24, 29
       );
     }
 
@@ -2678,6 +2961,7 @@
       clearTimeout(state.liveTickHandle);
       state.liveAgents.forEach(function (a) { a.aborted = true; });
       state.liveAgents = [];
+      if (sim.setFocoCamera) sim.setFocoCamera(null);
       sim.setOverlayRenderer(null);
     }
 
@@ -2693,6 +2977,7 @@
       }
       var keepGens = cfg.forceRestart ? state.liveGensLeft : (cfg.maxGens || Infinity);
       var keepSteps = cfg.stepsPerFrame || state.liveStepsPerFrame || 3;
+      if (activeAiAbort) activeAiAbort.abort();
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
@@ -2724,10 +3009,16 @@
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
       var isHybridGen = true;
       var liveMaxTicks = 700;
+      var liveEps = [EPISODIO_PADRAO];
+      var liveCtx = null;
+      var liveBusy = false;
 
       async function spawnGen() {
         if (!state.liveMode) return;
+        // Pista aleatória: cada geração corre numa pista nova, visível na arena.
+        if (sim.isPistaAleatoria && sim.isPistaAleatoria() && sim.novaPista) sim.novaPista();
         env = buildEnv();
+        liveEps = episodiosPara(env.rewardCfg, false, env, true);
         hwStats = getActiveRobotDriveSpeed();
         popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
         mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
@@ -2761,31 +3052,25 @@
             elitePool: state.elitePool,
             eliteSensors: state.bestSensors,
             eliteDriveId: state.bestDriveId,
-            env: env
+            env: env,
+            episodio: liveEps[0]
           }
         );
         state.liveTickIdx = 0;
         var cache = {};
-        for (var i = 0; i < state.liveAgents.length; i++) {
-          var ag = state.liveAgents[i];
-          var agAxle = (ag.axleFwd !== undefined) ? ag.axleFwd : hwStats.axleFwd;
-          if (ag.isHybrid) {
-            ag._speedPx = hwStats.speedPx;
-            ag._axleFwd = agAxle;
-            continue;
-          }
-          var cStr = i === 0 ? state.baseCodeSnapshot : applyParamsToCode(evolveSource, state.params, ag.vec, '');
-          var comp = (i === 0 && baseCompile.ok)
-            ? baseCompile
-            : (cache[cStr] || global.RoboStormTranspiler.transpileArduino(cStr));
-          cache[cStr] = comp;
-          if (comp.ok && attachVirtualProgram(ag, comp, env, hwStats.speedPx, agAxle)) {
-            ag._inSetup = true;
-            try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
-          } else if (!comp.ok) {
-            ag.errCodigo++;
-          }
-        }
+        if (baseCompile.ok) cache[state.baseCodeSnapshot] = baseCompile;
+        var srcGen = evolveSource;
+        liveCtx = {
+          codigoDe: function (ag) { return ag.idx === 0 ? state.baseCodeSnapshot : applyParamsToCode(srcGen, state.params, ag.vec, ''); },
+          cache: cache,
+          env: env,
+          envBase: env,
+          speedPx: hwStats.speedPx,
+          axleFwd: hwStats.axleFwd
+        };
+        var lote = state.liveAgents;
+        await prepararAgentes(lote, liveCtx);
+        if (!state.liveMode || state.liveAgents !== lote) return;
         sim.setOverlayRenderer(drawSwarmOverlay);
         stepLiveFrame();
       }
@@ -2799,53 +3084,56 @@
         spawnGen();
       };
 
-      function stepLiveFrame() {
+      async function stepLiveFrame() {
         if (!state.liveMode) return;
+        if (liveBusy) {
+          clearTimeout(state.liveTickHandle);
+          state.liveTickHandle = setTimeout(stepLiveFrame, 10);
+          return;
+        }
+        liveBusy = true;
+        try {
+          await stepLiveFrameCore();
+        } finally {
+          liveBusy = false;
+        }
+      }
+
+      async function stepLiveFrameCore() {
+        var lote = state.liveAgents;
         var steps = state.liveStepsPerFrame || (isHybridGen ? 10 : 3);
         for (var step = 0; step < steps; step++) {
-          for (var j = 0; j < state.liveAgents.length; j++) {
-            var a = state.liveAgents[j];
-            if ((!a.program && !a.isHybrid) || a.aborted) continue;
-            if (a._resetGuard) a._resetGuard();
-            stepVirtualAgent(a, 0.04, env, env.preset);
-            if (a.isHybrid) continue;
-            if (a.delayResolve) {
-              a.delayRemainingMs -= 40;
-              if (a.delayRemainingMs <= 0) {
-                var rFn = a.delayResolve;
-                a.delayResolve = null;
-                rFn();
-              }
-            } else if (!a.loopRunning) {
-              a.loopRunning = true;
-              (function (target) {
-                target.program.loop().then(
-                  function () { target.loopRunning = false; },
-                  function (err) {
-                    if (!err || err.message !== '__ABORT__') target.errCodigo++;
-                    target.loopRunning = false;
-                  }
-                );
-              })(a);
-            }
-          }
+          // Mesmo passo do treino headless: o loop() de cada agente corre até o próximo delay().
+          await passoKernel(lote, 0.04, env, env.preset);
+          if (!state.liveMode || state.liveAgents !== lote) return;
           state.liveTickIdx++;
+          if (env.infinito && lote.every(function (ag) { return ag.aborted; })) {
+            state.liveTickIdx = liveMaxTicks;
+            break;
+          }
           if (state.liveTickIdx >= liveMaxTicks) break;
         }
 
         sim._drawFrame();
 
         if (state.liveTickIdx >= liveMaxTicks) {
-          var bAg = state.liveAgents[0];
-          var bestAg = state.liveAgents[0];
-          state.liveAgents.forEach(function (ag) {
+          lote.forEach(function (ag) { ag.aborted = true; });
+          // Cenários extras (desvio de motor para o outro lado...) rodam sem desenhar; nota = média.
+          if (liveEps.length > 1 && liveCtx) {
+            await episodiosExtras(lote, liveEps.slice(1), liveCtx, liveMaxTicks, 0.04, env.preset);
+            if (!state.liveMode || state.liveAgents !== lote) return;
+          }
+          var bAg = lote[0];
+          var bestAg = lote[0];
+          lote.forEach(function (ag) {
             if (ag.score > bestAg.score) bestAg = ag;
-            ag.aborted = true;
           });
           var sortedGenomes = state.liveAgents
             .filter(function (a) { return a.isHybrid && a.genome; })
             .sort(function (a, b) { return b.score - a.score; });
-          if (sortedGenomes.length && (bestAg.score >= state.bestScore || !state.elitePool)) {
+          var eliteLive = lote.filter(function (a) { return a.isBestPrev; })[0] || null;
+          var aleatLive = Boolean(env.aleatoria);
+          if (sortedGenomes.length && (aleatLive || bestAg.score >= state.bestScore || !state.elitePool)) {
             state.elitePool = sortedGenomes.slice(0, 2).map(function (a) { return Object.assign({}, a.genome); });
           }
 
@@ -2855,8 +3143,11 @@
             ia: { borda: bestAg.errBorda, linha: bestAg.errLinha, colisao: bestAg.errColisao, travado: bestAg.errTravado, codigo: bestAg.errCodigo }
           };
           var frStag = getFreedom();
-          var wpsNow = getWaypointsForPreset(env.preset) || [];
-          if (bestAg.score > state.bestScore || state.generation === 1) {
+          var wpsNow = getWaypointsForPreset(env.preset, null, env.waypoints) || [];
+          if (!superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive) && aleatLive && eliteLive) {
+            state.bestScore = Math.round(eliteLive.score); // campeão reavaliado nas pistas desta geração
+          }
+          if (superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive)) {
             state.bestScore = Math.round(bestAg.score);
             state.stagnantGens = 0;
             state.eliteVec = bestAg.vec;
@@ -2882,7 +3173,7 @@
               );
               var genCheck = global.RoboStormTranspiler.transpileArduino(genCode);
               if (genCheck.ok) state.bestAiCode = genCode;
-              state.bestOrigin = (bestAg.completed ? 'Neuro Completo' : 'Neuro') + ' (Gen ' + state.generation + ')';
+              state.bestOrigin = 'Lógica evolutiva' + (bestAg.completed ? ' · completa' : '') + ' (Gen ' + state.generation + ')';
             } else {
               state.bestGenome = null;
               state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
@@ -2935,6 +3226,347 @@
     }
 
     var activeAiAbort = null;
+
+    // ---------- Avaliação VISÍVEL do código do LLM: campeão × IA lado a lado na arena ----------
+
+    var AVAL_TICKS = 700;           // 700 × 40 ms = 28 s simulados (igual ao treino)
+    var AVAL_DT = 0.04;
+    var COR_CAMPEAO = '#FB923C';
+    var COR_IA = '#38BDF8';
+
+    function fmtSeg(s) { return s.toFixed(1).replace('.', ','); }
+    function errosDoAgente(a) {
+      return (a.errBorda || 0) + (a.errLinha || 0) + (a.errColisao || 0) + (a.errTravado || 0) + (a.errCodigo || 0);
+    }
+    function causasDoAgente(a) {
+      return { borda: a.errBorda || 0, linha: a.errLinha || 0, colisao: a.errColisao || 0, travado: a.errTravado || 0, codigo: a.errCodigo || 0 };
+    }
+
+    function garantirEstiloAval() {
+      if (document.getElementById('iaAvalCss')) return;
+      var st = document.createElement('style');
+      st.id = 'iaAvalCss';
+      st.textContent = [
+        '.ia-aval{position:absolute;top:8px;right:8px;z-index:7;width:300px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:10px 12px;background:rgba(8,16,28,.95);border:1px solid var(--linha,#1e293b);border-top:2px solid var(--rs-accent,#FF5A1F);box-shadow:0 12px 30px rgba(0,0,0,.6);color:#e2e8f0;font:13px/1.4 var(--sans,system-ui,sans-serif)}',
+        '.ia-aval h4{margin:0 0 6px;font:700 12px/1.2 var(--disp,var(--sans,sans-serif));letter-spacing:.06em;text-transform:uppercase;color:#f8fafc}',
+        '.ia-aval .av-etapa{font-size:12px;color:#94a3b8;min-height:1.4em}',
+        '.ia-aval .av-tempo{display:flex;align-items:baseline;justify-content:space-between;margin:6px 0 4px;font:700 20px/1 var(--mono,monospace);color:#f8fafc}',
+        '.ia-aval .av-tempo small{font-size:12px;color:#94a3b8;font-weight:400}',
+        '.ia-aval .av-barra{height:4px;background:rgba(148,163,184,.18);margin-bottom:8px}',
+        '.ia-aval .av-barra i{display:block;height:100%;width:0;background:var(--rs-accent,#FF5A1F)}',
+        '.ia-aval .av-linha{display:grid;grid-template-columns:12px 1fr auto auto;gap:8px;align-items:center;padding:4px 0;border-top:1px solid rgba(148,163,184,.12);font-variant-numeric:tabular-nums}',
+        '.ia-aval .av-linha .cor{width:10px;height:10px}',
+        '.ia-aval .av-linha b{font:700 15px/1 var(--mono,monospace)}',
+        '.ia-aval .av-linha span.err{font-size:11px;color:#94a3b8;min-width:52px;text-align:right}',
+        '.ia-aval .av-linha.lider b{color:#6EE7B7}',
+        '.ia-aval .av-vel{display:flex;gap:4px;margin-top:8px}',
+        '.ia-aval button{cursor:pointer;font:600 12px/1 var(--sans,sans-serif);padding:6px 9px;border:1px solid var(--linha,#334155);background:#0f1b2d;color:#e2e8f0;border-radius:0}',
+        '.ia-aval button[aria-pressed="true"]{border-color:var(--rs-accent,#FF5A1F);color:#fff;background:rgba(255,90,31,.18)}',
+        '.ia-aval button:focus-visible{outline:2px solid var(--rs-blue,#38BDF8);outline-offset:1px}',
+        '.ia-aval .av-vel .pular{margin-left:auto}',
+        '.ia-aval .av-res{margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,.2)}',
+        '.ia-aval .av-res[hidden]{display:none}',
+        '.ia-aval .av-titulo{font-weight:700;font-size:14px;margin-bottom:4px}',
+        '.ia-aval .av-titulo.ok{color:#6EE7B7}.ia-aval .av-titulo.ruim{color:#FBBF24}.ia-aval .av-titulo.erro{color:#FCA5A5}',
+        '.ia-aval .av-msg{font-size:12.5px;color:#cbd5e1;margin-bottom:6px}',
+        '.ia-aval .av-acoes{margin:0 0 8px;padding:0;list-style:none;font-size:12.5px}',
+        '.ia-aval .av-acoes li{padding:2px 0}',
+        '.ia-aval .av-acoes kbd{display:inline-block;min-width:62px;font:700 11px/1.5 var(--mono,monospace);color:#f8fafc}',
+        '.ia-aval .av-botoes{display:flex;gap:6px;justify-content:flex-end}',
+        '.ia-aval .av-botoes .ok{background:var(--rs-accent,#FF5A1F);border-color:var(--rs-accent,#FF5A1F);color:#fff}',
+        // Durante a corrida: faixa fina no topo, para não esconder os robôs.
+        '.ia-aval.barra{left:6px;right:6px;top:6px;width:auto;max-width:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:6px 10px 8px;border-top-width:1px}',
+        '.ia-aval.barra h4{display:none}',
+        '.ia-aval.barra .av-etapa{order:9;flex-basis:100%;min-height:0;font-size:11.5px}',
+        '.ia-aval.barra .av-etapa:empty{display:none}',
+        '.ia-aval.barra .av-tempo{margin:0;gap:6px;font-size:16px}',
+        '.ia-aval.barra .av-barra{position:absolute;left:0;right:0;bottom:0;margin:0;height:3px}',
+        '.ia-aval.barra .av-linha{border-top:0;padding:0;grid-template-columns:10px auto auto auto;gap:6px}',
+        '.ia-aval.barra .av-linha b{font-size:14px}',
+        '.ia-aval.barra .av-linha span.err{min-width:0}',
+        '.ia-aval.barra .av-vel{margin:0 0 0 auto}',
+        '.ia-aval.barra button{padding:4px 7px}',
+        // Na decisão: cartão centralizado (a corrida já terminou).
+        '.ia-aval.cartao{top:50%;left:50%;right:auto;transform:translate(-50%,-50%);width:340px}'
+      ].join('\n');
+      document.head.appendChild(st);
+    }
+
+    // Cria o painel sobre a arena; devolve o controlador.
+    function abrirPainelAval(signal) {
+      garantirEstiloAval();
+      var host = sim.canvas && sim.canvas.parentNode;
+      var old = document.getElementById('iaAvalPainel');
+      if (old) old.remove();
+      var el = document.createElement('div');
+      el.className = 'ia-aval barra';
+      el.id = 'iaAvalPainel';
+      el.setAttribute('role', 'region');
+      el.setAttribute('aria-label', 'Avaliação do código da IA');
+      el.innerHTML =
+        '<h4 data-r="tit">Avaliação na arena</h4>' +
+        '<div class="av-etapa" data-r="etapa" aria-live="polite"></div>' +
+        '<div class="av-tempo"><span data-r="tempo">0,0 s</span><small>de ' + fmtSeg(AVAL_TICKS * AVAL_DT) + ' s</small></div>' +
+        '<div class="av-barra"><i data-r="barra"></i></div>' +
+        '<div class="av-linha" data-r="lCamp"><span class="cor" style="background:' + COR_CAMPEAO + '"></span><span data-r="nCamp">Campeão</span><b data-r="pCamp">0</b><span class="err" data-r="eCamp">0 erros</span></div>' +
+        '<div class="av-linha" data-r="lIa"><span class="cor" style="background:' + COR_IA + '"></span><span data-r="nIa">Código da IA</span><b data-r="pIa">0</b><span class="err" data-r="eIa">0 erros</span></div>' +
+        '<div class="av-vel" data-r="vel">' +
+          '<button type="button" data-v="1" aria-pressed="true">1×</button>' +
+          '<button type="button" data-v="2" aria-pressed="false">2×</button>' +
+          '<button type="button" data-v="4" aria-pressed="false">4×</button>' +
+          '<button type="button" class="pular" data-r="pular" title="Calcular o resto sem animar">⏭ Pular</button>' +
+        '</div>' +
+        '<div class="av-res" data-r="res" hidden>' +
+          '<div class="av-titulo" data-r="rTit"></div>' +
+          '<div class="av-msg" data-r="rMsg"></div>' +
+          '<ul class="av-acoes"><li><kbd>OK</kbd><span data-r="rOk"></span></li><li><kbd>Cancelar</kbd><span data-r="rCan"></span></li></ul>' +
+          '<div class="av-botoes"><button type="button" data-r="bCan">Cancelar</button><button type="button" class="ok" data-r="bOk">OK</button></div>' +
+        '</div>';
+      (host || document.body).appendChild(el);
+      function r(name) { return el.querySelector('[data-r="' + name + '"]'); }
+
+      var ctl = {
+        vel: 1,
+        pular: false,
+        tick: 0,
+        el: el,
+        etapa: function (txt) { r('etapa').textContent = txt || ''; },
+        titulo: function (txt) { r('tit').textContent = txt; },
+        nomes: function (camp, ia) { r('nCamp').textContent = camp; r('nIa').textContent = ia; },
+        mostrarCronometro: function (on) {
+          el.querySelector('.av-tempo').style.display = on ? '' : 'none';
+          r('barra').parentNode.style.display = on ? '' : 'none';
+          r('vel').style.display = on ? '' : 'none';
+        },
+        placar: function (camp, ia, final) {
+          var t = Math.min(ctl.tick, AVAL_TICKS) * AVAL_DT;
+          r('tempo').textContent = fmtSeg(t) + ' s';
+          r('barra').style.width = (100 * Math.min(1, ctl.tick / AVAL_TICKS)) + '%';
+          if (camp) {
+            r('pCamp').textContent = Math.round(camp.score) + ' pts';
+            var ec = errosDoAgente(camp);
+            r('eCamp').textContent = ec + (ec === 1 ? ' erro' : ' erros');
+          }
+          if (ia) {
+            r('pIa').textContent = Math.round(ia.score) + ' pts';
+            var ei = errosDoAgente(ia);
+            r('eIa').textContent = ei + (ei === 1 ? ' erro' : ' erros');
+          }
+          var lider = (camp && ia) ? (ia.score >= camp.score ? 'lIa' : 'lCamp') : '';
+          r('lCamp').classList.toggle('lider', lider === 'lCamp');
+          r('lIa').classList.toggle('lider', lider === 'lIa');
+          if (final) r('vel').style.display = 'none';
+        },
+        // Mostra o resultado e espera OK (true) ou Cancelar (false).
+        decidir: function (cfg) {
+          r('vel').style.display = 'none';
+          var tit = r('rTit');
+          tit.textContent = cfg.titulo;
+          tit.className = 'av-titulo ' + (cfg.tom || '');
+          r('rMsg').textContent = cfg.msg || '';
+          r('rOk').textContent = cfg.ok;
+          r('rCan').textContent = cfg.cancelar;
+          r('res').hidden = false;
+          el.className = 'ia-aval cartao';
+          return new Promise(function (resolve, reject) {
+            function fim(v) {
+              r('bOk').onclick = null;
+              r('bCan').onclick = null;
+              r('res').hidden = true;
+              el.className = 'ia-aval barra';
+              if (signal && signal.removeEventListener) signal.removeEventListener('abort', onAbort);
+              resolve(v);
+            }
+            function onAbort() {
+              r('res').hidden = true;
+              reject(new Error('Consulta cancelada pelo usuário.'));
+            }
+            r('bOk').onclick = function () { fim(true); };
+            r('bCan').onclick = function () { fim(false); };
+            if (signal && signal.addEventListener) signal.addEventListener('abort', onAbort);
+            try { r('bOk').focus({ preventScroll: true }); } catch (e) { /* foco opcional */ }
+          });
+        },
+        fechar: function () { if (el.parentNode) el.parentNode.removeChild(el); }
+      };
+
+      r('vel').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button');
+        if (!b) return;
+        if (b.getAttribute('data-r') === 'pular') { ctl.pular = true; return; }
+        ctl.vel = Number(b.getAttribute('data-v')) || 1;
+        Array.prototype.forEach.call(r('vel').querySelectorAll('button[data-v]'), function (x) {
+          x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+        });
+      });
+      return ctl;
+    }
+
+    function desenharAval(lote, rotulos) {
+      return function (ctx) {
+        var inf = sim.isPistaInfinita && sim.isPistaInfinita();
+        if (inf && sim.setFocoCamera) {
+          var vivo = (lote[0] && !lote[0].aborted) ? lote[0] : ((lote[1] && !lote[1].aborted) ? lote[1] : null);
+          if (lote[0] && !lote[0].aborted && lote[1] && !lote[1].aborted) {
+            vivo = lote[0].x >= lote[1].x ? lote[0] : lote[1];
+          }
+          var foco = vivo || (lote[0] && lote[1] ? (lote[0].x >= lote[1].x ? lote[0] : lote[1]) : lote[0]);
+          if (foco) sim.setFocoCamera(foco.x);
+        }
+        var wps = inf ? null : (lote[1] && lote[1].waypoints);
+        if (wps && wps.length) {
+          for (var w = 0; w < wps.length; w++) {
+            ctx.beginPath();
+            ctx.arc(wps[w][0], wps[w][1], 4, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+            ctx.fill();
+          }
+        }
+        for (var i = 0; i < lote.length; i++) {
+          var a = lote[i];
+          var cor = i === 0 ? COR_CAMPEAO : COR_IA;
+          if (a.trail && a.trail.length > 1) {
+            ctx.strokeStyle = cor;
+            ctx.globalAlpha = a.aborted ? 0.3 : 0.75;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(a.trail[0].x, a.trail[0].y);
+            for (var t = 1; t < a.trail.length; t++) ctx.lineTo(a.trail[t].x, a.trail[t].y);
+            ctx.lineTo(a.x, a.y);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+          ctx.save();
+          ctx.globalAlpha = (inf && a.aborted) ? 0.35 : 1;
+          ctx.translate(a.x, a.y);
+          ctx.rotate(a.theta);
+          ctx.fillStyle = cor;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.fillRect(-14, -11, 28, 22);
+          ctx.strokeRect(-14, -11, 28, 22);
+          ctx.fillStyle = '#0b1220';
+          ctx.fillRect(8, -6, 5, 12); // frente
+          ctx.restore();
+          ctx.font = '700 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(8, 16, 28, 0.9)';
+          var lbl = rotulos[i] + ((inf && a.morto) ? ' ✕' : '');
+          ctx.strokeText(lbl, a.x, a.y - 18);
+          ctx.fillStyle = (inf && a.morto) ? '#FCA5A5' : cor;
+          ctx.fillText(lbl, a.x, a.y - 18);
+        }
+      };
+    }
+
+    // Roda o lote animado na arena (velocidade 1×/2×/4× ou Pular).
+    function rodarVisivel(lote, env, ctl, cancelado) {
+      var agendar = (typeof global.requestAnimationFrame === 'function')
+        ? function (f) { global.requestAnimationFrame(f); }
+        : function (f) { setTimeout(function () { f(Date.now()); }, 16); };
+      return new Promise(function (resolve, reject) {
+        var acum = 0;
+        var ultimo = null;
+        async function quadro(ts) {
+          try {
+            if (cancelado()) {
+              lote.forEach(function (a) { a.aborted = true; });
+              if (sim.setFocoCamera) sim.setFocoCamera(null);
+              reject(new Error('Consulta cancelada pelo usuário.'));
+              return;
+            }
+            var agora = typeof ts === 'number' ? ts : Date.now();
+            var dtMs = ultimo === null ? 16 : Math.min(100, Math.max(0, agora - ultimo));
+            ultimo = agora;
+            var n;
+            if (ctl.pular) {
+              n = AVAL_TICKS - ctl.tick;
+            } else {
+              acum += (dtMs * ctl.vel) / (AVAL_DT * 1000);
+              n = Math.floor(acum);
+              acum -= n;
+            }
+            for (var k = 0; k < n && ctl.tick < AVAL_TICKS; k++) {
+              await passoKernel(lote, AVAL_DT, env, env.preset);
+              ctl.tick++;
+              if (env.infinito && lote.every(function (a) { return a.aborted; })) {
+                ctl.tick = AVAL_TICKS;
+                break;
+              }
+            }
+            ctl.placar(lote[0], lote[1]);
+            sim._drawFrame();
+            if (ctl.tick >= AVAL_TICKS) {
+              lote.forEach(function (a) { a.aborted = true; });
+              if (sim.setFocoCamera) sim.setFocoCamera(null);
+              resolve();
+              return;
+            }
+            agendar(quadro);
+          } catch (e) {
+            if (sim.setFocoCamera) sim.setFocoCamera(null);
+            reject(e);
+          }
+        }
+        agendar(quadro);
+      });
+    }
+
+    // Campeão × IA: 1º cenário animado, demais cenários calculados; nota = média.
+    async function avaliarCampeaoVsIa(o) {
+      var env = o.env;
+      var eps = episodiosPara(env.rewardCfg, true, env);
+      var pose = poseDoEpisodio(env, eps[0]);
+      function montar(idx, codigo, hw) {
+        var ag = novoAgente({
+          idx: idx,
+          driveId: hw.driveId || '2wd-traseira',
+          sensors: cloneSensorSpecs(hw.sensors || []),
+          baseSensorCount: (hw.sensors || []).length
+        }, pose, env.preset, eps[0], env);
+        ag._codigo = codigo;
+        return ag;
+      }
+      var lote = [montar(0, o.campeao.codigo, o.campeao.hw), montar(1, o.codigoIa, o.hwIa)];
+      var ctx = {
+        codigoDe: function (ag) { return ag._codigo; },
+        cache: {},
+        env: env,
+        envBase: env,
+        speedPx: o.speedPx,
+        axleFwd: o.axleFwd
+      };
+      await prepararAgentes(lote, ctx);
+
+      var ctl = o.ctl;
+      ctl.tick = 0;
+      ctl.pular = false;
+      ctl.mostrarCronometro(true);
+      ctl.placar(lote[0], lote[1]);
+      ctl.overlay = desenharAval(lote, [o.campeao.rotulo || 'CAMPEÃO', 'IA']);
+      sim.setOverlayRenderer(ctl.overlay);
+      await rodarVisivel(lote, env, ctl, o.cancelado);
+
+      var extras = eps.slice(1);
+      if (extras.length) {
+        ctl.etapa('Confirmando em mais ' + extras.length + ' cenário' + (extras.length > 1 ? 's' : '') + '...');
+        await episodiosExtras(lote, extras, ctx, AVAL_TICKS, AVAL_DT, env.preset, function (i, ep) {
+          ctl.etapa('Confirmando: ' + ep.nome + ' (' + (i + 1) + '/' + extras.length + ')...');
+        });
+        if (o.cancelado()) throw new Error('Consulta cancelada pelo usuário.');
+      }
+      ctl.placar(lote[0], lote[1], true);
+      return {
+        campScore: Math.round(lote[0].score),
+        iaScore: Math.round(lote[1].score),
+        campCausas: causasDoAgente(lote[0]),
+        iaCausas: causasDoAgente(lote[1]),
+        cenarios: eps.length,
+        nomesCenarios: eps.map(function (e) { return e.nome; })
+      };
+    }
 
     async function runGeminiImprovement() {
       if (activeAiAbort) {
@@ -2993,7 +3625,23 @@
 
         if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
 
-        var prevChampionScore = state.generation > 1 ? Math.max(state.bestScore, state.baseScore) : state.baseScore;
+        // Campeão atual = o código que hoje iria para o robô, com o hardware com que ele roda.
+        var fr0 = getFreedom();
+        var temCampeaoIa = Boolean(state.bestAiCode) && state.generation > 1 &&
+          state.bestScore > state.baseScore && state.bestAiCode !== state.baseCodeSnapshot;
+        var campeao;
+        if (temCampeaoIa) {
+          var usePosC = !state.apiAddedSensors && (fr0.sensorPos || fr0.addSensors) && Array.isArray(state.bestSensors) && state.bestSensors.length > 0;
+          var hwC = (state.championHw && state.championHw.code === state.bestAiCode)
+            ? state.championHw.hw
+            : {
+              driveId: (fr0.drive && state.bestDriveId) ? state.bestDriveId : hwStats.hwCfg.driveId,
+              sensors: usePosC ? state.bestSensors : hwStats.hwCfg.sensors
+            };
+          campeao = { codigo: state.bestAiCode, hw: hwC, nome: 'Campeão (' + (state.bestOrigin || 'IA') + ')', rotulo: 'CAMPEÃO' };
+        } else {
+          campeao = { codigo: state.baseCodeSnapshot, hw: hwStats.hwCfg, nome: 'Seu código', rotulo: 'SEU CÓDIGO' };
+        }
         var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
           ? state.bestAiCode
           : (state.evolveCode || state.baseCodeSnapshot);
@@ -3003,9 +3651,18 @@
 
         var userExtraGoal = ui.promptExtra ? ui.promptExtra.value.trim() : '';
         var retryHint = '';
-        var accepted = null;
+        var final = null;
+        var decisao = '';
+        var ctl = null;
+        var wasPaused = Boolean(sim.paused);
 
+        try {
         for (var attempt = 0; attempt < 2; attempt++) {
+          if (ctl) {
+            ctl.mostrarCronometro(false);
+            ctl.titulo('Tentativa 2/2');
+            ctl.etapa('Pedindo à IA uma nova versão com os erros medidos...');
+          }
           var res = await refineCodeWithGemini({
             apiKey: key,
             model: selModel,
@@ -3019,6 +3676,8 @@
             compileError: baseCompile.ok ? '' : baseCompile.error,
             serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
             rewardSummary: summarizeRewardCfg(state.rewardCfg),
+            pistaAleatoria: Boolean(env.aleatoria),
+            infinito: Boolean(env.infinito),
             extraGoal: [userExtraGoal, retryHint].filter(Boolean).join('\n'),
             timeoutMs: 45000,
             signal: thisAbort.signal,
@@ -3056,53 +3715,131 @@
           var gemParams = extractTunableParams(res.codigo_ino);
           var gemVec = {};
           gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
-          var evalGem = await runGenerationHeadless(res.codigo_ino, gemParams, gemVec, null, {
-            popCount: 2, mutRate: 0, preset: env.preset, hwCfg: evalHwCfg, env: env,
-            speedPx: hwStats.speedPx, axleFwd: evalAxle, ticks: 700, hybridMode: false
-          });
+          var pLabelA = res._providerLabel || provInfo.label;
 
-          accepted = { res: res, evalHwCfg: evalHwCfg, gemParams: gemParams, gemVec: gemVec, evalGem: evalGem };
-          if (evalGem.ok && evalGem.baseScore >= prevChampionScore) break;
+          // Painel visível sobre a arena (simulação normal fica pausada enquanto isso).
+          if (!ctl) {
+            ctl = abrirPainelAval(thisAbort.signal);
+            sim.setPaused(true);
+          }
+          ctl.titulo('Avaliação na arena · tentativa ' + (attempt + 1) + '/2');
+          ctl.nomes(campeao.nome, 'IA · ' + pLabelA);
 
-          if (attempt === 0) {
-            var cErr = (evalGem.causas && evalGem.causas.base) || {};
-            retryHint = 'CORREÇÃO OBRIGATÓRIA: sua resposta anterior pontuou ' + evalGem.baseScore +
-              ' pts (pior que o campeão atual ' + prevChampionScore + ' pts). Erros: borda=' + (cErr.borda || 0) +
+          var compIa = global.RoboStormTranspiler.transpileArduino(res.codigo_ino);
+          var av = null;
+          if (compIa.ok) {
+            ctl.etapa('');
+            av = await avaliarCampeaoVsIa({
+              env: env,
+              campeao: campeao,
+              codigoIa: res.codigo_ino,
+              hwIa: evalHwCfg,
+              speedPx: hwStats.speedPx,
+              axleFwd: evalAxle,
+              ctl: ctl,
+              cancelado: isCancelled
+            });
+            ctl.etapa('Nota = média de ' + av.cenarios + ' cenários: ' + av.nomesCenarios.join(' · ') + '.');
+            // Re-medição justa: vale o placar medido agora, não o de uma rodada de sorte.
+            if (temCampeaoIa) state.bestScore = av.campScore;
+            else state.baseScore = av.campScore;
+          } else {
+            ctl.mostrarCronometro(false);
+            ctl.etapa('');
+          }
+          if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
+
+          var venceu = Boolean(av) && av.iaScore >= av.campScore;
+          var quemPerde = temCampeaoIa ? 'o campeão' : 'o seu código';
+          var placarTxt = av
+            ? ('IA ' + av.iaScore + ' pts × ' + (temCampeaoIa ? 'campeão ' : 'seu código ') + av.campScore + ' pts.' +
+              ' Erros da IA: ' + sumErrs(av.iaCausas) + ' · ' + (temCampeaoIa ? 'campeão' : 'seu código') + ': ' + sumErrs(av.campCausas) + '.')
+            : ('Erro de compilação: ' + compIa.error);
+          var cfgDec;
+          if (venceu) {
+            cfgDec = {
+              tom: 'ok', titulo: '✓ A IA venceu', msg: placarTxt,
+              ok: 'Aplicar o código da IA no ' + targetLabel() + ' e torná-lo o novo campeão.',
+              cancelar: 'Descartar o código da IA e manter ' + quemPerde + '.'
+            };
+          } else if (attempt === 0) {
+            cfgDec = {
+              tom: av ? 'ruim' : 'erro', titulo: av ? '✗ A IA perdeu' : '✗ O código da IA não compila', msg: placarTxt,
+              ok: 'Pedir uma nova versão à IA, enviando os erros medidos (tentativa 2/2).',
+              cancelar: 'Parar aqui e manter ' + quemPerde + '.'
+            };
+          } else {
+            cfgDec = {
+              tom: av ? 'ruim' : 'erro', titulo: av ? '✗ A IA perdeu de novo' : '✗ O código da IA não compila', msg: placarTxt,
+              ok: 'Descartar o código da IA e manter ' + quemPerde + '.',
+              cancelar: av ? ('Aplicar o código da IA mesmo assim no ' + targetLabel() + '.') : 'Fechar sem aplicar nada.'
+            };
+          }
+          stageMsg = 'Aguardando sua decisão no painel da arena...';
+          refreshProgress();
+          var okClicado = await ctl.decidir(cfgDec);
+
+          final = { res: res, evalHwCfg: evalHwCfg, gemParams: gemParams, gemVec: gemVec, av: av, compila: compIa.ok };
+          if (venceu) decisao = okClicado ? 'aplicar' : 'manter';
+          else if (attempt === 0) decisao = okClicado ? '' : 'manter';
+          else decisao = (okClicado || !av) ? 'manter' : 'aplicar';
+          if (decisao) break;
+
+          var cErr = av ? av.iaCausas : {};
+          retryHint = av
+            ? ('CORREÇÃO OBRIGATÓRIA: sua resposta anterior pontuou ' + av.iaScore +
+              ' pts (pior que o campeão atual, ' + av.campScore + ' pts, na mesma arena e largada). Erros: borda=' + (cErr.borda || 0) +
               ', linha=' + (cErr.linha || 0) + ', colisao=' + (cErr.colisao || 0) + ', travado=' + (cErr.travado || 0) +
-              ', codigo=' + (cErr.codigo || 0) + '. Verifique polaridade IR (PRETO > 500, BRANCO < 500) e direção (vE > vD = direita) e gere um código melhor.';
-            stageMsg = 'Score ' + evalGem.baseScore + ' pts < ' + prevChampionScore + ' pts. Refazendo consulta...';
-            refreshProgress();
+              ', codigo=' + (cErr.codigo || 0) + '. Verifique polaridade IR (PRETO > 500, BRANCO < 500) e direção (vE > vD = direita) e gere um código melhor.')
+            : ('CORREÇÃO OBRIGATÓRIA: sua resposta anterior não compilou (' + compIa.error + '). Gere um código Arduino válido.');
+          stageMsg = 'Refazendo consulta...';
+          refreshProgress();
+        }
+        } finally {
+          if (ctl) {
+            ctl.fechar();
+            // Só devolve a arena se nenhum outro modo (enxame, duelo) já a assumiu.
+            var aindaMinha = !state.liveMode && !state.duelActive &&
+              (!sim.overlayRenderer || sim.overlayRenderer === ctl.overlay);
+            if (aindaMinha) {
+              sim.setOverlayRenderer(null);
+              sim.setPaused(wasPaused);
+            }
           }
         }
 
-        var resFinal = accepted.res;
-        var evalHwFinal = accepted.evalHwCfg;
-        var gemParamsFinal = accepted.gemParams;
-        var gemVecFinal = accepted.gemVec;
-        var evalGemFinal = accepted.evalGem;
+        var resFinal = final.res;
+        var evalHwFinal = final.evalHwCfg;
+        var avFinal = final.av;
         var pLabel = resFinal._providerLabel || provInfo.label;
         var pModel = resFinal._modelUsed || provInfo.model;
 
-        if (!evalGemFinal.ok || evalGemFinal.baseScore < prevChampionScore) {
-          state.diagText = '<span style="color:#FBBF24">⚠ ' + escHtml(pLabel) + ' gerou código com ' + evalGemFinal.baseScore + ' pts (inferior ao campeão atual ' + prevChampionScore + ' pts). Campeão mantido sem sobrescrever!</span>';
-          updateApiStatus('Código ' + pLabel + ' descartado (' + evalGemFinal.baseScore + ' pts < ' + prevChampionScore + ' pts). Campeão mantido.', true);
+        if (decisao !== 'aplicar') {
+          var motivo = avFinal
+            ? (avFinal.iaScore + ' pts × ' + avFinal.campScore + ' pts do ' + (temCampeaoIa ? 'campeão' : 'seu código'))
+            : 'não compilou';
+          state.diagText = '<span style="color:#FBBF24">Código ' + escHtml(pLabel) + ' descartado (' + escHtml(motivo) + '). ' +
+            (temCampeaoIa ? 'Campeão mantido.' : 'Seu código continua no robô.') + '</span>';
+          updateApiStatus('Código ' + pLabel + ' descartado. Nada foi alterado no robô.', false);
           renderUI();
           return;
         }
 
         state.bestAiCode = resFinal.codigo_ino;
+        state.championHw = { code: resFinal.codigo_ino, hw: evalHwFinal };
         state.bestGenome = null;
         if (frApi.drive && evalHwFinal.driveId) state.bestDriveId = evalHwFinal.driveId;
         if (frApi.addSensors) state.apiAddedSensors = true;
-        if (evalGemFinal.ok) {
+        if (final.compila) {
           state.evolveCode = resFinal.codigo_ino;
-          state.params = gemParamsFinal;
-          state.eliteVec = gemVecFinal;
+          state.params = final.gemParams;
+          state.eliteVec = final.gemVec;
         }
-        state.bestScore = evalGemFinal.baseScore;
+        state.bestScore = avFinal ? avFinal.iaScore : 0;
         state.stagnantGens = 0;
-        state.causas.ia = evalGemFinal.causas.base;
-        state.bestOrigin = pLabel + ' (' + pModel + ')';
+        state.causas.ia = avFinal ? avFinal.iaCausas : { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 1 };
+        if (avFinal && !temCampeaoIa) state.causas.base = avFinal.campCausas;
+        state.bestOrigin = pLabel + ' (' + pModel + ')' + (avFinal && avFinal.iaScore < avFinal.campScore ? ' · aplicado manualmente' : '');
         state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore, gemini: true });
         state.generation++;
 
@@ -3207,28 +3944,29 @@
     function drawDuelOverlay(ctx) {
       if (!state.duelStats) return;
       var st = state.duelStats;
+      var vp = sim.getViewport ? sim.getViewport() : { x: 0, w: ARENA_W, h: ARENA_H };
       ctx.fillStyle = 'rgba(7, 15, 28, 0.90)';
-      ctx.fillRect(14, 12, ARENA_W - 28, 36);
+      ctx.fillRect(vp.x + 14, 12, vp.w - 28, 36);
       ctx.strokeStyle = state.duelActive ? '#FF5A1F' : '#10B981';
       ctx.lineWidth = 1.6;
-      ctx.strokeRect(14, 12, ARENA_W - 28, 36);
+      ctx.strokeRect(vp.x + 14, 12, vp.w - 28, 36);
 
       ctx.font = '700 14px monospace';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#38BDF8';
-      ctx.fillText('R1 MEU CÓD: ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', 26, 30);
+      ctx.fillText('R1 MEU CÓD: ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', vp.x + 26, 30);
 
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f8fafc';
       var midTxt = state.duelActive
         ? ('⚔ ' + state.duelRemainSec.toFixed(1) + 's')
         : (st.winner === 0 ? 'EMPATE!' : (st.winner === 1 ? '🏆 VENCEU: MEU CÓD!' : '🏆 VENCEU: IA!'));
-      ctx.fillText(midTxt, ARENA_W / 2, 30);
+      ctx.fillText(midTxt, vp.x + vp.w / 2, 30);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FB923C';
-      ctx.fillText('R2 IA: ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', ARENA_W - 26, 30);
+      ctx.fillText('R2 IA: ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', vp.x + vp.w - 26, 30);
     }
 
     function stopDuel() {
@@ -3238,6 +3976,7 @@
     }
 
     function startDuel() {
+      if (activeAiAbort) activeAiAbort.abort();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
       var codeR1 = state.baseCodeSnapshot;
@@ -3258,6 +3997,14 @@
       sim.setOverlayRenderer(drawDuelOverlay);
 
       function trackBot(rb, tracker, dt) {
+        if (sim.isPistaInfinita && sim.isPistaInfinita()) {
+          tracker.pts = Math.round((rb.inf && rb.inf.dist) || 0);
+          if (rb.morto && !tracker.deadCounted) {
+            tracker.errs++;
+            tracker.deadCounted = true;
+          }
+          return;
+        }
         var moved = Math.hypot(rb.x - tracker.prevX, rb.y - tracker.prevY);
         tracker.prevX = rb.x; tracker.prevY = rb.y;
         var lum = sim.sampleFloorLuminance(rb.x, rb.y);
@@ -3362,6 +4109,7 @@
       state.apiAddedSensors = false;
       state.baseDriveId = null;
       state.bestAiCode = '';
+      state.championHw = null;
       state.bestOrigin = 'Evolutivo';
       state.history = [];
       state.duelStats = null;
@@ -3551,6 +4299,15 @@
     getWaypointsForPreset: getWaypointsForPreset,
     defaultGenomeForPreset: defaultGenomeForPreset,
     refineCodeWithGemini: refineCodeWithGemini,
-    extractJsonFromGeminiText: extractJsonFromGeminiText
+    extractJsonFromGeminiText: extractJsonFromGeminiText,
+    // Peças do kernel expostas para testes automatizados.
+    _kernel: {
+      episodiosPara: episodiosPara,
+      poseDoEpisodio: poseDoEpisodio,
+      novoAgente: novoAgente,
+      prepararAgentes: prepararAgentes,
+      passoKernel: passoKernel,
+      lerSensorKernel: lerSensorKernel
+    }
   };
 })(window);

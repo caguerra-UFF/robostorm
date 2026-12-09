@@ -152,6 +152,8 @@
       drive: raw.drive === '2wd-dianteira' ? '2wd-dianteira' : '2wd-traseira',
       limite: Math.round(clampNum(raw.limite, 0, 1023, 500)),
       arena: ARENAS.some(function (a) { return a[0] === raw.arena; }) ? raw.arena : 'segue-linha',
+      aleatoria: Boolean(raw.aleatoria) && !Boolean(raw.infinita), // pista sorteada (curvas, obstáculos, largada)
+      infinita: Boolean(raw.infinita), // pista infinita em paisagem
       slots: SLOTS.map(function (_, i) { return normSlot(raw.slots && raw.slots[i]); })
     };
     var temUs = false;
@@ -681,6 +683,8 @@
     '.lab-btn.prim{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}',
     '.lab-btn.prim:hover{filter:brightness(.93)}',
     '.lab-btn.perigo:hover{border-color:#EF4444;color:#EF4444}',
+    '.lab-btn[aria-pressed="true"]{border-color:var(--rs-accent);background:rgba(255,90,31,.14)}',
+    '.lab-btn[hidden]{display:none}',
     '.lab-range{display:flex;align-items:center;gap:8px}',
     '.lab-range input{flex:1;accent-color:var(--rs-accent);min-width:60px}',
     '.lab-range output{font:600 11.5px var(--mono);min-width:58px;text-align:right}',
@@ -752,8 +756,9 @@
     /* simulador */
     '.lab-simbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--linha);background:var(--sup)}',
     '.lab-simbar select{height:28px;background:var(--sup-2);color:var(--tinta);border:1px solid var(--linha);font:600 12px var(--sans)}',
-    '.lab-simwrap{flex:1;min-height:0;overflow:auto;padding:10px;background:var(--sup-2)}',
+    '.lab-simwrap{flex:1;min-height:0;overflow:auto;padding:10px;background:var(--sup-2);display:flex;flex-direction:column}',
     '.lab-simwrap canvas{display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:900/588;background:#0B1220;border:1px solid var(--linha);touch-action:none}',
+    '.lab-simwrap.modo-infinito canvas{flex:1 1 320px;height:auto;min-height:280px;aspect-ratio:auto}',
     '.lab-simst{margin:8px 0 0;font:600 11.5px var(--mono);color:var(--fraca)}',
     '.lab-simst.erro{color:#F87171}',
     '.lab-meta{margin:0;padding:6px 10px;font-size:12px;background:color-mix(in srgb,var(--rs-blue) 12%,var(--sup));border-bottom:1px solid var(--linha)}',
@@ -862,6 +867,9 @@
           '<div class="lab-pane" id="labPaneSim" hidden>' +
             '<div class="lab-simbar">' +
               '<select id="labArena" aria-label="Arena">' + ARENAS.map(function (a) { return '<option value="' + a[0] + '">Arena: ' + esc(a[1]) + '</option>'; }).join('') + '</select>' +
+              '<button type="button" class="lab-btn" data-act="pistaAleat" id="labPistaAleat" aria-pressed="false" title="Sorteia curvas, falhas, obstáculos e largada">🎲 Pista fixa</button>' +
+              '<button type="button" class="lab-btn" data-act="pistaInf" id="labPistaInf" aria-pressed="false" title="Pista infinita em paisagem com dificuldade crescente">∞ Infinita</button>' +
+              '<button type="button" class="lab-btn" data-act="novaPista" id="labNovaPista" hidden>↻ Nova pista</button>' +
               '<button type="button" class="lab-btn prim" data-act="simRodar">▶ Rodar do início</button>' +
               '<button type="button" class="lab-btn" data-act="simPausar" id="labPausar">⏸ Pausar</button>' +
               '<span class="lab-dica">Arraste o robô na arena para reposicionar.</span>' +
@@ -885,6 +893,9 @@
     el.canvas = dlg.querySelector('#labCanvas');
     el.simSt = dlg.querySelector('#labSimSt');
     el.pausar = dlg.querySelector('#labPausar');
+    el.pistaAleat = dlg.querySelector('#labPistaAleat');
+    el.pistaInf = dlg.querySelector('#labPistaInf');
+    el.novaPista = dlg.querySelector('#labNovaPista');
 
     dlg.addEventListener('click', onClick);
     dlg.addEventListener('change', onChange);
@@ -1241,7 +1252,9 @@
     switch (act) {
       case 'fechar': fechar(); return;
       case 'exemplo':
+        var manterAleat = st.aleatoria;
         st = estadoExemplo(b.getAttribute('data-ex'));
+        st.aleatoria = manterAleat;
         ui.exemplo = b.getAttribute('data-ex');
         ui.slot = null;
         el.arena.value = st.arena;
@@ -1251,7 +1264,7 @@
         return;
       case 'limpar':
         if (!confirm('Apagar sensores e regras e começar do zero?')) return;
-        st = normalizar({ driver: st.driver, drive: st.drive, arena: st.arena, senao: [passo('parar', VEL.med, 0)] });
+        st = normalizar({ driver: st.driver, drive: st.drive, arena: st.arena, aleatoria: st.aleatoria, infinita: st.infinita, senao: [passo('parar', VEL.med, 0)] });
         ui.exemplo = null;
         ui.slot = 1;
         renderTudo();
@@ -1324,6 +1337,24 @@
       case 'testar': mudarAba('sim'); rodarSim(); return;
       case 'simRodar': rodarSim(); return;
       case 'simPausar': pausarSim(); return;
+      case 'pistaAleat':
+        st.aleatoria = !st.aleatoria;
+        if (st.aleatoria) st.infinita = false;
+        salvar();
+        aplicarPista();
+        return;
+      case 'pistaInf':
+        if (el.pistaInf && el.pistaInf.disabled) return;
+        st.infinita = !st.infinita;
+        if (st.infinita) st.aleatoria = false;
+        salvar();
+        aplicarPista();
+        return;
+      case 'novaPista':
+        if (sim && (st.aleatoria || st.infinita)) sim.novaPista();
+        if (simRodando) rodarSim();
+        syncPistaLab();
+        return;
       default: return;
     }
     renderTudo();
@@ -1337,6 +1368,7 @@
       salvar();
       if (simRodando) rodarSim();
       else if (sim) { sim.resetArena(st.arena); simArenaAtual = st.arena; }
+      syncPistaLab();
       return;
     }
     if (act === 'acao') {
@@ -1441,8 +1473,46 @@
     el.arena.value = st.arena;
     sim.setHardwareConfig(hwParaSim(st), 0, true);
     sim.resetArena(st.arena);
+    var modoInit = st.infinita ? 'infinita' : (st.aleatoria ? 'aleatoria' : 'fixa');
+    if (sim.setModoPista) sim.setModoPista(modoInit);
+    else if (st.aleatoria) sim.setPistaAleatoria(true);
     simArenaAtual = st.arena;
+    syncPistaLab();
     return true;
+  }
+
+  // Pista fixa × aleatória × infinita (só sorteia o cenário; o Lab continua sem IA)
+  function syncPistaLab() {
+    if (!el.pistaAleat) return;
+    var infSuportado = !(window.RoboStormPista && window.RoboStormPista.infinitoSuportado)
+      ? (st.arena !== 'sumo' && st.arena !== 'futebol')
+      : window.RoboStormPista.infinitoSuportado(st.arena);
+    var infEfetiva = Boolean(st.infinita && infSuportado);
+    el.pistaAleat.setAttribute('aria-pressed', st.aleatoria ? 'true' : 'false');
+    el.pistaAleat.textContent = st.aleatoria ? '🎲 Pista aleatória' : '🎲 Pista fixa';
+    if (el.pistaInf) {
+      el.pistaInf.disabled = !infSuportado;
+      el.pistaInf.setAttribute('aria-pressed', infEfetiva ? 'true' : 'false');
+      el.pistaInf.title = infSuportado
+        ? 'Pista infinita em paisagem com dificuldade crescente'
+        : 'Pista infinita não se aplica a Sumô/Futebol (arenas fechadas)';
+    }
+    el.novaPista.hidden = !(st.aleatoria || infEfetiva);
+    var info = (st.aleatoria || infEfetiva) && sim && sim.getPistaInfo ? sim.getPistaInfo() : null;
+    el.novaPista.title = info ? ('Sortear outra pista (atual: ' + info.resumo + ')') : 'Sortear outra pista';
+    if (el.canvas && el.canvas.parentElement) {
+      el.canvas.parentElement.classList.toggle('modo-infinito', infEfetiva);
+    }
+  }
+
+  function aplicarPista() {
+    if (sim) {
+      var modo = st.infinita ? 'infinita' : (st.aleatoria ? 'aleatoria' : 'fixa');
+      if (sim.setModoPista) sim.setModoPista(modo);
+      else sim.setPistaAleatoria(st.aleatoria);
+      if (simRodando) rodarSim();
+    }
+    syncPistaLab();
   }
 
   function rodarSim() {
@@ -1568,6 +1638,7 @@
     if (!st) st = carregar();
     el.arena.value = st.arena;
     renderTudo();
+    syncPistaLab();
     mostrarCartao(null);
     if (!dlg.open) {
       document.documentElement.classList.add('lab-aberto');

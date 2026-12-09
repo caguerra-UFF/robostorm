@@ -273,6 +273,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 #dlgCodigo button,#dlgCodigo select,#dlgCodigo input,#dlgCodigo textarea,#dlgCodigo .sim-robo-pill,#dlgCodigo .sim-robo-pill .dot,#dlgCodigo .sim-hud-dock,#dlgCodigo .sim-adv-panel,#dlgCodigo .sim-adv-drawer,#dlgCodigo .sim-hover-tip,#dlgCodigo .sim-ico-btn{border-radius:0}
 .sim-ico-btn{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);cursor:pointer;flex-shrink:0;transition:border-color .15s,background .15s,color .15s}
 .sim-ico-btn:hover,.sim-ico-btn:focus-visible{border-color:var(--rs-accent);color:var(--tinta)}
+.sim-ico-btn:disabled{opacity:.38;cursor:not-allowed;pointer-events:none}
 .sim-ico-btn.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#fff}
 .sim-ico-btn svg{display:block;pointer-events:none}
 .sim-hud-dock{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 12px);display:flex;align-items:center;flex-wrap:nowrap;gap:4px;padding:3px 6px;background:rgba(8,16,28,.92);border:1px solid var(--linha);box-shadow:0 10px 26px rgba(0,0,0,.58)}
@@ -409,6 +410,11 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-btn-prim:hover{filter:brightness(.93)}
 .sim-check{display:inline-flex;align-items:center;gap:4px;font:600 10.5px var(--mono);color:var(--tinta-2);cursor:pointer;user-select:none}
 .sim-select{height:24px;padding:0 5px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 10.5px var(--mono)}
+.sim-pista-btn{cursor:pointer;white-space:nowrap;color:var(--tinta-2)}
+.sim-pista-btn:hover:not(:disabled){border-color:var(--fraca);color:var(--tinta)}
+.sim-pista-btn[aria-pressed="true"]{border-color:var(--rs-accent);color:var(--tinta);background:rgba(255,90,31,.14)}
+.sim-pista-btn:disabled{opacity:.42;cursor:not-allowed}
+.sim-pista-btn[hidden]{display:none}
 .sim-editor{width:100%;flex:1;min-height:0;padding:8px 10px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:400 11.5px/1.42 var(--mono);tab-size:2;resize:none;scrollbar-width:thin}
 .sim-editor:focus{outline:none;border-color:var(--rs-accent)}
 .sim-editor-comentado{border-left:3px solid var(--rs-blue);color:var(--tinta-2)}
@@ -465,6 +471,9 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .ai-duel-bar>*{flex:1 1 auto;justify-content:center}
 
 .sim-canvas-wrap{position:relative;width:100%;flex:1.65 1 140px;min-height:120px;background:#09101a;border:1px solid var(--linha);overflow:hidden}
+.sim-canvas-wrap.modo-infinito .sim-canvas{width:100%;height:100%;aspect-ratio:auto}
+.sim-paisagem-btn{position:absolute;top:8px;left:8px;z-index:6;background:rgba(13,22,38,.82);backdrop-filter:blur(4px);opacity:.78;transition:opacity .15s,border-color .15s,color .15s}
+.sim-paisagem-btn:hover{opacity:1}
 .sim-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:900/588;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
 .sim-legend{display:none}
 .sim-telemetria{flex-shrink:0;padding:4px 7px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px}
@@ -941,7 +950,7 @@ match /robostorm/{allPaths=**} {
               <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1</button>
               <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" data-tip="Reiniciar treino">↺</button>
               <button type="button" class="sim-ico-btn" id="aiBtnRewards" style="width:26px;height:24px" aria-expanded="false" aria-label="Recompensas, Penalidades e Realismo" data-tip="Recompensas, Penalidades &amp; Realismo"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="12" y1="3" x2="12" y2="20"/><line x1="5" y1="7" x2="19" y2="7"/><line x1="8" y1="20" x2="16" y2="20"/><path d="M5 7l-2.5 6h5L5 7z"/><path d="M19 7l-2.5 6h5L19 7z"/></svg></button>
-              <span class="ai-mode-badge" id="aiModeBadge" title="Modo de evolução ativa">Neuro → .ino</span>
+              <span class="ai-mode-badge" id="aiModeBadge" title="Modo de evolução ativa">Lógica evolutiva → .ino</span>
             </div>
             <div class="sim-bar-group">
               <select class="sim-select" id="aiPopSelect" aria-label="Tamanho do enxame">
@@ -1072,6 +1081,9 @@ match /robostorm/{allPaths=**} {
             <option value="labirinto">Arena: Labirinto (Paredes)</option>
             <option value="slalom">Arena: Slalom (Cones)</option>
           </select>
+          <button type="button" class="sim-select sim-pista-btn" id="simPistaAleatoria" aria-pressed="false" data-tip="Pista aleatória: sorteia curvas, falhas, obstáculos, paredes e largada">🎲 Pista fixa</button>
+          <button type="button" class="sim-select sim-pista-btn" id="simPistaInfinita" aria-pressed="false" data-tip="Pista infinita em paisagem com dificuldade crescente">∞ Infinita</button>
+          <button type="button" class="sim-select sim-pista-btn" id="simNovaPista" hidden data-tip="Sortear outra pista">↻ Nova pista</button>
           <select class="sim-select" id="simVel" aria-label="Velocidade da simulação" data-tip="Velocidade da simulação">
             <option value="0.5">0.5x</option>
             <option value="1" selected>1x</option>
@@ -1084,8 +1096,9 @@ match /robostorm/{allPaths=**} {
           </select>
         </div>
 
-        <div class="sim-canvas-wrap">
+        <div class="sim-canvas-wrap" id="simCanvasWrap">
           <canvas class="sim-canvas" id="simCanvas"></canvas>
+          <button type="button" class="sim-ico-btn sim-paisagem-btn" id="simPaisagemBtn" aria-label="Tela cheia em paisagem" data-tip="Tela cheia em paisagem">⛶</button>
           <div class="sim-hud-dock" role="toolbar" aria-label="Controles da arena">
             <button type="button" class="sim-ico-btn" id="simResetRobo" aria-label="Resetar robô" data-tip="Resetar posição do robô">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
@@ -1229,9 +1242,9 @@ match /robostorm/{allPaths=**} {
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261208c"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261208c"></script>
-<script src="assets/js/robo-lab.js?v=20261208a"></script>
+<script src="assets/js/robo-sim.js?v=20261210a"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261210a"></script>
+<script src="assets/js/robo-lab.js?v=20261210a"></script>
 
 <script>
 (function () {
@@ -2624,6 +2637,7 @@ match /robostorm/{allPaths=**} {
       renderSensorManagerUI(simInstance.getHardwareConfig(0));
       refreshSchematicView(true);
       syncMultiRobotPills();
+      if (typeof syncPistaUI === 'function') syncPistaUI();
       if (typeof aiLabInstance !== 'undefined' && aiLabInstance) {
         aiLabInstance.stopAll();
         if (!preservePose) aiLabInstance.reset();
@@ -3154,7 +3168,89 @@ match /robostorm/{allPaths=**} {
 
   simPresetEl.addEventListener('change', function () {
     if (simInstance) simInstance.setPreset(this.value);
+    syncPistaUI();
   });
+
+  // Pista fixa × aleatória × infinita (vale para todas as arenas suportadas; o treino adapta o kernel)
+  var simPistaBtn = document.getElementById('simPistaAleatoria');
+  var simPistaInfBtn = document.getElementById('simPistaInfinita');
+  var simNovaPistaBtn = document.getElementById('simNovaPista');
+  var simCanvasWrap = document.getElementById('simCanvasWrap');
+  var simPaisagemBtn = document.getElementById('simPaisagemBtn');
+  var simToolLockedSelectors = '[data-sim-tool="branco"],[data-sim-tool="preto"],[data-sim-tool="obstaculo"]';
+  function syncPistaUI() {
+    if (!simPistaBtn) return;
+    var modo = (simInstance && simInstance.getModoPista) ? simInstance.getModoPista() : ((simInstance && simInstance.isPistaAleatoria && simInstance.isPistaAleatoria()) ? 'aleatoria' : 'fixa');
+    var preset = (simInstance && simInstance.getArenaInfo) ? simInstance.getArenaInfo().preset : (simPresetEl ? simPresetEl.value : 'segue-linha');
+    var infSuportado = !(window.RoboStormPista && window.RoboStormPista.infinitoSuportado) || window.RoboStormPista.infinitoSuportado(preset);
+    var infEfetiva = modo === 'infinita' && infSuportado;
+    var aleatOn = modo === 'aleatoria';
+    simPistaBtn.setAttribute('aria-pressed', aleatOn ? 'true' : 'false');
+    simPistaBtn.textContent = aleatOn ? '🎲 Pista aleatória' : '🎲 Pista fixa';
+    if (simPistaInfBtn) {
+      simPistaInfBtn.disabled = !infSuportado;
+      simPistaInfBtn.setAttribute('aria-pressed', infEfetiva ? 'true' : 'false');
+      simPistaInfBtn.setAttribute('data-tip', infSuportado
+        ? 'Pista infinita em paisagem com dificuldade crescente'
+        : 'Pista infinita não se aplica a Sumô/Futebol (arenas fechadas)');
+    }
+    simNovaPistaBtn.hidden = !(aleatOn || infEfetiva);
+    var info = (aleatOn || infEfetiva) && simInstance.getPistaInfo ? simInstance.getPistaInfo() : null;
+    simNovaPistaBtn.setAttribute('data-tip', info ? ('Sortear outra pista (atual: ' + info.resumo + ' · semente ' + info.seed + ')') : 'Sortear outra pista');
+    if (simCanvasWrap) simCanvasWrap.classList.toggle('modo-infinito', infEfetiva);
+    document.querySelectorAll(simToolLockedSelectors).forEach(function (b) {
+      b.disabled = infEfetiva;
+    });
+    if (infEfetiva) {
+      var ativoTool = document.querySelector('[data-sim-tool].ativo');
+      if (ativoTool && ativoTool.matches(simToolLockedSelectors)) {
+        var arrBtn = document.querySelector('[data-sim-tool="arrastar"]');
+        document.querySelectorAll('[data-sim-tool]').forEach(function (b) { b.classList.toggle('ativo', b === arrBtn); });
+        if (simObsTypeEl) simObsTypeEl.hidden = true;
+        if (simInstance && simInstance.setTool) simInstance.setTool('arrastar');
+      }
+    }
+  }
+  if (simPistaBtn) {
+    simPistaBtn.addEventListener('click', function () {
+      if (!simInstance) return;
+      var modo = simInstance.getModoPista ? simInstance.getModoPista() : (simInstance.isPistaAleatoria() ? 'aleatoria' : 'fixa');
+      if (simInstance.setModoPista) simInstance.setModoPista(modo === 'aleatoria' ? 'fixa' : 'aleatoria');
+      else simInstance.setPistaAleatoria(!simInstance.isPistaAleatoria());
+      syncPistaUI();
+    });
+    if (simPistaInfBtn) {
+      simPistaInfBtn.addEventListener('click', function () {
+        if (!simInstance || simPistaInfBtn.disabled) return;
+        var modo = simInstance.getModoPista ? simInstance.getModoPista() : 'fixa';
+        if (simInstance.setModoPista) simInstance.setModoPista(modo === 'infinita' ? 'fixa' : 'infinita');
+        syncPistaUI();
+      });
+    }
+    simNovaPistaBtn.addEventListener('click', function () {
+      if (!simInstance) return;
+      simInstance.novaPista();
+      syncPistaUI();
+    });
+  }
+  if (simPaisagemBtn && simCanvasWrap) {
+    simPaisagemBtn.addEventListener('click', function () {
+      try {
+        if (document.fullscreenElement === simCanvasWrap) {
+          if (document.exitFullscreen) document.exitFullscreen();
+        } else if (simCanvasWrap.requestFullscreen) {
+          var p = simCanvasWrap.requestFullscreen();
+          if (p && p.then) {
+            p.then(function () {
+              try {
+                if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+              } catch (_) {}
+            }).catch(function () {});
+          }
+        }
+      } catch (_) {}
+    });
+  }
 
   simVelEl.addEventListener('change', function () {
     if (simInstance) simInstance.setSpeed(Number(this.value));
@@ -3178,6 +3274,7 @@ match /robostorm/{allPaths=**} {
 
   document.getElementById('simResetArena').addEventListener('click', function () {
     if (simInstance) simInstance.resetArena(simPresetEl.value);
+    syncPistaUI();
   });
 
   document.getElementById('simLimparSerial').addEventListener('click', function () {
