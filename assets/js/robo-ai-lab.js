@@ -172,10 +172,11 @@
   function envDoEpisodio(env, ep) {
     if (!env || !ep || !ep.pistaSemente || !global.RoboStormPista) return env;
     if (env.infinito && global.RoboStormPista.ambienteInfinito) {
-      var ambInf = global.RoboStormPista.ambienteInfinito(env.preset, ep.pistaSemente, Boolean(env.twoRobots));
+      var ambInf = global.RoboStormPista.ambienteInfinito(env.preset, ep.pistaSemente, Boolean(env.twoRobots), env.infExtras);
       if (!ambInf) return env;
       return Object.assign({}, env, {
         infinito: ambInf.infinito,
+        infExtras: env.infExtras || null,
         obstacles: ambInf.obstacles,
         obstaculosPerto: ambInf.obstaculosPerto,
         initialPose: ambInf.initialPose,
@@ -274,6 +275,7 @@
 
   function arenaHasObstacles(preset, env) {
     if (env && Array.isArray(env.obstacles) && env.obstacles.length > 0) return true;
+    if (env && env.infExtras && (env.infExtras.obst || env.infExtras.labirinto)) return true;
     return preset === 'labirinto' || preset === 'slalom' || preset === 'resgate' || preset === 'sumo';
   }
 
@@ -2487,13 +2489,14 @@
       var two = sim.isSecondRobotEnabled ? Boolean(sim.isSecondRobotEnabled()) : false;
       var rwCfg = Object.assign({}, state.rewardCfg || DEFAULT_REWARD_CFG);
       if (info.infinito && global.RoboStormPista && global.RoboStormPista.ambienteInfinito) {
-        var amb = global.RoboStormPista.ambienteInfinito(info.preset, info.seed, two);
+        var amb = global.RoboStormPista.ambienteInfinito(info.preset, info.seed, two, info.infExtras);
         if (amb) {
           return Object.assign({}, amb, {
             preset: info.preset,
             twoRobots: two,
             aleatoria: true,
             seed: info.seed,
+            infExtras: info.infExtras || null,
             rewardCfg: rwCfg
           });
         }

@@ -1540,18 +1540,49 @@
     return [['reta', 2, 1], ['s', 3, 1], ['onda', 2, 2]];
   }
 
-  function criarMundoInfinito(preset, seed) {
+  var INF_EXTRA_KEYS = ['loop', 'obst', 'ramif', 'labirinto', 'curva90', 'falha', 'cruzamento', 'invertida'];
+  function normInfExtras(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    for (var i = 0; i < INF_EXTRA_KEYS.length; i++) {
+      var k = INF_EXTRA_KEYS[i];
+      if (raw[k]) out[k] = true;
+    }
+    if (raw.prioridade && out[raw.prioridade]) out.prioridade = raw.prioridade;
+    return out;
+  }
+  function infExtrasKey(extras) {
+    var parts = [];
+    for (var i = 0; i < INF_EXTRA_KEYS.length; i++) {
+      var k = INF_EXTRA_KEYS[i];
+      if (extras && extras[k]) parts.push(k);
+    }
+    if (extras && extras.prioridade && extras[extras.prioridade]) parts.push('p=' + extras.prioridade);
+    return parts.join(',');
+  }
+
+  function criarMundoInfinito(preset, seed, extrasOpts) {
     var rng = rngPista(seed);
     var linha = /^segue-linha|^resgate$/.test(preset || '');
+    var exCfg = normInfExtras(extrasOpts);
+    var exAtivos = INF_EXTRA_KEYS.filter(function (k) { return Boolean(exCfg[k]); });
+    var filaPrior = [];
+    if (exCfg.prioridade) filaPrior.push(exCfg.prioridade);
+    for (var pei = 0; pei < exAtivos.length; pei++) {
+      if (exAtivos[pei] !== exCfg.prioridade && filaPrior.length < 3) filaPrior.push(exAtivos[pei]);
+    }
     var m = {
       tipo: linha ? 'linha' : 'obstaculos',
       preset: preset,
       seed: seed,
+      extras: exCfg,
       saltoMax: preset === 'resgate' ? 320 : (linha ? 90 : 160),
       tempoFora: linha ? (preset === 'resgate' ? 4 : 2) : 0.8,
       limites: LIM_MUNDO_ROBO
     };
     var vx = [], vy = [], vs = [], segGap = []; // polilinha central (x nunca decresce); segGap[i]: segmento i..i+1 é falha
+    var extras = [];                             // polilinhas auxiliares: { x0, x1, pts: [[x,y,s], ...] }
+    var invZonas = [];                           // trechos de faixa invertida: { x0, x1 }
     var obst = [], obstX = [];                   // obstáculos ordenados por x
     var zonas = [], zonasX = [];
     var fronteira = 0;
@@ -1566,6 +1597,21 @@
       zonasX.push(xAqui);
     }
     function pushObst(o) { obst.push(o); obstX.push(o.x); }
+    function addExtraPoly(pts) {
+      if (!pts || pts.length < 2) return;
+      var x0 = Infinity, x1 = -Infinity;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i][0] < x0) x0 = pts[i][0];
+        if (pts[i][0] > x1) x1 = pts[i][0];
+      }
+      extras.push({ x0: x0, x1: x1, pts: pts });
+    }
+    function emZonaInvertida(x) {
+      for (var i = 0; i < invZonas.length; i++) {
+        if (x >= invZonas[i].x0 && x <= invZonas[i].x1) return true;
+      }
+      return false;
+    }
 
     // ---------- mundo de linha ----------
     function addV(x, y, gap) {
@@ -1640,31 +1686,143 @@
       reta(Math.min(50, 26 + nivel * 3), true);
       reta(sortear(rng, 90, 150));
     }
-    function obstaculoNaLinha() {
+    function obstaculoNaLinha(nivel) {
       var x0 = cx, y0 = cy;
-      reta(400);
-      pushObst({ x: x0 + 200, y: y0, w: 30, h: 30, label: 'Obs' });
+      reta(340);
+      pushObst({ x: x0 + 160, y: y0, w: 30, h: 30, label: 'Obs' });
+      if ((nivel || 1) >= 3 || rng() < 0.45) {
+        pushObst({ x: x0 + 275, y: clamp(y0 + (rng() < 0.5 ? -36 : 36), 86, ARENA_H - 86), w: 22, h: 22, label: 'Cone' });
+      }
     }
-    function proximaPecaLinha() {
-      var nivel = Math.min(NIVEL_MAX, 1 + Math.floor(cs / NIVEL_PX));
-      abrirZonaSePreciso(cx, nivel);
-      if (vx.length === 0) { addV(cx, cy); reta(300); return; }
-      var lista = pecasDoPreset(preset).filter(function (p) { return nivel >= p[2]; });
-      var tot = lista.reduce(function (acc, p) { return acc + p[1]; }, 0);
-      var sorteio = rng() * tot, escolha = lista[0][0];
-      for (var i = 0; i < lista.length; i++) { sorteio -= lista[i][1]; if (sorteio <= 0) { escolha = lista[i][0]; break; } }
+    function centralizarSeBorda(nivel) {
+      if (cy < 155 || cy > ARENA_H - 155) {
+        var dy = (ARENA_H / 2) - cy;
+        var L = 110, x0 = cx, y0 = cy, n = Math.ceil(L / 6);
+        for (var k = 1; k <= n; k++) {
+          var t = k / n;
+          addV(x0 + L * t, y0 + dy * (1 - Math.cos(Math.PI * t)) / 2);
+        }
+      }
+    }
+    function pecaLoop(nivel) {
+      centralizarSeBorda(nivel);
+      reta(35);
+      var maxR = Math.max(46, Math.min(cy - 92, ARENA_H - 92 - cy, 74));
+      var R = sortear(rng, 46, maxR);
+      var cxR = cx + R, cyR = cy, sBase = cs;
+      var topoPrincipal = rng() < 0.5 ? -1 : 1;
+      var altPts = [[cx, cy, sBase]];
+      var n = 20;
+      for (var k = 1; k <= n; k++) {
+        var ang = Math.PI * (1 - k / n);
+        var px = cxR - R * Math.cos(ang);
+        var pyMain = cyR + topoPrincipal * R * Math.sin(ang);
+        var pyAlt = cyR - topoPrincipal * R * Math.sin(ang);
+        addV(px, pyMain);
+        altPts.push([px, pyAlt, sBase + (k / n) * Math.PI * R]);
+      }
+      addExtraPoly(altPts);
+      reta(55);
+    }
+    function pecaRamif(nivel) {
+      centralizarSeBorda(nivel);
+      reta(30);
+      var spanMax = Math.max(48, Math.min(cy - 94, ARENA_H - 94 - cy, 74));
+      var span = sortear(rng, 48, spanMax);
+      var sg = rng() < 0.5 ? -1 : 1;
+      var x0 = cx, y0 = cy, sBase = cs;
+      var lenSplit = 72, lenMid = 115, lenTotal = lenSplit * 2 + lenMid;
+      var altPts = [[x0, y0, sBase]];
+      var n = 36;
+      for (var k = 1; k <= n; k++) {
+        var d = (lenTotal * k) / n;
+        var off = 0;
+        if (d < lenSplit) off = span * (1 - Math.cos(Math.PI * (d / lenSplit))) / 2;
+        else if (d <= lenSplit + lenMid) off = span;
+        else off = span * (1 + Math.cos(Math.PI * ((d - lenSplit - lenMid) / lenSplit))) / 2;
+        addV(x0 + d, y0 + sg * off);
+        altPts.push([x0 + d, y0 - sg * off, sBase + d]);
+      }
+      addExtraPoly(altPts);
+      reta(45);
+    }
+    function pecaLabirintoLinha(nivel) {
+      reta(55);
+      var yBase = cy;
+      reta(260);
+      var nParedes = nivel >= 4 ? 3 : 2;
+      for (var p = 0; p < nParedes; p++) {
+        var wx = cx - 220 + p * 95;
+        var abertura = 115;
+        var vemTopo = (p + (rng() < 0.5 ? 0 : 1)) % 2 === 0;
+        if (vemTopo) {
+          var hTop = Math.max(40, yBase - abertura * 0.6);
+          pushObst({ x: wx, y: hTop / 2, w: 24, h: hTop, label: '' });
+        } else {
+          var yBot = Math.min(ARENA_H - 40, yBase + abertura * 0.6);
+          pushObst({ x: wx, y: (yBot + ARENA_H) / 2, w: 24, h: ARENA_H - yBot, label: '' });
+        }
+      }
+      reta(45);
+    }
+    function pecaCruzamento() {
+      reta(95);
+      var xm = cx, ym = cy, sM = cs;
+      reta(105);
+      var tilted = rng() < 0.45 ? sortear(rng, -34, 34) : 0;
+      var hSpan = Math.min(82, Math.min(ym - 86, ARENA_H - 86 - ym));
+      addExtraPoly([
+        [xm - tilted, ym - hSpan, sM],
+        [xm, ym, sM],
+        [xm + tilted, ym + hSpan, sM]
+      ]);
+    }
+    function pecaInvertida(nivel) {
+      reta(30);
+      var xi0 = cx;
+      if (rng() < 0.5) reta(220);
+      else curvaS(Math.min(3, nivel));
+      invZonas.push({ x0: xi0, x1: cx });
+      reta(35);
+    }
+    function executarEscolhaLinha(escolha, nivel) {
       if (escolha === 'reta') reta(Math.max(70, sortear(rng, 140, 320) * (1 - 0.07 * (nivel - 1))));
       else if (escolha === 's') curvaS(nivel);
       else if (escolha === 'onda') onda(nivel);
       else if (escolha === 'degrau') degrau(nivel);
-      else if (escolha === 'zigue') {
-        var dy1 = alvoY(sortear(rng, 90, 160));
+      else if (escolha === 'zigue' || escolha === 'curva90') {
+        var dy1 = alvoY(sortear(rng, 90, 165));
         degrau(nivel, dy1);
-        degrau(nivel, -dy1 * sortear(rng, 0.7, 1));
+        degrau(nivel, -dy1 * sortear(rng, 0.72, 1));
       } else if (escolha === 'falha') falha(nivel);
-      else if (escolha === 'obst') obstaculoNaLinha();
+      else if (escolha === 'obst') obstaculoNaLinha(nivel);
+      else if (escolha === 'loop') pecaLoop(nivel);
+      else if (escolha === 'ramif') pecaRamif(nivel);
+      else if (escolha === 'labirinto') pecaLabirintoLinha(nivel);
+      else if (escolha === 'cruzamento') pecaCruzamento();
+      else if (escolha === 'invertida') pecaInvertida(nivel);
+    }
+    function proximaPecaLinha() {
+      var nivel = Math.min(NIVEL_MAX, 1 + Math.floor(cs / NIVEL_PX));
+      abrirZonaSePreciso(cx, nivel);
+      if (vx.length === 0) { addV(cx, cy); reta(180); return; }
+      var escolha = null;
+      if (filaPrior.length > 0) {
+        escolha = filaPrior.shift();
+      } else {
+        var lista = pecasDoPreset(preset).filter(function (p) { return nivel >= p[2]; }).slice();
+        for (var ei = 0; ei < exAtivos.length; ei++) {
+          var key = exAtivos[ei];
+          lista.push([key === 'curva90' ? 'curva90' : key, 4, 1]);
+        }
+        var tot = lista.reduce(function (acc, p) { return acc + p[1]; }, 0);
+        var sorteio = rng() * tot;
+        escolha = lista[0][0];
+        for (var i = 0; i < lista.length; i++) { sorteio -= lista[i][1]; if (sorteio <= 0) { escolha = lista[i][0]; break; } }
+      }
+      executarEscolhaLinha(escolha, nivel);
       // trecho calmo curto entre peças (cai com o nível)
-      reta(Math.max(20, 80 - nivel * 8));
+      reta(Math.max(24, 80 - nivel * 8));
     }
 
     // ---------- mundo de obstáculos ----------
@@ -1674,7 +1832,37 @@
       abrirZonaSePreciso(zonas.length ? colX : 0, nivel);
       var abertura = Math.max(90, 175 - nivel * 11);
       var gy = sortear(rng, FAIXA_TOPO + 30 + abertura / 2, FAIXA_BASE - 30 - abertura / 2);
-      var lab = preset === 'labirinto';
+      if (filaPrior.length > 0 && exAtivos.length) {
+        var ex = filaPrior.shift();
+        if (ex === 'loop') {
+          pushObst({ x: colX + 35, y: gy, w: 54, h: 54, label: 'Ilha' });
+          colX += 195;
+          return;
+        } else if (ex === 'ramif') {
+          pushObst({ x: colX + 60, y: gy, w: 130, h: 22, label: '' });
+          colX += 240;
+          return;
+        } else if (ex === 'labirinto' || ex === 'curva90') {
+          for (var g2 = 0; g2 < 2; g2++) {
+            var gx = colX + g2 * 125;
+            var gGap = sortear(rng, FAIXA_TOPO + 95, FAIXA_BASE - 95);
+            var hT = gGap - abertura / 2, yB = gGap + abertura / 2;
+            if (g2 % 2 === 0) pushObst({ x: gx, y: hT / 2, w: 24, h: hT, label: '' });
+            else pushObst({ x: gx, y: (yB + ARENA_H) / 2, w: 24, h: ARENA_H - yB, label: '' });
+          }
+          colX += 280;
+          return;
+        } else if (ex === 'invertida') {
+          invZonas.push({ x0: colX - 20, x1: colX + 200 });
+        }
+      }
+      if (exAtivos.length && rng() < 0.45) {
+        var pickEx = exAtivos[Math.floor(rng() * exAtivos.length)];
+        if (pickEx === 'loop') { pushObst({ x: colX + 30, y: gy, w: 52, h: 52, label: 'Ilha' }); colX += 190; return; }
+        if (pickEx === 'ramif') { pushObst({ x: colX + 55, y: gy, w: 120, h: 22, label: '' }); colX += 230; return; }
+        if (pickEx === 'invertida') invZonas.push({ x0: colX - 15, x1: colX + 190 });
+      }
+      var lab = preset === 'labirinto' || Boolean(exCfg.labirinto);
       var r = rng();
       if (lab ? r < 0.55 : r < 0.2) {
         // portão: paredes acima e abaixo da abertura (ou só uma, vinda de uma das bordas)
@@ -1711,7 +1899,9 @@
     function garantirAte(x) {
       if (x <= fronteira) return;
       if (linha) {
+        var obsAntes = obst.length;
         while (cx < x + 400) proximaPecaLinha();
+        if (obst.length !== obsAntes) reordenar();
         fronteira = cx - 400;
       } else {
         if (!zonas.length) abrirZonaSePreciso(0, 1);
@@ -1727,9 +1917,29 @@
       return zonas[Math.max(0, i)];
     }
 
+    function pertoExtra(x, y, maxR2) {
+      for (var ei = 0; ei < extras.length; ei++) {
+        var ex = extras[ei];
+        if (ex.x1 < x - 45 || ex.x0 > x + 45) continue;
+        var pts = ex.pts;
+        for (var pi = 0; pi < pts.length - 1; pi++) {
+          var ax = pts[pi][0], ay = pts[pi][1], bx = pts[pi + 1][0], by = pts[pi + 1][1];
+          var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+          var t = L2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1) : 0;
+          var rx = x - (ax + t * dx), ry = y - (ay + t * dy), d2 = rx * rx + ry * ry;
+          if (d2 <= maxR2) {
+            var s0 = pts[pi][2] || 0, s1 = pts[pi + 1][2] || s0;
+            return { s: s0 + t * (s1 - s0), d2: d2 };
+          }
+        }
+      }
+      return null;
+    }
+
     function lumLinha(x, y) {
       garantirAte(x + 20);
-      var n = vx.length;
+      var inv = emZonaInvertida(x);
+      var n = vx.length, naLinha = false;
       var i = Math.max(0, buscaPrimeiro(vx, x - 5) - 1);
       for (; i < n - 1 && vx[i] <= x + 5; i++) {
         if (segGap[i]) continue;
@@ -1738,16 +1948,19 @@
         var t = L2 > 0 ? ((x - ax) * dx + (y - ay) * dy) / L2 : 0;
         if (t >= 0 && t <= 1) {
           var ex = x - (ax + t * dx), ey = y - (ay + t * dy);
-          if (ex * ex + ey * ey <= 25) return LUM_LINHA;
+          if (ex * ex + ey * ey <= 25) { naLinha = true; break; }
         }
         // junta redonda no vértice i+1 (os dois segmentos vizinhos sem falha)
-        if (i + 1 < n - 1 && !segGap[i + 1] && (x - bx) * (x - bx) + (y - by) * (y - by) <= 25) return LUM_LINHA;
+        if (i + 1 < n - 1 && !segGap[i + 1] && (x - bx) * (x - bx) + (y - by) * (y - by) <= 25) { naLinha = true; break; }
       }
-      return zonaEm(x).lum;
+      if (!naLinha && extras.length && pertoExtra(x, y, 25)) naLinha = true;
+      if (inv) return naLinha ? LUM_FAIXA : 0.1;
+      return naLinha ? LUM_LINHA : zonaEm(x).lum;
     }
 
     function lumObst(x, y) {
       if (y < FAIXA_TOPO || y > FAIXA_BASE) return LUM_FAIXA;
+      if (emZonaInvertida(x)) return LUM_FAIXA * 0.85;
       return zonaEm(x).lum;
     }
 
@@ -1762,6 +1975,10 @@
         var t = L2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1) : 0;
         var ex = x - (ax + t * dx), ey = y - (ay + t * dy), d2 = ex * ex + ey * ey;
         if (d2 < melhorD2) { melhorD2 = d2; melhor = vs[i] + t * (vs[i + 1] - vs[i]); }
+      }
+      if (extras.length) {
+        var hitEx = pertoExtra(x, y, melhorD2);
+        if (hitEx) { melhorD2 = hitEx.d2; melhor = hitEx.s; }
       }
       return melhor === null ? null : { s: melhor, d: Math.sqrt(melhorD2) };
     }
@@ -1802,23 +2019,54 @@
         ctx.fillStyle = zonas[z].cor;
         ctx.fillRect(za, 0, zb - za, ARENA_H);
       }
+      for (var iv = 0; iv < invZonas.length; iv++) {
+        var iz = invZonas[iv];
+        if (iz.x1 < x0 - 4 || iz.x0 > x1 + 4) continue;
+        ctx.fillStyle = linha ? '#11151d' : '#e2e8f0';
+        ctx.fillRect(iz.x0, 0, iz.x1 - iz.x0, ARENA_H);
+      }
       if (!linha) {
         ctx.fillStyle = COR_PISO_CLARO;
         ctx.fillRect(x0 - 2, 0, x1 - x0 + 4, FAIXA_TOPO);
         ctx.fillRect(x0 - 2, FAIXA_BASE, x1 - x0 + 4, ARENA_H - FAIXA_BASE);
       } else {
-        var n = vx.length, pen = false;
-        ctx.beginPath();
-        for (var i = Math.max(0, buscaPrimeiro(vx, x0 - 10) - 1); i < n - 1 && vx[i] <= x1 + 10; i++) {
-          if (segGap[i]) { pen = false; continue; }
-          if (!pen) { ctx.moveTo(vx[i], vy[i]); pen = true; }
-          ctx.lineTo(vx[i + 1], vy[i + 1]);
+        function trazarLinha(cor) {
+          var n = vx.length, pen = false;
+          ctx.beginPath();
+          for (var i = Math.max(0, buscaPrimeiro(vx, x0 - 10) - 1); i < n - 1 && vx[i] <= x1 + 10; i++) {
+            if (segGap[i]) { pen = false; continue; }
+            if (!pen) { ctx.moveTo(vx[i], vy[i]); pen = true; }
+            ctx.lineTo(vx[i + 1], vy[i + 1]);
+          }
+          for (var ei = 0; ei < extras.length; ei++) {
+            var ex = extras[ei];
+            if (ex.x1 < x0 - 10 || ex.x0 > x1 + 10 || ex.pts.length < 2) continue;
+            ctx.moveTo(ex.pts[0][0], ex.pts[0][1]);
+            for (var pi = 1; pi < ex.pts.length; pi++) ctx.lineTo(ex.pts[pi][0], ex.pts[pi][1]);
+          }
+          ctx.strokeStyle = cor;
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'butt';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
         }
-        ctx.strokeStyle = COR_LINHA;
-        ctx.lineWidth = 10;
-        ctx.lineCap = 'butt';
-        ctx.lineJoin = 'round';
-        ctx.stroke();
+        trazarLinha(COR_LINHA);
+        if (invZonas.length) {
+          ctx.save();
+          ctx.beginPath();
+          var temInvVisivel = false;
+          for (var iv2 = 0; iv2 < invZonas.length; iv2++) {
+            var iz2 = invZonas[iv2];
+            if (iz2.x1 < x0 - 10 || iz2.x0 > x1 + 10) continue;
+            ctx.rect(iz2.x0, 0, iz2.x1 - iz2.x0, ARENA_H);
+            temInvVisivel = true;
+          }
+          if (temInvVisivel) {
+            ctx.clip();
+            trazarLinha(COR_PISO_CLARO);
+          }
+          ctx.restore();
+        }
       }
       // Placas de nível e marcas de distância (na borda, fora do alcance da linha)
       var corTxt = linha ? 'rgba(71, 85, 105, 0.85)' : 'rgba(71, 85, 105, 0.9)';
@@ -1888,19 +2136,19 @@
   }
 
   var cacheMundos = [];
-  function obterMundo(preset, seed) {
-    var chave = preset + '|' + seed;
+  function obterMundo(preset, seed, extrasOpts) {
+    var chave = preset + '|' + seed + '|' + infExtrasKey(extrasOpts);
     for (var i = 0; i < cacheMundos.length; i++) if (cacheMundos[i].chave === chave) return cacheMundos[i].m;
-    var m = criarMundoInfinito(preset, seed);
+    var m = criarMundoInfinito(preset, seed, extrasOpts);
     cacheMundos.push({ chave: chave, m: m });
     if (cacheMundos.length > 10) cacheMundos.shift();
     return m;
   }
 
   // Ambiente de treino (kernel da IA) numa pista infinita.
-  function ambienteInfinito(preset, seed, twoRobots) {
+  function ambienteInfinito(preset, seed, twoRobots, extrasOpts) {
     if (!infinitoSuportado(preset)) return null;
-    var m = obterMundo(preset, seed);
+    var m = obterMundo(preset, seed, extrasOpts);
     return {
       infinito: m,
       obstacles: m.obstaculosEntre(0, 2600),
@@ -2228,6 +2476,7 @@
     this.pistaAleatoria = false;
     this.pista = null; // pista sorteada (gerarPista) quando a pista aleatória está ligada
     this.mundo = null; // mundo infinito (criarMundoInfinito) no modo paisagem infinito
+    this.infExtras = {};
     this.camX = 0;
     this.viewW = ARENA_W;
     this.focoCamX = null;
@@ -2499,7 +2748,7 @@
   RoboStormSimulator.prototype._regerarPista = function (seed) {
     var s = seed || novaSementePista();
     if (this.modoPista === 'infinita' && infinitoSuportado(this.preset)) {
-      this.mundo = criarMundoInfinito(this.preset, s);
+      this.mundo = criarMundoInfinito(this.preset, s, this.infExtras);
       this.pista = null;
     } else if (this.modoPista !== 'fixa') {
       this.mundo = null;
@@ -2508,6 +2757,49 @@
       this.mundo = null;
       this.pista = null;
     }
+  };
+
+  RoboStormSimulator.prototype.getInfExtras = function () {
+    return Object.assign({}, this.infExtras || {});
+  };
+
+  RoboStormSimulator.prototype.setInfExtras = function (map, seed) {
+    this.infExtras = normInfExtras(map);
+    if (this.modoPista === 'infinita') {
+      this._regerarPista(seed);
+      this._atualizarViewW();
+      this.resetArena();
+    }
+    return this.getInfExtras();
+  };
+
+  RoboStormSimulator.prototype.toggleInfExtra = function (tipo) {
+    if (INF_EXTRA_KEYS.indexOf(tipo) === -1) return this.getInfExtras();
+    var next = normInfExtras(this.infExtras);
+    if (next[tipo]) {
+      delete next[tipo];
+      if (next.prioridade === tipo) delete next.prioridade;
+    } else {
+      next[tipo] = true;
+      next.prioridade = tipo;
+    }
+    return this.setInfExtras(next);
+  };
+
+  RoboStormSimulator.prototype.sortearMixInfinito = function () {
+    var pool = INF_EXTRA_KEYS.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    var qtd = 3 + Math.floor(Math.random() * 2);
+    var next = { prioridade: pool[0] };
+    for (var k = 0; k < qtd; k++) next[pool[k]] = true;
+    return this.setInfExtras(next);
+  };
+
+  RoboStormSimulator.prototype.limparInfExtras = function () {
+    return this.setInfExtras({});
   };
 
   RoboStormSimulator.prototype.setModoPista = function (modo, seed) {
@@ -2701,6 +2993,7 @@
       modoPista: this.modoPista || 'fixa',
       aleatoria: Boolean(this.pista || this.mundo),
       infinito: Boolean(this.mundo),
+      infExtras: this.mundo ? this.getInfExtras() : null,
       limites: this.mundo ? LIM_MUNDO_ROBO : null,
       seed: this.mundo ? this.mundo.seed : (this.pista ? this.pista.seed : null),
       waypoints: this.mundo ? null : (this.pista ? this.pista.waypoints : undefined),

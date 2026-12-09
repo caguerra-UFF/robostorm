@@ -415,6 +415,13 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-pista-btn[aria-pressed="true"]{border-color:var(--rs-accent);color:var(--tinta);background:rgba(255,90,31,.14)}
 .sim-pista-btn:disabled{opacity:.42;cursor:not-allowed}
 .sim-pista-btn[hidden]{display:none}
+.sim-inf-bar{flex-shrink:0;display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:3px 6px;background:var(--sup-2);border:1px solid var(--linha)}
+.sim-inf-bar[hidden]{display:none}
+.sim-inf-lbl{font:700 9.5px var(--mono);color:var(--fraca);text-transform:uppercase;margin-right:2px}
+.sim-inf-chip{height:22px;padding:0 7px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta-2);font:600 10px var(--mono);cursor:pointer;white-space:nowrap}
+.sim-inf-chip:hover{border-color:var(--fraca);color:var(--tinta)}
+.sim-inf-chip[aria-pressed="true"]{border-color:var(--rs-accent);color:#fff;background:rgba(255,90,31,.24)}
+.sim-inf-sep{width:1px;height:14px;background:var(--linha);margin:0 2px}
 .sim-editor{width:100%;flex:1;min-height:0;padding:8px 10px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:400 11.5px/1.42 var(--mono);tab-size:2;resize:none;scrollbar-width:thin}
 .sim-editor:focus{outline:none;border-color:var(--rs-accent)}
 .sim-editor-comentado{border-left:3px solid var(--rs-blue);color:var(--tinta-2)}
@@ -1096,6 +1103,21 @@ match /robostorm/{allPaths=**} {
           </select>
         </div>
 
+        <div class="sim-inf-bar" id="simInfBar" hidden role="toolbar" aria-label="Desafios aleatórios da pista infinita">
+          <span class="sim-inf-lbl">Incluir:</span>
+          <button type="button" class="sim-inf-chip" data-inf-extra="loop" aria-pressed="false" data-tip="Incluir loops / rotatórias na geração aleatória">↻ Loops</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="obst" aria-pressed="false" data-tip="Incluir blocos e cones aleatórios na pista">▦ Obstáculos</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="ramif" aria-pressed="false" data-tip="Incluir bifurcações e ramificações paralelas">⑂ Ramificações</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="labirinto" aria-pressed="false" data-tip="Incluir trechos com paredes alternadas tipo labirinto">▤ Labirinto</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="curva90" aria-pressed="false" data-tip="Incluir sequências de curvas fechadas em 90°">↱ Curvas 90°</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="falha" aria-pressed="false" data-tip="Incluir falhas / lacunas na faixa">⋯ Falhas</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="cruzamento" aria-pressed="false" data-tip="Incluir cruzamentos em + ou X">✕ Cruzamento</button>
+          <button type="button" class="sim-inf-chip" data-inf-extra="invertida" aria-pressed="false" data-tip="Incluir trechos com faixa branca sobre fundo escuro">◐ Invertida</button>
+          <span class="sim-inf-sep" aria-hidden="true"></span>
+          <button type="button" class="sim-inf-chip" id="simInfMix" data-tip="Sortear uma combinação aleatória de desafios">🎲 Mix</button>
+          <button type="button" class="sim-inf-chip" id="simInfReset" data-tip="Voltar ao traçado padrão da arena">↺ Padrão</button>
+        </div>
+
         <div class="sim-canvas-wrap" id="simCanvasWrap">
           <canvas class="sim-canvas" id="simCanvas"></canvas>
           <button type="button" class="sim-ico-btn sim-paisagem-btn" id="simPaisagemBtn" aria-label="Tela cheia em paisagem" data-tip="Tela cheia em paisagem">⛶</button>
@@ -1242,9 +1264,9 @@ match /robostorm/{allPaths=**} {
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261210a"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261210a"></script>
-<script src="assets/js/robo-lab.js?v=20261210a"></script>
+<script src="assets/js/robo-sim.js?v=20261210b"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261210b"></script>
+<script src="assets/js/robo-lab.js?v=20261210b"></script>
 
 <script>
 (function () {
@@ -3177,6 +3199,7 @@ match /robostorm/{allPaths=**} {
   var simNovaPistaBtn = document.getElementById('simNovaPista');
   var simCanvasWrap = document.getElementById('simCanvasWrap');
   var simPaisagemBtn = document.getElementById('simPaisagemBtn');
+  var simInfBar = document.getElementById('simInfBar');
   var simToolLockedSelectors = '[data-sim-tool="branco"],[data-sim-tool="preto"],[data-sim-tool="obstaculo"]';
   function syncPistaUI() {
     if (!simPistaBtn) return;
@@ -3198,6 +3221,16 @@ match /robostorm/{allPaths=**} {
     var info = (aleatOn || infEfetiva) && simInstance.getPistaInfo ? simInstance.getPistaInfo() : null;
     simNovaPistaBtn.setAttribute('data-tip', info ? ('Sortear outra pista (atual: ' + info.resumo + ' · semente ' + info.seed + ')') : 'Sortear outra pista');
     if (simCanvasWrap) simCanvasWrap.classList.toggle('modo-infinito', infEfetiva);
+    if (simInfBar) {
+      simInfBar.hidden = !infEfetiva;
+      var exMap = (simInstance && simInstance.getInfExtras) ? simInstance.getInfExtras() : {};
+      var isObstArena = preset === 'labirinto' || preset === 'slalom';
+      simInfBar.querySelectorAll('[data-inf-extra]').forEach(function (btn) {
+        var k = btn.getAttribute('data-inf-extra');
+        btn.hidden = isObstArena && (k === 'falha' || k === 'cruzamento');
+        btn.setAttribute('aria-pressed', exMap[k] ? 'true' : 'false');
+      });
+    }
     document.querySelectorAll(simToolLockedSelectors).forEach(function (b) {
       b.disabled = infEfetiva;
     });
@@ -3231,6 +3264,24 @@ match /robostorm/{allPaths=**} {
       if (!simInstance) return;
       simInstance.novaPista();
       syncPistaUI();
+    });
+  }
+  if (simInfBar) {
+    simInfBar.addEventListener('click', function (e) {
+      if (!simInstance) return;
+      var btn = e.target.closest('button');
+      if (!btn) return;
+      var extra = btn.getAttribute('data-inf-extra');
+      if (extra && simInstance.toggleInfExtra) {
+        simInstance.toggleInfExtra(extra);
+        syncPistaUI();
+      } else if (btn.id === 'simInfMix' && simInstance.sortearMixInfinito) {
+        simInstance.sortearMixInfinito();
+        syncPistaUI();
+      } else if (btn.id === 'simInfReset' && simInstance.limparInfExtras) {
+        simInstance.limparInfExtras();
+        syncPistaUI();
+      }
     });
   }
   if (simPaisagemBtn && simCanvasWrap) {
