@@ -4807,22 +4807,20 @@
       ctx.fillText(hudStr, vw - 24, 25);
 
       if (leadR.morto && !this.overlayRenderer) {
-        var boxW = 360;
-        var boxH = 74;
-        var bx = Math.round((vw - boxW) * 0.5);
-        var by = Math.round((ARENA_H - boxH) * 0.5);
-        ctx.fillStyle = 'rgba(8, 16, 28, 0.94)';
-        ctx.fillRect(bx, by, boxW, boxH);
+        var mortStr = 'FIM: ' + leadR.morto.toUpperCase() + ' · ' + fmtM(distPx);
+        ctx.font = '700 11px monospace';
+        var mortW = Math.ceil(ctx.measureText(mortStr).width) + 18;
+        var mx = vw - mortW - 14;
+        var my = 42;
+        ctx.fillStyle = 'rgba(8, 16, 28, 0.90)';
+        ctx.fillRect(mx, my, mortW, 24);
         ctx.strokeStyle = '#EF4444';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, boxW, boxH);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(mx, my, mortW, 24);
         ctx.fillStyle = '#FCA5A5';
-        ctx.font = '700 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('FIM DO PERCURSO: ' + leadR.morto.toUpperCase(), bx + boxW * 0.5, by + 25);
-        ctx.fillStyle = '#E2E8F0';
-        ctx.font = '600 12px monospace';
-        ctx.fillText('Distância: ' + fmtM(distPx) + ' · Recorde: ' + fmtM(recPx), bx + boxW * 0.5, by + 50);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mortStr, vw - 23, my + 12);
       }
       ctx.restore();
     }
