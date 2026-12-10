@@ -292,7 +292,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-serial-wrap.collapsed{flex:0 0 auto;min-height:0}
 .sim-serial-wrap.collapsed .sim-serial{display:none}
 .sim-sensor-manager.collapsed{flex:0 0 auto;min-height:0}
-.sim-sensor-manager.collapsed .sim-sensor-add,.sim-sensor-manager.collapsed .sim-sensor-list{display:none}
+.sim-sensor-manager.collapsed .sim-sensor-add,.sim-sensor-manager.collapsed .sim-sensor-preview,.sim-sensor-manager.collapsed .sim-sensor-list{display:none}
 .sim-sensor-mgr-head{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .sim-hover-tip{position:fixed;z-index:9999;pointer-events:none;padding:4px 8px;background:#07111e;color:#EEF4FC;border:1px solid var(--rs-accent);font:600 11px var(--mono);white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.55)}
 /* Oficina de Robô · Bancada CAD 3 Colunas (Opção C) */
@@ -387,9 +387,15 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 
 .sim-sensor-manager{padding:5px 6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px;flex:0.85 1 76px;min-height:68px;overflow:hidden}
 .sim-sensor-add{flex-shrink:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+.sim-sensor-preview{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:4px 6px;background:var(--bg);border:1px solid var(--linha)}
+.sim-sensor-preview img{width:46px;height:46px;flex-shrink:0;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:2px}
+.sim-sensor-preview-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sim-sensor-preview-meta strong{font:700 10.5px var(--mono);color:var(--tinta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sim-sensor-preview-meta span{font:500 9.5px/1.25 var(--mono);color:var(--fraca)}
 .sim-sensor-list{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
 .sim-sensor-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:4px;padding:3px 5px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta)}
-.sim-sensor-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-sensor-nome{display:flex;align-items:center;gap:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-sensor-thumb{width:18px;height:18px;object-fit:contain;background:#fff;border:1px solid var(--linha);flex-shrink:0}
 .sim-sensor-nome small{color:var(--rs-accent);font-weight:700}
 .sim-sensor-row select{height:21px;padding:0 3px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 10px var(--mono)}
 .sim-mini-btn{height:21px;padding:0 5px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);font:700 10px var(--mono);cursor:pointer}
@@ -1250,6 +1256,13 @@ match /robostorm/{allPaths=**} {
             <select class="sim-select" id="simAddSensorSelect" aria-label="Escolher sensor com gasto energético"></select>
             <button type="button" class="sim-btn-prim" id="simAddSensorBtn" style="height:26px;padding:0 8px" data-tip="Adicionar sensor ao robô">+ Sensor</button>
           </div>
+          <div class="sim-sensor-preview" id="simSensorPreview">
+            <img id="simSensorPreviewImg" alt="" />
+            <div class="sim-sensor-preview-meta">
+              <strong id="simSensorPreviewName"></strong>
+              <span id="simSensorPreviewDesc"></span>
+            </div>
+          </div>
           <div class="sim-sensor-list" id="simSensorList"></div>
         </div>
       </div>
@@ -1284,7 +1297,7 @@ match /robostorm/{allPaths=**} {
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261210d"></script>
+<script src="assets/js/robo-sim.js?v=20261210e"></script>
 <script src="assets/js/robo-ai-lab.js?v=20261210e"></script>
 <script src="assets/js/robo-lab.js?v=20261210b"></script>
 
@@ -2425,7 +2438,21 @@ match /robostorm/{allPaths=**} {
     simAddSensorSelectEl.innerHTML = catalog.SENSORS.map(function (s) {
       return '<option value="' + escHtml(s.id) + '">' + escHtml(s.nome + ' · ' + s.ma + ' mA') + '</option>';
     }).join('');
+    updateSensorPreview();
   }
+  function updateSensorPreview() {
+    var imgEl = document.getElementById('simSensorPreviewImg');
+    var nameEl = document.getElementById('simSensorPreviewName');
+    var descEl = document.getElementById('simSensorPreviewDesc');
+    if (!imgEl || !nameEl || !descEl || !simAddSensorSelectEl) return;
+    var spec = catalog.SENSORS.find(function (s) { return s.id === simAddSensorSelectEl.value; }) || catalog.SENSORS[0];
+    if (!spec) return;
+    imgEl.src = spec.img || '';
+    imgEl.alt = spec.nome;
+    nameEl.textContent = spec.nome + ' · ' + spec.ma + ' mA';
+    descEl.textContent = spec.desc || '';
+  }
+  if (simAddSensorSelectEl) simAddSensorSelectEl.addEventListener('change', updateSensorPreview);
   initCatalogDropdowns();
 
   function defaultPresetForCategory(catId) {
@@ -2486,7 +2513,7 @@ match /robostorm/{allPaths=**} {
         : '<span></span>';
 
       return '<div class="sim-sensor-row" data-sen-uid="' + escHtml(s.uid) + '">' +
-        '<span class="sim-sensor-nome" title="' + escHtml(spec.nome) + '">' + escHtml(spec.curto) + ' <small>' + spec.ma + 'mA</small></span>' +
+        '<span class="sim-sensor-nome" title="' + escHtml(spec.nome) + '">' + (spec.img ? '<img class="sim-sensor-thumb" src="' + escHtml(spec.img) + '" alt="' + escHtml(spec.curto) + '" />' : '') + '<span>' + escHtml(spec.curto) + '</span> <small>' + spec.ma + 'mA</small></span>' +
         '<select data-sen-pin="' + escHtml(s.uid) + '" title="Porta Arduino">' + pinOpts + '</select>' +
         '<select data-sen-mode="' + escHtml(s.uid) + '" title="Modo de leitura">' + modeOpts + '</select>' +
         angleHtml +

@@ -16,12 +16,12 @@
   // ==================== 0. CATÁLOGOS DE HARDWARE & ENERGIA ====================
 
   var SENSORS_LIST = [
-    { id: 'tcrt5000', nome: 'IR TCRT5000 (Linha/Borda)', curto: 'IR', ma: 15, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#0EA5E9' },
-    { id: 'qtr1a', nome: 'IR QTR-1A Alta Resp.', curto: 'QTR', ma: 17, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#38BDF8' },
-    { id: 'hcsr04', nome: 'Ultrassom HC-SR04', curto: 'US', ma: 15, kind: 'dist', maxCm: 165, coneRad: 0.22, modes: ['pulse', 'analog', 'digital'], defaultMode: 'pulse', hasAngle: true, color: '#22D3EE' },
-    { id: 'vl53l0x', nome: 'Laser ToF VL53L0X', curto: 'ToF', ma: 19, kind: 'dist', maxCm: 200, coneRad: 0.06, modes: ['analog', 'digital', 'pulse'], defaultMode: 'analog', hasAngle: true, color: '#A855F7' },
-    { id: 'e18d80', nome: 'IR Obstáculo E18-D80NK', curto: 'OBS', ma: 25, kind: 'prox', triggerCm: 35, coneRad: 0.10, modes: ['digital', 'analog'], defaultMode: 'digital', hasAngle: true, color: '#F59E0B' },
-    { id: 'bumper', nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981' }
+    { id: 'tcrt5000', nome: 'IR TCRT5000 (Linha/Borda)', curto: 'IR', ma: 15, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#0EA5E9', img: 'assets/img/sensores/tcrt5000.jpg', desc: 'Seguidor de linha/borda IR · 2–15 mm' },
+    { id: 'qtr1a', nome: 'IR QTR-1A Alta Resp.', curto: 'QTR', ma: 17, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#38BDF8', img: 'assets/img/sensores/qtr1a.jpg', desc: 'IR analógico compacto de alta resposta' },
+    { id: 'hcsr04', nome: 'Ultrassom HC-SR04', curto: 'US', ma: 15, kind: 'dist', maxCm: 165, coneRad: 0.22, modes: ['pulse', 'analog', 'digital'], defaultMode: 'pulse', hasAngle: true, color: '#22D3EE', img: 'assets/img/sensores/hcsr04.jpg', desc: 'Ultrassom 2 olhos · alcance 2–165 cm' },
+    { id: 'vl53l0x', nome: 'Laser ToF VL53L0X', curto: 'ToF', ma: 19, kind: 'dist', maxCm: 200, coneRad: 0.06, modes: ['analog', 'digital', 'pulse'], defaultMode: 'analog', hasAngle: true, color: '#A855F7', img: 'assets/img/sensores/vl53l0x.jpg', desc: 'Laser Time-of-Flight · feixe fino até 200 cm' },
+    { id: 'e18d80', nome: 'IR Obstáculo E18-D80NK', curto: 'OBS', ma: 25, kind: 'prox', triggerCm: 35, coneRad: 0.10, modes: ['digital', 'analog'], defaultMode: 'digital', hasAngle: true, color: '#F59E0B', img: 'assets/img/sensores/e18d80.jpg', desc: 'Tubo IR ajustável p/ obstáculos · até 35 cm' },
+    { id: 'bumper', nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981', img: 'assets/img/sensores/bumper.jpg', desc: 'Chave mecânica com haste de contato' }
   ];
 
   var MOTORS_LIST = [
@@ -5001,19 +5001,22 @@
       ctx.lineTo(pt.x, pt.y);
       ctx.stroke();
 
-      // Directional arrow on X-ray for US/ToF/OBS
+      // Directional arrow / laser ray on X-ray for US/ToF/OBS
       if (spec.hasAngle) {
         var angRad = -Math.PI / 2 + ((sen.angleDeg || 0) * Math.PI) / 180;
+        ctx.save();
         ctx.strokeStyle = spec.color;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = spec.id === 'vl53l0x' ? 1.4 : 1.7;
+        if (spec.id === 'vl53l0x') ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(pt.x, pt.y);
-        ctx.lineTo(pt.x + Math.cos(angRad) * 22, pt.y + Math.sin(angRad) * 22);
+        ctx.lineTo(pt.x + Math.cos(angRad) * (spec.id === 'vl53l0x' ? 28 : 22), pt.y + Math.sin(angRad) * (spec.id === 'vl53l0x' ? 28 : 22));
         ctx.stroke();
+        ctx.restore();
       }
     }
 
-    // Sensor handles
+    // Sensor handles (distinct hardware silhouettes per sensor type)
     for (var j = 0; j < r.sensors.length; j++) {
       var sItem = r.sensors[j];
       var sSpec = SENSORS_BY_ID[sItem.typeId] || SENSORS_LIST[0];
@@ -5021,30 +5024,103 @@
       var sHot = this.xrayDragUid === sItem.uid || this.xrayHoverUid === sItem.uid;
       var active = sSpec.kind === 'ir' ? (sItem.lastAnalog < 500) : (sSpec.kind === 'dist' ? sItem.lastCm <= 30 : sItem.lastDigital === 1);
       var rad = sHot ? 14 : 12;
+      var fillCor = active ? sSpec.color : '#0f1c2e';
+      var strokeCor = sHot ? '#FF5A1F' : (active ? '#ffffff' : sSpec.color);
+      var rot = sSpec.hasAngle ? ((sItem.angleDeg || 0) * Math.PI) / 180 : 0;
 
+      ctx.save();
+      ctx.translate(sPt.x, sPt.y);
       if (active) {
         ctx.beginPath();
-        ctx.arc(sPt.x, sPt.y, rad + 4, 0, Math.PI * 2);
+        ctx.arc(0, 0, rad + 5, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
         ctx.fill();
       }
-
-      ctx.beginPath();
-      ctx.arc(sPt.x, sPt.y, rad, 0, Math.PI * 2);
-      ctx.fillStyle = active ? sSpec.color : '#0f1c2e';
-      ctx.fill();
       ctx.lineWidth = sHot ? 2.4 : 1.7;
-      ctx.strokeStyle = sHot ? '#FF5A1F' : (active ? '#ffffff' : sSpec.color);
-      ctx.stroke();
+      ctx.fillStyle = fillCor;
+      ctx.strokeStyle = strokeCor;
 
+      if (sSpec.id === 'hcsr04') {
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.fillRect(-15, -7, 30, 14);
+        ctx.strokeRect(-15, -7, 30, 14);
+        // Two metallic ultrasonic transducer eyes on the front (-y)
+        ctx.fillStyle = '#09111d';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.2;
+        [-8, 8].forEach(function (ex) {
+          ctx.beginPath();
+          ctx.arc(ex, -8, 4.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      } else if (sSpec.id === 'vl53l0x') {
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.moveTo(0, -13);
+        ctx.lineTo(13, 0);
+        ctx.lineTo(0, 13);
+        ctx.lineTo(-13, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#E879F9';
+        ctx.beginPath();
+        ctx.arc(0, -7, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (sSpec.id === 'e18d80') {
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.fillRect(-6, -11, 12, 22);
+        ctx.strokeRect(-6, -11, 12, 22);
+        ctx.fillStyle = active ? '#FEF08A' : '#F59E0B';
+        ctx.fillRect(-5, -13, 10, 4);
+        ctx.restore();
+      } else if (sSpec.id === 'bumper') {
+        ctx.fillRect(-10, -5, 20, 11);
+        ctx.strokeRect(-10, -5, 20, 11);
+        ctx.strokeStyle = '#6EE7B7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-10, -7);
+        ctx.lineTo(11, -12);
+        ctx.stroke();
+      } else if (sSpec.id === 'qtr1a') {
+        ctx.fillRect(-10, -10, 20, 20);
+        ctx.strokeRect(-10, -10, 20, 20);
+        ctx.fillStyle = '#7DD3FC';
+        ctx.fillRect(-5, -8, 3.5, 3.5);
+        ctx.fillRect(1.5, -8, 3.5, 3.5);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Twin IR emitter/receiver diodes at top
+        ctx.fillStyle = '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(-3.5, -9, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#07111e';
+        ctx.beginPath();
+        ctx.arc(3.5, -9, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Upright pin + short type label
       ctx.fillStyle = '#ffffff';
       ctx.font = '700 8.5px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(sItem.pin, sPt.x, sPt.y - 3);
+      ctx.fillText(sItem.pin, 0, -2.5);
       ctx.font = '600 7px monospace';
       ctx.fillStyle = active ? '#ffffff' : '#cbd5e1';
-      ctx.fillText(sSpec.curto, sPt.x, sPt.y + 5.5);
+      ctx.fillText(sSpec.curto, 0, 5.5);
+      ctx.restore();
     }
 
     ctx.restore();
