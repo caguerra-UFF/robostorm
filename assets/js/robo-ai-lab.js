@@ -248,16 +248,22 @@
   function mutateSensorSpecs(baseSensors, mutRate, mutStrength) {
     var cloned = cloneSensorSpecs(baseSensors);
     if (!cloned.length) return cloned;
-    var fwdDelta = (Math.random() * 2 - 1) * 10 * (mutStrength || 0.35);
-    var spreadMult = 1 + (Math.random() * 2 - 1) * 0.45 * (mutStrength || 0.35);
-    var angDelta = (Math.random() * 2 - 1) * 14 * (mutStrength || 0.35);
-    cloned.forEach(function (s) {
-      if (Math.random() < mutRate || cloned.length <= 4) {
-        s.fwd = Math.round(clamp(s.fwd + fwdDelta, 10, 34) * 10) / 10;
-        s.lat = Math.round(clamp(s.lat * spreadMult, -28, 28) * 10) / 10;
+    var ms = mutStrength || 0.35;
+    var fwdDelta = (Math.random() * 2 - 1) * 9 * ms;
+    var spreadMult = 1 + (Math.random() * 2 - 1) * 0.42 * ms;
+    var angDelta = (Math.random() * 2 - 1) * 14 * ms;
+    // Pequena quebra intencional de simetria para testar layouts IR não espelhados
+    var forceAsym = Math.random() < 0.55;
+    var asymTargetIdx = forceAsym ? Math.floor(Math.random() * cloned.length) : -1;
+    cloned.forEach(function (s, idx) {
+      if (Math.random() < mutRate || cloned.length <= 4 || idx === asymTargetIdx) {
+        var indivFwd = (Math.random() * 2 - 1) * 4.5 * ms;
+        var indivLat = (Math.random() * 2 - 1) * 4.5 * ms + (idx === asymTargetIdx ? ((Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 2.5)) : 0);
+        s.fwd = Math.round(clamp(s.fwd + fwdDelta + indivFwd, 10, 34) * 10) / 10;
+        s.lat = Math.round(clamp(s.lat * spreadMult + indivLat, -28, 28) * 10) / 10;
         if (Math.abs(s.angleDeg || 0) > 5) {
           var sign = s.angleDeg < 0 ? -1 : 1;
-          var mag = clamp(Math.abs(s.angleDeg) + angDelta, 32, 76);
+          var mag = clamp(Math.abs(s.angleDeg) + angDelta + (Math.random() * 2 - 1) * 6 * ms, 32, 76);
           s.angleDeg = Math.round(sign * mag);
         }
       }
@@ -334,7 +340,7 @@
 
   var GENOME_SPECS = {
     line: [
-      { k: 'velBase', min: 110, max: 235, def: 175 },
+      { k: 'velBase', min: 110, max: 255, def: 175 },
       { k: 'kp', min: 75, max: 295, def: 185 },
       { k: 'kd', min: 0, max: 180, def: 55 },
       { k: 'velPivoFrente', min: 115, max: 245, def: 175 },
@@ -345,7 +351,8 @@
       { k: 'evadeGiroMs', min: 180, max: 480, def: 300 },
       { k: 'evadeSaidaMs', min: 260, max: 850, def: 500 },
       { k: 'evadePassoMs', min: 420, max: 1450, def: 820 },
-      { k: 'evadeLado', min: -1, max: 1, def: 1 }
+      { k: 'evadeLado', min: -1, max: 1, def: 1 },
+      { k: 'bifLado', min: -1, max: 1, def: 1 }
     ],
     maze: [
       { k: 'velBase', min: 145, max: 225, def: 185 },
@@ -477,11 +484,15 @@
     var vE = 0, vD = 0;
     if (g._kind === 'line') {
       if (agent._evadeCooldownMs > 0) agent._evadeCooldownMs -= dtMs;
-      var ativos = 0, somaPesos = 0;
+      var ativos = 0, somaPesos = 0, hasLeft = false, hasCenter = false, hasRight = false;
       for (var k = 0; k < irList.length; k++) {
         if (irList[k].val > g.limite) {
           ativos++;
-          somaPesos += clamp(irList[k].lat / (maxAbsLat || 16), -1, 1) * 100;
+          var irLat = irList[k].lat || 0;
+          if (irLat < -4) hasLeft = true;
+          else if (irLat > 4) hasRight = true;
+          else hasCenter = true;
+          somaPesos += clamp(irLat / (maxAbsLat || 16), -1, 1) * 100;
         }
       }
       if (useDist && distCm > 0 && distCm < (g.distObsCm || 22) && !agent._evadeStep && (agent._evadeCooldownMs || 0) <= 0) {
@@ -531,7 +542,9 @@
       if (ativos > 0) {
         agent._emGap = false;
         agent._lostMs = 0;
-        var err = somaPesos / ativos;
+        var err = (hasLeft && hasRight && !hasCenter)
+          ? (((g.bifLado !== undefined ? g.bifLado : 1) >= 0 ? 1 : -1) * 55)
+          : (somaPesos / ativos);
         if (Math.abs(err) >= 5) agent._ultimoLado = err > 0 ? 1 : -1;
         var deriv = err - (agent._prevErr || 0);
         agent._prevErr = err;
@@ -740,6 +753,7 @@
       hw.irPins.forEach(function (s) { if (Math.abs(s.lat || 0) > maxLat) maxLat = Math.abs(s.lat || 0); });
       var pinArr = hw.irPins.map(function (s) { return s.pin; });
       var wArr = hw.irPins.map(function (s) { return Math.round(clamp((s.lat || 0) / (maxLat || 16), -1, 1) * 100); });
+      var bifDir = (g.bifLado !== undefined ? g.bifLado : 1) >= 0 ? 1 : -1;
       lines.push(
         'int velBase = ' + g.velBase + ';',
         'int kp = ' + g.kp + ';',
@@ -748,6 +762,7 @@
         'int velPivoRe = ' + g.velPivoRe + ';',
         'int tempoGapMs = ' + g.tempoGapMs + ';',
         'int limite = ' + g.limite + ';',
+        'int bifLado = ' + bifDir + ';',
         'int ultimoLado = 1;',
         'int erroAnterior = 0;',
         'unsigned long semLinhaDesde = 0;',
@@ -782,14 +797,16 @@
           '  }'
         );
       }
-      lines.push('  int ativos = 0;', '  int soma = 0;');
+      lines.push('  int ativos = 0, temEsq = 0, temCen = 0, temDir = 0;', '  int soma = 0;');
       for (var ri = 0; ri < pinArr.length; ri++) {
-        lines.push('  if (analogRead(' + pinArr[ri] + ') > limite) { soma += ' + wArr[ri] + '; ativos++; }');
+        var latRi = hw.irPins[ri] ? (hw.irPins[ri].lat || 0) : 0;
+        var sideFlag = latRi < -4 ? ' temEsq = 1;' : (latRi > 4 ? ' temDir = 1;' : ' temCen = 1;');
+        lines.push('  if (analogRead(' + pinArr[ri] + ') > limite) { soma += ' + wArr[ri] + '; ativos++;' + sideFlag + ' }');
       }
       lines.push(
         '  if (ativos > 0) {',
         '    emGap = 0;',
-        '    int erro = soma / ativos;',
+        '    int erro = (temEsq && temDir && !temCen) ? (bifLado * 55) : (soma / ativos);',
         '    if (abs(erro) >= 5) ultimoLado = erro > 0 ? 1 : -1;',
         '    int deriv = erro - erroAnterior;',
         '    erroAnterior = erro;',
@@ -1798,6 +1815,7 @@
     for (var t = 0; t < ticks; t++) {
       await passoKernel(lote, dtSec, env, preset);
       if (lote.every(function (a) { return a.aborted; })) break;
+      if (t > 0 && t % 120 === 0) await new Promise(function (r) { setTimeout(r, 0); });
     }
     lote.forEach(function (a) { a.aborted = true; });
   }
@@ -2397,6 +2415,7 @@
       liveTickHandle: 0,
       liveAgents: [],
       liveTickIdx: 0,
+      infHorizonTicks: 2000,
       stagnantGens: 0,
       duelActive: false,
       duelRafId: 0,
@@ -2772,6 +2791,7 @@
       var fr = getFreedom();
       var isHybridMode = (fr.logic !== false);
       if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
+      var runTicks = env.infinito ? (state.infHorizonTicks || 2000) : (isHybridMode ? 700 : 210);
       var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
         evolveCode: evolveSource,
         popCount: popCount,
@@ -2782,13 +2802,17 @@
         env: env,
         speedPx: hwStats.speedPx,
         axleFwd: hwStats.axleFwd,
-        ticks: isHybridMode ? 700 : 210,
+        ticks: runTicks,
         freedom: fr,
         hybridMode: isHybridMode,
         elitePool: state.elitePool,
         eliteSensors: state.bestSensors,
         eliteDriveId: state.bestDriveId
       });
+
+      if (env.infinito && res.ok && res.bestAgent && !res.bestAgent.morto) {
+        state.infHorizonTicks = Math.min(15000, Math.round((state.infHorizonTicks || 2000) * 1.6));
+      }
 
       state.baseScore = res.baseScore;
       state.causas = res.causas;
@@ -3038,7 +3062,9 @@
 
         var fr = getFreedom();
         isHybridGen = (fr.logic !== false);
-        liveMaxTicks = isHybridGen ? 700 : 210;
+        liveMaxTicks = env.infinito
+          ? (kind === 'live' ? Infinity : (state.infHorizonTicks || 2000))
+          : (isHybridGen ? 700 : 210);
         if (!cfg.stepsPerFrame) {
           state.liveStepsPerFrame = isHybridGen ? (kind === 'turbo5' ? 24 : 10) : (kind === 'turbo5' ? 8 : 3);
         }
@@ -3124,11 +3150,27 @@
 
         sim._drawFrame();
 
+        if (env.infinito && !Number.isFinite(liveMaxTicks)) {
+          var liveTop = lote[0];
+          for (var li = 1; li < lote.length; li++) {
+            if (lote[li] && lote[li].score > liveTop.score) liveTop = lote[li];
+          }
+          if (liveTop && Math.round(liveTop.score) > state.bestScore) {
+            state.bestScore = Math.round(liveTop.score);
+            if (ui.kpiBest) ui.kpiBest.textContent = state.bestScore + ' pts';
+          }
+        }
+
         if (state.liveTickIdx >= liveMaxTicks) {
+          var survivedHorizon = env.infinito && Number.isFinite(liveMaxTicks) && lote.some(function (ag) { return !ag.morto; });
+          if (survivedHorizon) {
+            state.infHorizonTicks = Math.min(15000, Math.round((state.infHorizonTicks || 2000) * 1.6));
+          }
           lote.forEach(function (ag) { ag.aborted = true; });
           // Cenários extras (desvio de motor para o outro lado...) rodam sem desenhar; nota = média.
+          var extraTicks = Number.isFinite(liveMaxTicks) ? liveMaxTicks : Math.max(2000, state.liveTickIdx);
           if (liveEps.length > 1 && liveCtx) {
-            await episodiosExtras(lote, liveEps.slice(1), liveCtx, liveMaxTicks, 0.04, env.preset);
+            await episodiosExtras(lote, liveEps.slice(1), liveCtx, extraTicks, 0.04, env.preset);
             if (!state.liveMode || state.liveAgents !== lote) return;
           }
           var bAg = lote[0];
@@ -4101,6 +4143,7 @@
       stopLiveSwarm();
       state.generation = 1;
       state.stagnantGens = 0;
+      state.infHorizonTicks = 2000;
       state.baseScore = 0;
       state.bestScore = 0;
       state.baseCodeSnapshot = '';
@@ -4178,6 +4221,7 @@
         state.wpTotal = 0;
         state.bestScore = 0;
         state.stagnantGens = 0;
+        state.infHorizonTicks = 2000;
         state.history = [];
         if (state.liveMode && restartLiveOnPresetChange) {
           restartLiveOnPresetChange();

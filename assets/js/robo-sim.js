@@ -1627,7 +1627,7 @@
         var dd = Math.hypot(dx, dy);
         if (dd < 0.01) return;
         cs += dd;
-        segGap.push(Boolean(gap));
+        segGap.push(gap === 'salto' ? 'salto' : Boolean(gap));
       }
       vx.push(x); vy.push(y); vs.push(cs);
       cx = x; cy = y;
@@ -1713,23 +1713,46 @@
     }
     function pecaLoop(nivel) {
       centralizarSeBorda(nivel);
-      reta(35);
-      var maxR = Math.max(46, Math.min(cy - 92, ARENA_H - 92 - cy, 74));
-      var R = sortear(rng, 46, maxR);
-      var cxR = cx + R, cyR = cy, sBase = cs;
-      var topoPrincipal = rng() < 0.5 ? -1 : 1;
-      var altPts = [[cx, cy, sBase]];
-      var n = 20;
-      for (var k = 1; k <= n; k++) {
-        var ang = Math.PI * (1 - k / n);
-        var px = cxR - R * Math.cos(ang);
-        var pyMain = cyR + topoPrincipal * R * Math.sin(ang);
-        var pyAlt = cyR - topoPrincipal * R * Math.sin(ang);
-        addV(px, pyMain);
-        altPts.push([px, pyAlt, sBase + (k / n) * Math.PI * R]);
+      reta(72);
+      var x0 = cx, y0 = cy, sBase = cs;
+      var sg = y0 > ARENA_H / 2 ? -1 : 1;
+      var space = sg < 0 ? (y0 - 78) : (ARENA_H - 78 - y0);
+      var Rx = sortear(rng, 60, 74);
+      var Ry = sortear(rng, 40, Math.max(42, Math.min(58, space / 1.95)));
+      var jx = sortear(rng, -8, 10), jy = sortear(rng, -7, 7);
+      var xCross = x0 - sortear(rng, 20, 30);
+      var xEnd = x0 + sortear(rng, 88, 104);
+      var ctrl = [
+        [x0 - 42, y0],
+        [x0, y0],
+        [x0 + Rx * 0.94 + jx * 0.4, y0 + sg * Ry * 0.86 + jy],
+        [x0 + Rx * 0.16 + jx, y0 + sg * Ry * 1.86],
+        [x0 - Rx * 0.72, y0 + sg * Ry * 0.92 - jy * 0.5],
+        [xCross, y0],
+        [x0 + sortear(rng, 18, 30), y0 - sg * Ry * sortear(rng, 0.76, 0.94)],
+        [xEnd, y0],
+        [xEnd + 44, y0]
+      ];
+      var loopPts = [[x0, y0, sBase]];
+      var prevX = x0, prevY = y0, sAcc = 0;
+      for (var i = 1; i < ctrl.length - 2; i++) {
+        var p0 = ctrl[i - 1], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[i + 2];
+        var segN = 8;
+        for (var k = 1; k <= segN; k++) {
+          var t = k / segN, t2 = t * t, t3 = t2 * t;
+          var px = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+          var py = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+          py = clamp(py, 68, ARENA_H - 68);
+          sAcc += Math.hypot(px - prevX, py - prevY);
+          loopPts.push([px, py, sBase + sAcc]);
+          prevX = px; prevY = py;
+        }
       }
-      addExtraPoly(altPts);
-      reta(55);
+      addExtraPoly(loopPts);
+      addV(prevX, prevY, 'salto');
+      cs = sBase + sAcc;
+      vs[vs.length - 1] = cs;
+      reta(50);
     }
     function pecaRamif(nivel) {
       centralizarSeBorda(nivel);
@@ -2065,7 +2088,10 @@
       return zonas[Math.max(0, i)];
     }
 
-    function pertoExtra(x, y, maxR2) {
+    function pertoExtra(x, y, maxR2, sRef, saltoMax) {
+      var melhor = null, melhorScore = Infinity;
+      var temRef = sRef !== undefined && sRef !== null;
+      var jumpLim = Math.min(saltoMax || 90, 120);
       for (var ei = 0; ei < extras.length; ei++) {
         var ex = extras[ei];
         if (ex.x1 < x - 45 || ex.x0 > x + 45) continue;
@@ -2077,11 +2103,16 @@
           var rx = x - (ax + t * dx), ry = y - (ay + t * dy), d2 = rx * rx + ry * ry;
           if (d2 <= maxR2) {
             var s0 = pts[pi][2] || 0, s1 = pts[pi + 1][2] || s0;
-            return { s: s0 + t * (s1 - s0), d2: d2 };
+            var candS = s0 + t * (s1 - s0);
+            var pen = (temRef && candS > sRef + jumpLim) ? 1000 : 0;
+            if (d2 + pen < melhorScore) {
+              melhorScore = d2 + pen;
+              melhor = { s: candS, d2: d2 };
+            }
           }
         }
       }
-      return null;
+      return melhor;
     }
 
     function lumLinha(x, y) {
@@ -2123,11 +2154,12 @@
     }
 
     // Ponto da linha central mais próximo (raio 40): { s, d } ou null.
-    function maisProximo(x, y) {
+    function maisProximo(x, y, sRef) {
       garantirAte(x + 60);
       var n = vx.length, melhor = null, melhorD2 = 1600;
       var i = Math.max(0, buscaPrimeiro(vx, x - 40) - 1);
       for (; i < n - 1 && vx[i] <= x + 40; i++) {
+        if (segGap[i] === 'salto') continue;
         var ax = vx[i], ay = vy[i], bx = vx[i + 1], by = vy[i + 1];
         var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
         var t = L2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1) : 0;
@@ -2135,7 +2167,7 @@
         if (d2 < melhorD2) { melhorD2 = d2; melhor = vs[i] + t * (vs[i + 1] - vs[i]); }
       }
       if (extras.length) {
-        var hitEx = pertoExtra(x, y, melhorD2);
+        var hitEx = pertoExtra(x, y, melhorD2, sRef, m.saltoMax);
         if (hitEx) { melhorD2 = hitEx.d2; melhor = hitEx.s; }
       }
       return melhor === null ? null : { s: melhor, d: Math.sqrt(melhorD2) };
@@ -2154,9 +2186,9 @@
     };
     m.nivelEm = function (x) { return zonaEm(x).nivel; };
     m.zonaEm = zonaEm;
-    m.progresso = function (x, y) {
+    m.progresso = function (x, y, sRef) {
       if (!linha) return { s: x, d: 0, fora: y < FAIXA_TOPO || y > FAIXA_BASE };
-      var p = maisProximo(x, y);
+      var p = maisProximo(x, y, sRef);
       return p ? { s: p.s, d: p.d, fora: p.d > 28 } : { s: null, d: 99, fora: true };
     };
     m.obstaculosEntre = function (x0, x1) {
@@ -2319,7 +2351,7 @@
   // Regra de fim de percurso, igual na arena e no treino.
   // est: estado do robô (comece com {}). Retorna { ganho (px de avanço), morte (motivo ou null) }.
   function passoRegraInfinita(m, est, x, y, dt, colidiu) {
-    var p = m.progresso(x, y);
+    var p = m.progresso(x, y, est && est.max);
     if (est.max === undefined) {
       var s0 = p.s !== null ? p.s : x;
       est.ini = est.max = est.marco = s0;
