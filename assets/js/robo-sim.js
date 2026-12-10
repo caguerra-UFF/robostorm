@@ -1540,7 +1540,7 @@
     return [['reta', 2, 1], ['s', 3, 1], ['onda', 2, 2]];
   }
 
-  var INF_EXTRA_KEYS = ['loop', 'obst', 'ramif', 'labirinto', 'curva90', 'falha', 'cruzamento', 'invertida'];
+  var INF_EXTRA_KEYS = ['loop', 'obst', 'ramif', 'labirinto', 'curva90', 'falha', 'cruzamento', 'invertida', 'verde', 'rampa', 'beco', 'gargalo', 'sombra'];
   function normInfExtras(raw) {
     var out = {};
     if (!raw || typeof raw !== 'object') return out;
@@ -1565,11 +1565,15 @@
     var rng = rngPista(seed);
     var linha = /^segue-linha|^resgate$/.test(preset || '');
     var exCfg = normInfExtras(extrasOpts);
-    var exAtivos = INF_EXTRA_KEYS.filter(function (k) { return Boolean(exCfg[k]); });
+    var exAtivos = INF_EXTRA_KEYS.filter(function (k) {
+      if (!exCfg[k]) return false;
+      if (!linha && (k === 'falha' || k === 'cruzamento' || k === 'verde' || k === 'sombra')) return false;
+      return true;
+    });
     var filaPrior = [];
-    if (exCfg.prioridade) filaPrior.push(exCfg.prioridade);
+    if (exCfg.prioridade && exAtivos.indexOf(exCfg.prioridade) !== -1) filaPrior.push(exCfg.prioridade);
     for (var pei = 0; pei < exAtivos.length; pei++) {
-      if (exAtivos[pei] !== exCfg.prioridade && filaPrior.length < 3) filaPrior.push(exAtivos[pei]);
+      if (exAtivos[pei] !== exCfg.prioridade && filaPrior.length < 5) filaPrior.push(exAtivos[pei]);
     }
     var m = {
       tipo: linha ? 'linha' : 'obstaculos',
@@ -1583,6 +1587,9 @@
     var vx = [], vy = [], vs = [], segGap = []; // polilinha central (x nunca decresce); segGap[i]: segmento i..i+1 é falha
     var extras = [];                             // polilinhas auxiliares: { x0, x1, pts: [[x,y,s], ...] }
     var invZonas = [];                           // trechos de faixa invertida: { x0, x1 }
+    var verdes = [];                             // marcadores verdes OBR antes de interseções: { x, y, w, h }
+    var rampas = [];                             // trechos com atrito variável / desvio lateral: { x0, x1, multVel, desvioOmega }
+    var sombras = [];                            // manchas de sombra IR ao lado da faixa: { x, y, rx, ry, lum }
     var obst = [], obstX = [];                   // obstáculos ordenados por x
     var zonas = [], zonasX = [];
     var fronteira = 0;
@@ -1785,6 +1792,96 @@
       invZonas.push({ x0: xi0, x1: cx });
       reta(35);
     }
+    function pecaVerde(nivel) {
+      centralizarSeBorda(nivel);
+      reta(55);
+      var x0 = cx, y0 = cy, sBase = cs;
+      var sg = y0 < 170 ? 1 : (y0 > ARENA_H - 170 ? -1 : (rng() < 0.5 ? -1 : 1));
+      // Quadrado verde OBR antes da bifurcação, no lado da curva obrigatória
+      verdes.push({ x: x0 - 24, y: y0 + sg * 17 - 9, w: 18, h: 18 });
+      var dy = sg * sortear(rng, 58, 76);
+      var L = 110, n = 18;
+      var altPts = [[x0, y0, sBase]];
+      for (var k = 1; k <= n; k++) {
+        var t = k / n;
+        addV(x0 + L * t, y0 + dy * (1 - Math.cos(Math.PI * t)) / 2);
+        if (k <= 12) {
+          var td = k / 12;
+          altPts.push([x0 + 78 * td, y0 - sg * 22 * td, sBase + 78 * td]);
+        }
+      }
+      addExtraPoly(altPts);
+      reta(45);
+    }
+    function pecaRampa(nivel) {
+      reta(30);
+      var rx0 = cx;
+      if (rng() < 0.65) reta(225);
+      else curvaS(Math.min(3, nivel));
+      var rx1 = cx;
+      var dir = rng() < 0.5 ? -1 : 1;
+      rampas.push({
+        x0: rx0,
+        x1: rx1,
+        multVel: 0.62,
+        desvioOmega: dir * Math.min(0.28, 0.14 + (nivel || 1) * 0.025)
+      });
+      reta(30);
+    }
+    function pecaBeco(nivel) {
+      centralizarSeBorda(nivel);
+      reta(45);
+      var x0 = cx, y0 = cy, sBase = cs;
+      var sg = y0 < 185 ? 1 : (y0 > ARENA_H - 185 ? -1 : (rng() < 0.5 ? -1 : 1));
+      var dyMain = sg * sortear(rng, 68, 86);
+      var dyBeco = -sg * sortear(rng, 58, 74);
+      var L = 125, n = 20;
+      var becoPts = [[x0, y0, sBase]];
+      for (var k = 1; k <= n; k++) {
+        var t = k / n;
+        addV(x0 + L * t, y0 + dyMain * (1 - Math.cos(Math.PI * t)) / 2);
+        becoPts.push([x0 + (L - 10) * t, y0 + dyBeco * (1 - Math.cos(Math.PI * t)) / 2, sBase + (L - 10) * t]);
+      }
+      addExtraPoly(becoPts);
+      var endPt = becoPts[becoPts.length - 1];
+      pushObst({ x: endPt[0] + 18, y: clamp(endPt[1], 74, ARENA_H - 74), w: 26, h: 26, label: 'Beco' });
+      reta(70);
+    }
+    function pecaGargalo(nivel) {
+      centralizarSeBorda(nivel);
+      reta(35);
+      var gx0 = cx + 25;
+      var gy = clamp(cy, 150, ARENA_H - 150);
+      reta(250);
+      var aberturas = [166, 128, Math.max(94, 102 - Math.min(8, (nivel || 1) * 2))];
+      for (var p = 0; p < aberturas.length; p++) {
+        var wx = gx0 + p * 86;
+        var ab = aberturas[p];
+        var hTop = Math.max(26, gy - ab / 2);
+        var yBot = Math.min(ARENA_H - 26, gy + ab / 2);
+        pushObst({ x: wx, y: hTop / 2, w: 22, h: hTop, label: '' });
+        pushObst({ x: wx, y: (yBot + ARENA_H) / 2, w: 22, h: ARENA_H - yBot, label: '' });
+      }
+      reta(40);
+    }
+    function pecaSombra(nivel) {
+      reta(30);
+      var nPatches = 5;
+      var xStep = 44;
+      for (var k = 0; k < nPatches; k++) {
+        reta(k === 0 ? 35 : xStep);
+        var side = (k % 2 === 0 ? 1 : -1);
+        var sy = clamp(cy + side * sortear(rng, 19, 34), 60, ARENA_H - 60);
+        sombras.push({
+          x: cx,
+          y: sy,
+          rx: sortear(rng, 20, 32),
+          ry: sortear(rng, 11, 17),
+          lum: 0.56
+        });
+      }
+      reta(35);
+    }
     function executarEscolhaLinha(escolha, nivel) {
       if (escolha === 'reta') reta(Math.max(70, sortear(rng, 140, 320) * (1 - 0.07 * (nivel - 1))));
       else if (escolha === 's') curvaS(nivel);
@@ -1801,6 +1898,11 @@
       else if (escolha === 'labirinto') pecaLabirintoLinha(nivel);
       else if (escolha === 'cruzamento') pecaCruzamento();
       else if (escolha === 'invertida') pecaInvertida(nivel);
+      else if (escolha === 'verde') pecaVerde(nivel);
+      else if (escolha === 'rampa') pecaRampa(nivel);
+      else if (escolha === 'beco') pecaBeco(nivel);
+      else if (escolha === 'gargalo') pecaGargalo(nivel);
+      else if (escolha === 'sombra') pecaSombra(nivel);
     }
     function proximaPecaLinha() {
       var nivel = Math.min(NIVEL_MAX, 1 + Math.floor(cs / NIVEL_PX));
@@ -1854,6 +1956,30 @@
           return;
         } else if (ex === 'invertida') {
           invZonas.push({ x0: colX - 20, x1: colX + 200 });
+        } else if (ex === 'rampa') {
+          var dirP = rng() < 0.5 ? -1 : 1;
+          rampas.push({ x0: colX, x1: colX + 220, multVel: 0.62, desvioOmega: dirP * 0.18 });
+          colX += 240;
+          return;
+        } else if (ex === 'beco') {
+          var sgP = gy < ARENA_H / 2 ? 1 : -1;
+          var byP = clamp(gy - sgP * 92, FAIXA_TOPO + 46, FAIXA_BASE - 46);
+          pushObst({ x: colX + 55, y: byP - sgP * 34, w: 100, h: 18, label: '' });
+          pushObst({ x: colX + 105, y: byP, w: 22, h: 68, label: 'Beco' });
+          colX += 230;
+          return;
+        } else if (ex === 'gargalo') {
+          var gyG = clamp(gy, FAIXA_TOPO + 95, FAIXA_BASE - 95);
+          var absG = [168, 130, Math.max(96, 106 - nivel * 2)];
+          for (var gi = 0; gi < absG.length; gi++) {
+            var gxG = colX + gi * 90;
+            var hTG = Math.max(24, gyG - absG[gi] / 2);
+            var yBG = Math.min(ARENA_H - 24, gyG + absG[gi] / 2);
+            pushObst({ x: gxG, y: hTG / 2, w: 22, h: hTG, label: '' });
+            pushObst({ x: gxG, y: (yBG + ARENA_H) / 2, w: 22, h: ARENA_H - yBG, label: '' });
+          }
+          colX += 295;
+          return;
         }
       }
       if (exAtivos.length && rng() < 0.45) {
@@ -1861,6 +1987,28 @@
         if (pickEx === 'loop') { pushObst({ x: colX + 30, y: gy, w: 52, h: 52, label: 'Ilha' }); colX += 190; return; }
         if (pickEx === 'ramif') { pushObst({ x: colX + 55, y: gy, w: 120, h: 22, label: '' }); colX += 230; return; }
         if (pickEx === 'invertida') invZonas.push({ x0: colX - 15, x1: colX + 190 });
+        if (pickEx === 'rampa') { rampas.push({ x0: colX, x1: colX + 210, multVel: 0.62, desvioOmega: (rng() < 0.5 ? -1 : 1) * 0.18 }); colX += 230; return; }
+        if (pickEx === 'beco') {
+          var sgR = gy < ARENA_H / 2 ? 1 : -1;
+          var byR = clamp(gy - sgR * 90, FAIXA_TOPO + 46, FAIXA_BASE - 46);
+          pushObst({ x: colX + 55, y: byR - sgR * 32, w: 95, h: 18, label: '' });
+          pushObst({ x: colX + 102, y: byR, w: 22, h: 64, label: 'Beco' });
+          colX += 225;
+          return;
+        }
+        if (pickEx === 'gargalo') {
+          var gyR = clamp(gy, FAIXA_TOPO + 95, FAIXA_BASE - 95);
+          var absR = [166, 128, 98];
+          for (var gr = 0; gr < absR.length; gr++) {
+            var gxR = colX + gr * 88;
+            var hTR = Math.max(24, gyR - absR[gr] / 2);
+            var yBR = Math.min(ARENA_H - 24, gyR + absR[gr] / 2);
+            pushObst({ x: gxR, y: hTR / 2, w: 22, h: hTR, label: '' });
+            pushObst({ x: gxR, y: (yBR + ARENA_H) / 2, w: 22, h: ARENA_H - yBR, label: '' });
+          }
+          colX += 290;
+          return;
+        }
       }
       var lab = preset === 'labirinto' || Boolean(exCfg.labirinto);
       var r = rng();
@@ -1955,7 +2103,17 @@
       }
       if (!naLinha && extras.length && pertoExtra(x, y, 25)) naLinha = true;
       if (inv) return naLinha ? LUM_FAIXA : 0.1;
-      return naLinha ? LUM_LINHA : zonaEm(x).lum;
+      if (naLinha) return LUM_LINHA;
+      for (var vi = 0; vi < verdes.length; vi++) {
+        var vq = verdes[vi];
+        if (x >= vq.x && x <= vq.x + vq.w && y >= vq.y && y <= vq.y + vq.h) return 0.42;
+      }
+      for (var si = 0; si < sombras.length; si++) {
+        var sb = sombras[si];
+        var dxS = (x - sb.x) / sb.rx, dyS = (y - sb.y) / sb.ry;
+        if (dxS * dxS + dyS * dyS <= 1) return sb.lum;
+      }
+      return zonaEm(x).lum;
     }
 
     function lumObst(x, y) {
@@ -1985,6 +2143,15 @@
 
     m.garantirAte = garantirAte;
     m.lum = linha ? lumLinha : lumObst;
+    m.efeitoPiso = function (x) {
+      for (var ri = 0; ri < rampas.length; ri++) {
+        var rp = rampas[ri];
+        if (x >= rp.x0 && x <= rp.x1) {
+          return { multVel: rp.multVel, desvioOmega: rp.desvioOmega };
+        }
+      }
+      return { multVel: 1, desvioOmega: 0 };
+    };
     m.nivelEm = function (x) { return zonaEm(x).nivel; };
     m.zonaEm = zonaEm;
     m.progresso = function (x, y) {
@@ -2024,6 +2191,45 @@
         if (iz.x1 < x0 - 4 || iz.x0 > x1 + 4) continue;
         ctx.fillStyle = linha ? '#11151d' : '#e2e8f0';
         ctx.fillRect(iz.x0, 0, iz.x1 - iz.x0, ARENA_H);
+      }
+      for (var rp = 0; rp < rampas.length; rp++) {
+        var rmp = rampas[rp];
+        if (rmp.x1 < x0 - 4 || rmp.x0 > x1 + 4) continue;
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+        ctx.fillRect(rmp.x0, FAIXA_TOPO, rmp.x1 - rmp.x0, FAIXA_BASE - FAIXA_TOPO);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var cxR = rmp.x0 + 18; cxR < rmp.x1 - 12; cxR += 32) {
+          var dirSgn = rmp.desvioOmega >= 0 ? 1 : -1;
+          ctx.moveTo(cxR - 8, ARENA_H / 2 - 22 * dirSgn);
+          ctx.lineTo(cxR + 6, ARENA_H / 2);
+          ctx.lineTo(cxR - 8, ARENA_H / 2 + 22 * dirSgn);
+        }
+        ctx.stroke();
+        ctx.fillStyle = '#B45309';
+        ctx.font = '700 9px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('RAMPA', rmp.x0 + 6, FAIXA_TOPO + 12);
+        ctx.restore();
+      }
+      for (var si2 = 0; si2 < sombras.length; si2++) {
+        var sb2 = sombras[si2];
+        if (sb2.x + sb2.rx < x0 - 4 || sb2.x - sb2.rx > x1 + 4) continue;
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(sb2.x, sb2.y, sb2.rx, sb2.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (var vi2 = 0; vi2 < verdes.length; vi2++) {
+        var vq2 = verdes[vi2];
+        if (vq2.x + vq2.w < x0 - 4 || vq2.x > x1 + 4) continue;
+        ctx.fillStyle = '#10B981';
+        ctx.fillRect(vq2.x, vq2.y, vq2.w, vq2.h);
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(vq2.x, vq2.y, vq2.w, vq2.h);
       }
       if (!linha) {
         ctx.fillStyle = COR_PISO_CLARO;
@@ -2788,6 +2994,11 @@
 
   RoboStormSimulator.prototype.sortearMixInfinito = function () {
     var pool = INF_EXTRA_KEYS.slice();
+    if (this.preset === 'labirinto' || this.preset === 'slalom') {
+      pool = pool.filter(function (k) {
+        return k !== 'falha' && k !== 'cruzamento' && k !== 'verde' && k !== 'sombra';
+      });
+    }
     for (var i = pool.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
       var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
@@ -4119,6 +4330,11 @@
     var vR = effR * motor.speedPx;
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
+    if (this.mundo && this.mundo.efeitoPiso) {
+      var efPiso = this.mundo.efeitoPiso(r.x, r.y);
+      v *= efPiso.multVel;
+      omega += efPiso.desvioOmega;
+    }
 
     var isDragged = this.dragTarget && this.dragTarget.kind === 'robot' && this.dragTarget.roboIdx === r.idx;
     if (!isDragged) {

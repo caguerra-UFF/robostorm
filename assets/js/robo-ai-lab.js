@@ -275,7 +275,7 @@
 
   function arenaHasObstacles(preset, env) {
     if (env && Array.isArray(env.obstacles) && env.obstacles.length > 0) return true;
-    if (env && env.infExtras && (env.infExtras.obst || env.infExtras.labirinto)) return true;
+    if (env && env.infExtras && (env.infExtras.obst || env.infExtras.labirinto || env.infExtras.beco || env.infExtras.gargalo)) return true;
     return preset === 'labirinto' || preset === 'slalom' || preset === 'resgate' || preset === 'sumo';
   }
 
@@ -1518,6 +1518,11 @@
     var vR = agent.rightPower * speedPx * (1 - biasFrac);
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
+    if (env && env.infinito && env.infinito.efeitoPiso) {
+      var efPiso = env.infinito.efeitoPiso(agent.x, agent.y);
+      v *= efPiso.multVel;
+      omega += efPiso.desvioOmega;
+    }
     if (rc.penZigzag > 0 && agent.prevOmega !== undefined) {
       var dOm = Math.abs(omega - agent.prevOmega);
       if (dOm > 1.2) agent.score -= rc.penZigzag * 0.35;
