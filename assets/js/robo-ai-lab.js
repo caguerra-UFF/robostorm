@@ -2363,6 +2363,7 @@
       modeBadge: document.getElementById('aiModeBadge'),
       popSelect: document.getElementById('aiPopSelect'),
       mutSelect: document.getElementById('aiMutSelect'),
+      speedSelect: document.getElementById('aiSpeedSelect'),
       apiKeyInput: document.getElementById('aiApiKey'),
       apiClearBtn: document.getElementById('aiApiClear'),
       modelSelect: document.getElementById('aiModelSelect'),
@@ -2411,7 +2412,9 @@
       liveMode: false,
       liveRunKind: '',
       liveGensLeft: 0,
+      liveSpeedMode: 'rapido',
       liveStepsPerFrame: 10,
+      liveFrameDelayMs: 28,
       liveTickHandle: 0,
       liveAgents: [],
       liveTickIdx: 0,
@@ -2666,8 +2669,20 @@
         ui.btnGen1.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'gen1');
       }
       if (ui.btnTurbo) {
-        ui.btnTurbo.textContent = (state.liveMode && state.liveRunKind === 'turbo5') ? ('⚡ Turbo (' + state.liveGensLeft + ')') : '⚡ Turbo +5';
-        ui.btnTurbo.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'turbo5');
+        if (state.liveMode) {
+          var spCfg = LIVE_SPEED_PRESETS[state.liveSpeedMode] || LIVE_SPEED_PRESETS.rapido;
+          var gensTag = state.liveRunKind === 'turbo5' ? (' (' + state.liveGensLeft + ')') : '';
+          ui.btnTurbo.textContent = spCfg.label + gensTag;
+          ui.btnTurbo.classList.toggle('ativo', state.liveSpeedMode === 'turbo' || state.liveRunKind === 'turbo5');
+          ui.btnTurbo.setAttribute('data-tip', 'Mudar velocidade ao vivo sem interromper (Lento / 1x / 3x / Turbo)');
+        } else {
+          ui.btnTurbo.textContent = '⚡ Turbo +5';
+          ui.btnTurbo.classList.remove('ativo');
+          ui.btnTurbo.setAttribute('data-tip', 'Rodar 5 gerações em modo rápido (clique durante o treino para desacelerar ou acelerar)');
+        }
+      }
+      if (ui.speedSelect && ui.speedSelect.value !== state.liveSpeedMode) {
+        ui.speedSelect.value = state.liveSpeedMode;
       }
       if (ui.modeBadge) {
         var frMode = getFreedom();
@@ -2986,6 +3001,24 @@
       );
     }
 
+    var LIVE_SPEED_PRESETS = {
+      lento:  { steps: 1,  delayMs: 55, label: '🐢 Lento' },
+      normal: { steps: 2,  delayMs: 36, label: '▶ 1x' },
+      rapido: { steps: 10, delayMs: 28, label: '⏩ 3x' },
+      turbo:  { steps: 28, delayMs: 16, label: '⚡ Turbo' }
+    };
+    var LIVE_SPEED_ORDER = ['lento', 'normal', 'rapido', 'turbo'];
+
+    function applyLiveSpeed(mode) {
+      var m = LIVE_SPEED_PRESETS[mode] ? mode : 'rapido';
+      var cfgSp = LIVE_SPEED_PRESETS[m];
+      state.liveSpeedMode = m;
+      state.liveStepsPerFrame = cfgSp.steps;
+      state.liveFrameDelayMs = cfgSp.delayMs;
+      if (ui.speedSelect) ui.speedSelect.value = m;
+      renderUI();
+    }
+
     function stopLiveSwarm() {
       state.liveMode = false;
       state.liveRunKind = '';
@@ -3008,7 +3041,7 @@
         return;
       }
       var keepGens = cfg.forceRestart ? state.liveGensLeft : (cfg.maxGens || Infinity);
-      var keepSteps = cfg.stepsPerFrame || state.liveStepsPerFrame || 3;
+      var targetSpeed = cfg.speedMode || (cfg.forceRestart ? state.liveSpeedMode : (kind === 'turbo5' ? 'turbo' : (ui.speedSelect ? ui.speedSelect.value : state.liveSpeedMode)));
       if (activeAiAbort) activeAiAbort.abort();
       stopDuel();
       stopLiveSwarm();
@@ -3032,7 +3065,8 @@
       state.liveMode = true;
       state.liveRunKind = kind;
       state.liveGensLeft = keepGens;
-      state.liveStepsPerFrame = keepSteps;
+      applyLiveSpeed(targetSpeed);
+      if (cfg.stepsPerFrame) state.liveStepsPerFrame = cfg.stepsPerFrame;
       sim.setPaused(true);
 
       var env = buildEnv();
@@ -3065,9 +3099,6 @@
         liveMaxTicks = env.infinito
           ? (kind === 'live' ? Infinity : (state.infHorizonTicks || 2000))
           : (isHybridGen ? 700 : 210);
-        if (!cfg.stepsPerFrame) {
-          state.liveStepsPerFrame = isHybridGen ? (kind === 'turbo5' ? 24 : 10) : (kind === 'turbo5' ? 8 : 3);
-        }
         if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         state.liveAgents = buildVirtualAgents(
           baseCompile.ok ? baseCompile : evolveCompile,
@@ -3264,7 +3295,7 @@
           state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 8 ? 20 : 40);
           return;
         }
-        state.liveTickHandle = setTimeout(stepLiveFrame, 28);
+        state.liveTickHandle = setTimeout(stepLiveFrame, state.liveFrameDelayMs || 28);
       }
 
       spawnGen();
@@ -4237,7 +4268,16 @@
       startSwarmRun({ kind: 'gen1', maxGens: 1 });
     });
     if (ui.btnTurbo) ui.btnTurbo.addEventListener('click', function () {
+      if (state.liveMode) {
+        var curIdx = LIVE_SPEED_ORDER.indexOf(state.liveSpeedMode);
+        var nextMode = LIVE_SPEED_ORDER[(curIdx + 1) % LIVE_SPEED_ORDER.length];
+        applyLiveSpeed(nextMode);
+        return;
+      }
       startSwarmRun({ kind: 'turbo5', maxGens: 5 });
+    });
+    if (ui.speedSelect) ui.speedSelect.addEventListener('change', function () {
+      applyLiveSpeed(this.value);
     });
     if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
     if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
