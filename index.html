@@ -189,6 +189,11 @@ html.embutido .modal.modal-cod .modal-topo{padding:5px 12px}
 .robo-3d-status{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;font:500 12px var(--mono);color:var(--fraca);pointer-events:none}
 .robo-3d-status[hidden]{display:none}
 .robo-notas{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;color:var(--tinta-2);margin:0}
+.robo-card .robo-notas{display:none}
+.robo-card .titulo-linha{align-items:baseline}
+.grade .card.robo-card .titulo-linha h3{font-size:17px;letter-spacing:-.2px}
+.robo-card .titulo-linha h3{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.robo-card .titulo-linha>.mono{flex-shrink:0;white-space:nowrap}
 
 /* Card limpo com barra de ações e popovers suspensos */
 .robo-card{position:relative;cursor:default}
@@ -196,7 +201,10 @@ html.embutido .modal.modal-cod .modal-topo{padding:5px 12px}
 .robo-acoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 35%,transparent)}
 .robo-acao-wrap{position:relative}
 .robo-acao-btn{width:100%;padding:6px 4px;background:var(--sup);border:1px solid var(--soft);color:var(--tinta);font:600 10.5px var(--mono);display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;white-space:nowrap;overflow:hidden;transition:border-color .15s,color .15s,background .15s}
-.robo-acao-btn svg{width:12px;height:12px;flex-shrink:0;color:var(--ink)}
+.robo-acao-btn svg{width:18px;height:18px;flex-shrink:0;color:var(--ink)}
+.robo-acao-btn{height:34px;position:relative}
+.robo-acao-wrap:hover .robo-acao-btn svg,.robo-acao-btn:hover svg,.robo-acao-btn:focus-visible svg{color:var(--rs-accent)}
+.robo-acao-btn>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .robo-acao-wrap:hover .robo-acao-btn,.robo-acao-btn:hover,.robo-acao-btn:focus-visible{border-color:var(--rs-accent);color:var(--rs-accent);background:var(--sup-2)}
 
 .robo-pop{position:absolute;left:0;bottom:calc(100% + 8px);width:265px;max-width:85vw;padding:10px;background:var(--sup);border:1.5px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.45);z-index:30;opacity:0;visibility:hidden;transform:translateY(4px);pointer-events:none;transition:opacity .16s ease,transform .16s ease,visibility .16s}
@@ -489,8 +497,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 
 .sim-canvas-wrap{position:relative;width:100%;flex:1.65 1 140px;min-height:120px;background:#09101a;border:1px solid var(--linha);overflow:hidden}
 .sim-canvas-wrap.modo-infinito .sim-canvas{width:100%;height:100%;aspect-ratio:auto}
-.sim-paisagem-btn{position:absolute;top:8px;left:8px;z-index:6;background:rgba(13,22,38,.82);backdrop-filter:blur(4px);opacity:.78;transition:opacity .15s,border-color .15s,color .15s}
-.sim-paisagem-btn:hover{opacity:1}
+
 .sim-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:900/588;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
 .sim-legend{display:none}
 .sim-telemetria{flex-shrink:0;padding:4px 7px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:4px}
@@ -596,6 +603,241 @@ dialog.modal::backdrop{background:rgba(8,16,28,.65)}
 footer{border-top:1px solid var(--linha);background:var(--sup-2);padding:18px 0;font-size:13px;color:var(--fraca)}
 footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap}
 @media(max-width:720px){.caixa{padding:0 16px}}
+
+/* Janela de código do card: só fontes, cores e tamanho de letra (layout intocado) */
+:root[data-tema="escuro"] #dlgCodigo{--bg:#0A1322;--sup:#14253D;--sup-2:#0F1D31;--linha:#25405F;--tinta-2:#D3E0F0;--fraca:#9DB2CE;--cod-step:#7DD3FC;--cod-base:#FDBA74;--cod-best:#7DD3FC}
+#dlgCodigo{--cod-step:#1D4ED8;--cod-base:#C2410C;--cod-best:#1D4ED8}
+#dlgCodigo .modal-topo h3{font-size:16px}
+#dlgCodigo .sim-tab{font:700 12.5px var(--sans)}
+#dlgCodigo .sim-code-tabs{border-bottom:0;gap:5px;padding-bottom:6px}
+#dlgCodigo .sim-tab{height:30px;padding:0 14px;margin:0;background:var(--bg);border:1px solid var(--linha);color:var(--tinta-2);display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,color .15s,background .15s}
+#dlgCodigo .sim-tab:hover{border-color:var(--rs-accent);color:var(--tinta)}
+#dlgCodigo .sim-tab.ativo{background:color-mix(in srgb,var(--rs-accent) 16%,var(--sup));border-color:var(--rs-accent);color:var(--rs-accent)}
+#dlgCodigo .robo-ver-btn,#dlgCodigo .robo-ver-add{font:600 12px var(--sans)}
+#dlgCodigo .modal-cod-label{font:600 11px var(--sans)}
+#dlgCodigo .sim-btn,#dlgCodigo .sim-select,#dlgCodigo .sim-check,#dlgCodigo .sim-robo-pill{font:600 12px var(--sans)}
+#dlgCodigo .sim-btn-prim{font:700 12px var(--sans)}
+#dlgCodigo .ai-input{font:500 12px var(--sans)}
+#dlgCodigo .sim-editor{font-size:13px}
+#dlgCodigo .sim-status{font:600 12px var(--sans)}
+#dlgCodigo .sim-inf-chip{font:600 11px var(--sans)}
+/* Desafios da pista infinita em quadradinhos (ícone em cima, nome embaixo), 8 por fileira */
+#dlgCodigo .sim-inf-bar{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+#dlgCodigo .sim-inf-bar .sim-inf-lbl,#dlgCodigo .sim-inf-bar .sim-inf-sep{display:none}
+#dlgCodigo .sim-inf-chip{height:40px;padding:3px 1px 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 9.5px/1 var(--sans);letter-spacing:-.15px}
+#dlgCodigo .sim-inf-chip[hidden]{display:none}
+#dlgCodigo .sim-inf-chip .inf-ico{font:400 15px/1 var(--sans);font-weight:700}
+#dlgCodigo .sim-inf-chip span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dlgCodigo .sim-inf-chip[aria-pressed="true"] .inf-ico{color:#FDBA74}
+#dlgCodigo .sim-drawer-toggle{height:22px;padding:0 8px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta-2);font:600 11px var(--sans);text-transform:none;letter-spacing:0;white-space:nowrap}
+#dlgCodigo .sim-drawer-toggle:hover{border-color:var(--fraca);color:var(--tinta)}
+#dlgCodigo .sim-drawer-toggle[aria-expanded="true"]{border-color:var(--fraca);color:var(--tinta)}
+#dlgCodigo .sim-drawer-toggle:disabled{opacity:.42;cursor:not-allowed}
+#dlgCodigo .sim-bar:has(#simPreset){gap:4px!important;flex-wrap:nowrap}
+#dlgCodigo .sim-bar:has(#simPreset) #simPreset{flex:0 1 auto;min-width:0}
+#dlgCodigo .sim-bar:has(#simPreset) .sim-drawer-toggle{height:24px;flex-shrink:0}
+#dlgCodigo .sim-inf-drawer-head{display:none}
+#dlgCodigo .sim-inf-drawer.collapsed{display:none}
+#dlgCodigo .sim-inf-drawer .sim-inf-bar{border-top:0;padding-top:0}
+#dlgCodigo .sim-inf-lbl{font:700 10.5px var(--sans)}
+#dlgCodigo .sim-sch-warn{font:500 11px/1.35 var(--sans)}
+#dlgCodigo .sim-sch-table{font-size:11px}
+#dlgCodigo .ai-target-bar{font:600 11.5px var(--sans)}
+#dlgCodigo .ai-freedom-bar{font:600 11.5px var(--sans)}
+#dlgCodigo .ai-freedom-lbl{font-size:10.5px}
+#dlgCodigo .ai-step-lbl{font:800 11.5px var(--sans);color:var(--cod-step)}
+#dlgCodigo .ai-mode-badge{font:700 10.5px var(--sans)}
+#dlgCodigo .ai-api-foot{font:500 11px var(--sans)}
+#dlgCodigo .ai-rew-presets .sim-btn{font-size:10.5px}
+#dlgCodigo .ai-rew-sec{font:700 10.5px var(--sans)}
+#dlgCodigo .ai-rew-item{font:500 10.5px var(--sans)}
+#dlgCodigo .ai-rew-val{font-size:10.5px}
+#dlgCodigo .ai-kpi small{font:600 10.5px var(--sans)}
+#dlgCodigo .ai-kpi b{font-size:14px}
+#dlgCodigo #aiKpiBase{color:var(--cod-base)}
+#dlgCodigo #aiKpiBest{color:var(--cod-best)}
+#dlgCodigo .ai-causas-table{font:500 11.5px/1.3 var(--sans)}
+#dlgCodigo .ai-diag-box{font-size:12px}
+#dlgCodigo .ai-diag-box code{font-size:11px}
+#dlgCodigo .sim-xray-info{font:500 10.5px/1.25 var(--sans)}
+#dlgCodigo .sim-hw-row,#dlgCodigo .sim-hw-row select{font:600 11px var(--sans)}
+#dlgCodigo .sim-energia-bar{font:600 11px var(--sans)}
+#dlgCodigo .sim-sensor-preview-meta strong{font:700 11.5px var(--sans)}
+#dlgCodigo .sim-sensor-preview-meta span{font:500 10.5px/1.25 var(--sans)}
+#dlgCodigo .sim-sensor-row,#dlgCodigo .sim-sensor-row select,#dlgCodigo .sim-mini-btn{font:600 11px var(--sans)}
+#dlgCodigo .sim-manobra,#dlgCodigo .sim-motores{font-size:11px}
+#dlgCodigo .sim-sensor-chip{font-size:10.5px}
+#dlgCodigo .sim-serial-head{font:600 10.5px var(--sans)}
+#dlgCodigo .sim-serial{font-size:11px}
+/* Janela de código: botões de ação só com ícone; o nome aparece ao passar o mouse (dica data-tip) */
+#dlgCodigo .ico-so{font-size:0!important;display:inline-flex;align-items:center;justify-content:center;gap:0;min-width:32px;padding:0 8px}
+#dlgCodigo .ico-so::before{content:"";width:17px;height:17px;flex-shrink:0;background:var(--ico-cor,currentColor);-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+#dlgCodigo .ico-so.sim-btn-prim::before,#dlgCodigo .ico-so.ativo::before{background:currentColor}
+#dlgCodigo .ico-so.tem-svg::before{display:none}
+#dlgCodigo .ico-so.tem-svg svg{width:16px;height:16px}
+#dlgCodigo .ico-so.tem-svg span{display:none}
+#dlgCodigo .ai-duel-bar .ico-so::before{width:19px;height:19px}
+#dlgCodigo .sim-hover-tip{font:600 12px var(--sans)}
+/* Treino: botões e seletores do topo lado a lado numa linha */
+#dlgCodigo #simTreinoPane>.sim-bar{flex-wrap:nowrap;gap:4px}
+#dlgCodigo #simTreinoPane>.sim-bar>.sim-bar-group{flex-wrap:nowrap;gap:3px;min-width:0}
+#dlgCodigo #simTreinoPane>.sim-bar>.sim-bar-group{flex:6 1 0}
+#dlgCodigo #simTreinoPane>.sim-bar>.sim-bar-group+.sim-bar-group{flex:3 1 0}
+#dlgCodigo #simTreinoPane>.sim-bar .sim-bar-group>*{flex:1 1 0;min-width:0;width:auto!important;height:46px!important;padding:3px 2px 0!important;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+#dlgCodigo #simTreinoPane>.sim-bar [data-cap]::after,#dlgCodigo .ai-duel-bar [data-cap]::after{content:attr(data-cap);display:block;max-width:100%;margin-top:5px;font:600 10px/1 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dlgCodigo .ai-duel-bar>*{height:46px;padding:3px 6px 0;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+#dlgCodigo .ai-duel-bar [data-cap]::after{font:700 11.5px/1 var(--sans)}
+#dlgCodigo .ai-duel-bar .ico-so::before{width:22px;height:22px}
+#dlgCodigo #simTreinoPane>.sim-bar #aiBtnRewards svg{width:17px;height:17px}
+#dlgCodigo #simTreinoPane>.sim-bar .sim-bar-group>.sim-select{position:absolute;opacity:0;pointer-events:none;width:1px!important;height:1px!important;flex:none;padding:0!important}
+@media(max-width:1024px){#dlgCodigo #simTreinoPane>.sim-bar,#dlgCodigo #simTreinoPane>.sim-bar>.sim-bar-group{flex-wrap:wrap}}
+/* Treino, etapa 1: robô com a cor dele e permissões em etiquetas com ícone */
+#dlgCodigo .ai-perm svg{width:14px;height:14px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#dlgCodigo .ai-rb-chave{gap:2px;padding:2px;background:var(--bg);border:1px solid var(--linha)}
+#dlgCodigo .ai-rb{width:62px;height:46px;padding:2px 0 0;flex-direction:column;justify-content:center;gap:2px;background:transparent;border:1px solid transparent;color:var(--fraca);font:700 10.5px var(--sans)}
+#dlgCodigo .ai-rb small{display:none}
+.logo-rs{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;background:currentColor;-webkit-mask:var(--logo-equipe) center/contain no-repeat;mask:var(--logo-equipe) center/contain no-repeat}
+#dlgCodigo .ico-so .logo-rs{display:none}
+#dlgCodigo .sim-robo-pill .dot{width:14px;height:14px;-webkit-mask:var(--logo-equipe) center/contain no-repeat;mask:var(--logo-equipe) center/contain no-repeat}
+:root{--logo-equipe:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAHdElEQVR42uWbW4hVZRTHf/tcxjGhUkvzQqZmZaFiF8iMAs0ykKgeSksqNKqHtAjKgprUhwqSorDo8hKakRkR3bAmQczRB9PI0pIiKzEzNS/pOJdz9u5h1srV197n7HPOPpexDz72nH1Ze33r9q31X3ugeuMuYDfwCXA14AGpmM+m5d63gAB4Rs6naPCRkeMcYdyXYwdwXkwhKI3F5tlAaNrriTKc1PDkOEwWn5MF9wH6yUK8mDTOFhoqxGHO9URGtUyqU5gO5HdeZinjuLEiX2hWzWSTHn3Ej9OOX5cyTpFn+hmaDS8A1fhuYJtoPSWzC8iKCQcxePoF2C4xoBnY47yj4YYnGvOq/A4vyXd4CdJxNTMHONVc90vUXkqey4tg1wJfOS6VbwTNayA9DbhbzHa7CYJJzb+E7udGsOl6L14Z6AdschjOid8nNS3tbcCD9U6OPKN5XXyn2fKStgBf6ObMuYdCdpuamX0aGAhsFGa6qrDoqJkzucaVwkuGGqe8KWCe0XxQ45kTq2ithyuo+e8sYvI2lS1n5gvQ8I0lTC83KKYqiPqXmizNK7JvV+JqUTR0a20CJtbSCrJyfCLC97vluB4YA1wMHHGqw7ia/xGYDJwLvO7Qtxa2S4JxyQKvJHAciUhsVAsvAD/I37kSaedF0GuANjn3kxz9EEsYJmsJqG4m+i8LeDzCAjQmfAeMBG6WfD5XxrYXAOOBM8xWmw+55wjQvxrlcqHkZ7oEoFyIaevvoyHnSp1/AocirqnwF8vCs7VOf1ebaBylwaRmPkIAncDMKpf3kXnA9CJ5gJ+AIKJoqNC/rUceoDX+BcDPIdG52rNbhP4bMNaAqHWpAscII8pYl9FakjMISbqeqrXpR22jo4AtNbSAzcD1SZi+l5Al6N58KzAaeDThCs0XXr8GXgRWOvwH9RCA9Tul0yXHAQYPTCeAM+aEzjHx/Sah3WFyk1wt8cJG6dA0yyxboV6ZmWC37L03GcxOU94M8CGwArgIaCkzRfVF0NuBRcBsYIa8Iys0R8u9O4D5wIFqY4VNxtcLBamX5L51CQS8LUJraYz7ziy1LM7EhLdVy13ALHqaltbntNjpFu0cNr9zjpWUUhClgYMmvnSY/gKmz5CXkvhTYJqxBNdd824xlYmI6LkIk7xNTDtvTC1jGOorRy1MTpfrniMAN2AprO4GVvt7T4jPYzCBnAhhDT3d6MNm0bEsQBffV6CuEWaBS8XfVpjo7su1P4CFck6boVuF5mvAK441+SUmLqqMJcA+elpmOh4RPjX25IAJwBfAFOB24HyxxIxYbpvwGITtGpfQ09aKqrosOhsIwQkFmB8UURgtA14281UR1laT7amVtDpluLsLtDg8Km/HIgqq9401ehow+ot2jzopbRgmr4s5wImGZZNIWN1Bg+Uys49rLFhQZFdql3d0OwKw9LPG/wGedHjLm6Ouodtcf1cQpH/ccqoDReVD4Cmr/V3AhQXgaD23xVSLPvCNuZ4VAWaBc4APgBsli/TNhxGtRQK2nl9k8IkgZB2qAKU7xRK6Sk4eNwRs4eE7ZnZnkSJEJTvfMcfZci1rnk8Dz5uvQe43z/jAZ0XeZYGQL51SOayA0u8OplptNUllFRjfHiLzPQeHDwQOby6QTGnkHmqE1g5MMp/JKNO3GLdrk2Snw/CytogA9PwsY+oqgHdkDcOB5yRgB8B+seD/ZLSTZXrOC9ocvzxs/L+QAMYb0OKaEKh7JPC9oavxYZzsPAdFGXEEMNdYqdK7wrl3hHSSRoal9KkQ09Jg9raD/OwvIgDP5ANzQ96hQXOZsQ4NkJaPsfS03wql7SqAO0RJVgCTTZzKxCkD0iYLVFMdKhrMGzc4WEQAYQJJOUIY5ewyvxq3KKWK1IXdYyxAXWCR885UKeiR3rTe2VICaYp4MRIa9x4NWAMkuFko7UCBzlCxstwDrjXlsu5ch8Tcy+pQ6QN7hcnjctwLDI7JXJS27jWLV221VPDRgz7TaiJ9uyjsvgKJVCwLeNpJhB4rk1G9f5I0MrpMYPWB6yrA99TShjjQ3I5KgR8VwgJgOfBABUxm5bmPQ7S/gZ7PXpqdTC9bwrt0kQOBN4A3gcurgRtW0lGe6KSqKoDV1OmjL68E3/VMelnO4gdLpjbI9BUUKfpdannP1OsWEXrWAV/jBt58zGeoRS9xcUiaGmduqDf2n0QL7YYYLbRuZ3bI+fW9WQDqYptCqrNi/cBuSblnlPi/Bg0zNOOaWYbpa8K1pNw9nAb4etSTNNrW4mH9vqiu7zoHU+x1vg+wqgwYvFMyuam1+By2WoFFwcaPDNjiOQhwRmqCMIR3o6C7DfNBdKVCtlNL4XEh+F1O8IFRZgfp1SNV4Nwqx+c1JoypZf+x2i/xCyRGZznYvydC2SlR3+ckHYoIrw2B4Mf3lv8PrDToTnOyvkC0f1Iv3pr/w05qvNLA5R7/g7HPZHzHOPFPkXX70qvWo92kuMvp6fw2ncyBz/r/PIMub64AX+x1FqALHG6Q3BZ6QNZ0I/9DZNLCvkxq/YWNUOf/DXkKEmJHpQeDAAAAAElFTkSuQmCC")}
+#dlgCodigo .ai-rb-logo{--logo:var(--logo-equipe);width:24px;height:24px;flex-shrink:0;background:currentColor;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat;opacity:.5}
+#dlgCodigo .ai-rb.r2 .ai-rb-logo{background:#FB923C}
+#dlgCodigo .ai-rb.r1 .ai-rb-logo{background:#38BDF8}
+#dlgCodigo .ai-rb:hover .ai-rb-logo{opacity:.85}
+#dlgCodigo .ai-rb.ativo .ai-rb-logo{opacity:1}
+#dlgCodigo .ai-rb:hover{color:var(--tinta);border-color:var(--linha)}
+#dlgCodigo .ai-rb.r2.ativo{color:#FDBA74;background:color-mix(in srgb,#FB923C 22%,var(--sup));border-color:#FB923C}
+#dlgCodigo .ai-rb.r1.ativo{color:#7DD3FC;background:color-mix(in srgb,#38BDF8 22%,var(--sup));border-color:#38BDF8}
+#dlgCodigo .ai-freedom-bar{gap:3px}
+#dlgCodigo .ai-cfg-row{display:flex;gap:5px;align-items:stretch}
+#dlgCodigo .ai-cfg-row>.ai-freedom-bar{flex:1 1 auto;min-width:0;align-content:center}
+#dlgCodigo .ai-cfg-row>.ai-target-bar{flex:0 0 auto;flex-wrap:nowrap;justify-content:flex-start;gap:6px}
+#dlgCodigo .ai-target-lbl{color:var(--fraca);text-transform:uppercase;font-size:10.5px}
+/* Permissões em quadradinhos (ícone em cima, nome embaixo), numa fileira só ao lado da chave de robôs */
+#dlgCodigo .ai-cfg-row>.ai-freedom-bar{flex-wrap:nowrap;gap:3px}
+#dlgCodigo .ai-cfg-row .ai-perm{height:46px;padding:2px 4px 0;flex-direction:column;justify-content:center;gap:3px;font-size:10.5px;flex:1 1 auto;min-width:0}
+#dlgCodigo .ai-cfg-row .ai-perm svg{width:17px;height:17px}
+#dlgCodigo .ai-cfg-row .ai-freedom-lbl,#dlgCodigo .ai-cfg-row .ai-target-lbl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:9.5px;letter-spacing:.06em;flex-shrink:0}
+#dlgCodigo .ai-cfg-row .ai-rb{width:56px}
+@media(max-width:1024px){#dlgCodigo .ai-cfg-row{flex-wrap:wrap}}
+#dlgCodigo .ai-perm{position:relative;height:24px;padding:0 5px;gap:4px;border:1px solid var(--linha);background:var(--bg);color:var(--fraca)}
+#dlgCodigo .ai-perm svg{width:13px;height:13px}
+#dlgCodigo .ai-perm input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+#dlgCodigo .ai-perm:hover{border-color:var(--fraca);color:var(--tinta)}
+#dlgCodigo .ai-perm:has(input:checked){border-color:var(--rs-accent);color:var(--tinta);background:rgba(255,90,31,.2)}
+#dlgCodigo .ai-perm:has(input:checked) svg{color:#FDBA74}
+#dlgCodigo .ai-perm:has(input:focus-visible){outline:2px solid var(--rs-accent);outline-offset:1px}
+#dlgCodigo .ai-perm:has(input:disabled){opacity:.45;cursor:not-allowed}
+#dlgCodigo .ai-diag-box:empty{display:none}
+#dlgCodigo .ai-alerta{display:flex;align-items:center;gap:6px;width:100%;padding:3px 8px;border:1px solid;border-left-width:3px;font:600 11px/1.3 var(--sans)}
+#dlgCodigo .ai-api-row-foco{grid-template-columns:minmax(0,1fr) minmax(0,max-content) auto auto}
+#dlgCodigo #aiBtnCiclo:disabled{opacity:.42;cursor:not-allowed}
+#dlgCodigo .ai-api-row-foco .ai-alerta{width:auto;height:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:20px;padding:2px 8px 2px 26px;position:relative}
+#dlgCodigo .ai-api-row-foco .ai-alerta::before{position:absolute;left:7px;top:50%;transform:translateY(-50%)}
+#dlgCodigo .ai-alerta::before{content:"";width:14px;height:14px;flex-shrink:0;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+#dlgCodigo .ai-alerta.aviso{--ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M2.586%2017.414A2%202%200%200%200%202%2018.828V21a1%201%200%200%200%201%201h3a1%201%200%200%200%201-1v-1a1%201%200%200%201%201-1h1a1%201%200%200%200%201-1v-1a1%201%200%200%201%201-1h.172a2%202%200%200%200%201.414-.586l.814-.814a6.5%206.5%200%201%200-4-4z%27%2F%3E%3Ccircle%20cx%3D%2716.5%27%20cy%3D%277.5%27%20r%3D%271%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");color:#FCD34D;border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.10)}
+#dlgCodigo .ai-alerta.ok{--ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%2710%27%2F%3E%3Cpath%20d%3D%27m9%2012%202%202%204-4%27%2F%3E%3C%2Fsvg%3E");color:#6EE7B7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.10)}
+#dlgCodigo .ai-alerta.erro{--ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m21.73%2018-8-14a2%202%200%200%200-3.48%200l-8%2014A2%202%200%200%200%204%2021h16a2%202%200%200%200%201.73-3%27%2F%3E%3Cpath%20d%3D%27M12%209v4%27%2F%3E%3Cpath%20d%3D%27M12%2017h.01%27%2F%3E%3C%2Fsvg%3E");color:#FCA5A5;border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.10)}
+#dlgCodigo .ai-alerta.info{--ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%2710%27%2F%3E%3Cpath%20d%3D%27M12%2016v-4%27%2F%3E%3Cpath%20d%3D%27M12%208h.01%27%2F%3E%3C%2Fsvg%3E");color:#7DD3FC;border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.10)}
+:root:not([data-tema="escuro"]) #dlgCodigo .ai-alerta.aviso{color:#92400E}
+:root:not([data-tema="escuro"]) #dlgCodigo .ai-alerta.ok{color:#065F46}
+:root:not([data-tema="escuro"]) #dlgCodigo .ai-alerta.erro{color:#B91C1C}
+:root:not([data-tema="escuro"]) #dlgCodigo .ai-alerta.info{color:#075985}
+
+/* Versões: Manual · Otimizado · Aprimorado (logo da equipe + selo da origem) */
+#dlgCodigo .ai-vers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:5px}
+#dlgCodigo .ai-ver{--cor:#CBD5E1;position:relative;min-width:0;padding:7px 3px 6px;background:var(--sup-2);border:1px solid var(--linha);color:var(--tinta-2);display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font-family:var(--sans);transition:border-color .15s,background .15s}
+#dlgCodigo .ai-ver:hover:not(:disabled){border-color:var(--cor)}
+#dlgCodigo .ai-ver.sel{border-color:var(--rs-accent);box-shadow:inset 0 0 0 1px var(--rs-accent);background:color-mix(in srgb,var(--rs-accent) 8%,var(--sup-2))}
+#dlgCodigo .ai-ver:disabled{cursor:default}
+#dlgCodigo .ai-ver.sem-chave{opacity:.45}
+#dlgCodigo .ai-ver.ver-otimizado{--cor:#34D399;--selo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.5-4.5L4 8'/%3E%3Cpath d='M4 3v5h5'/%3E%3Cpath d='M4 13a8 8 0 0 0 14.5 4.5L20 16'/%3E%3Cpath d='M20 21v-5h-5'/%3E%3C/svg%3E")}
+#dlgCodigo .ai-ver.ver-manual{--selo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3l4 4L8 20H4v-4L17 3z'/%3E%3C/svg%3E")}
+#dlgCodigo .ai-ver.ver-aprimorado{--cor:#C084FC;--selo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'/%3E%3Cpath d='M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z'/%3E%3C/svg%3E")}
+#dlgCodigo .ai-ver-logo{position:relative;width:28px;height:28px;margin-bottom:3px}
+#dlgCodigo .ai-ver-logo::before{content:"";position:absolute;inset:0;background:var(--cor);-webkit-mask:var(--logo-equipe) center/contain no-repeat;mask:var(--logo-equipe) center/contain no-repeat}
+#dlgCodigo .ai-ver-logo b{position:absolute;right:-8px;bottom:-4px;width:16px;height:16px;border-radius:50%;background:var(--cor);border:2px solid var(--sup-2);display:flex;align-items:center;justify-content:center}
+#dlgCodigo .ai-ver-logo b::before{content:"";width:9px;height:9px;background:#0A1322;-webkit-mask:var(--selo) center/contain no-repeat;mask:var(--selo) center/contain no-repeat}
+#dlgCodigo .ai-ver-nome{font:700 12px/1.1 var(--sans);color:var(--tinta)}
+#dlgCodigo .ai-ver-pts{font:700 13px/1.1 var(--mono);color:var(--cor)}
+#dlgCodigo .ai-ver-info{max-width:100%;font:500 9.5px/1.2 var(--sans);color:var(--fraca);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-tema="claro"] #dlgCodigo .ai-ver.ver-manual{--cor:#475569}
+[data-tema="claro"] #dlgCodigo .ai-ver.ver-otimizado{--cor:#059669}
+[data-tema="claro"] #dlgCodigo .ai-ver.ver-aprimorado{--cor:#9333EA}
+
+/* Indicadores empilhados ao lado da tabela de erros */
+#dlgCodigo .ai-kpi-linha{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:5px;align-items:stretch}
+#dlgCodigo .ai-kpi-linha .ai-kpis{grid-template-columns:1fr;grid-auto-rows:1fr;gap:4px}
+#dlgCodigo .ai-kpi-linha .ai-kpi{display:flex;flex-direction:column;justify-content:center}
+#dlgCodigo .ai-kpi-linha .ai-causas-table{margin:0;height:100%}
+#dlgCodigo .ai-duel-bar>*:disabled{opacity:.42;cursor:not-allowed}
+
+/* ===== Fluxo da otimização em zigue-zague (sem rolagem) ===== */
+#dlgCodigo .ai-api-linha{grid-template-columns:minmax(0,1.15fr) auto minmax(0,1fr);margin-bottom:2px}
+#dlgCodigo .ai-fluxo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"n1 n2 n3 n4" "k n7 n6 n5";column-gap:13px;row-gap:13px;margin:2px 0 6px}
+#dlgCodigo .ai-no{position:relative;min-width:0;padding:6px 4px 5px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+#dlgCodigo .ai-no:has(.ai-ver.sel){border-color:var(--rs-accent);box-shadow:inset 0 0 0 1px var(--rs-accent)}
+/* Etapas do fluxo: verde = concluída · verde piscando = em andamento (a seleção segue no contorno interno laranja) */
+#dlgCodigo .ai-no.feito{border-color:#34D399}
+#dlgCodigo .ai-no.feito:not(:has(.ai-ver.sel)){box-shadow:inset 0 0 0 1px rgba(52,211,153,.55)}
+#dlgCodigo .ai-no.andamento{border-color:#34D399;animation:aiNoPisca 1s ease-in-out infinite}
+@keyframes aiNoPisca{0%,100%{border-color:#34D399;box-shadow:0 0 0 1px rgba(52,211,153,.9),0 0 10px rgba(52,211,153,.55)}50%{border-color:rgba(52,211,153,.25);box-shadow:0 0 0 1px rgba(52,211,153,.1),0 0 0 rgba(52,211,153,0)}}
+@media (prefers-reduced-motion:reduce){#dlgCodigo .ai-no.andamento{animation:none;box-shadow:0 0 0 2px #34D399}}
+#dlgCodigo .ai-no::after{content:"";position:absolute;width:0;height:0;border:5px solid transparent;pointer-events:none}
+#dlgCodigo .ai-no.seta-d::after{right:-12px;top:50%;margin-top:-5px;border-left:7px solid var(--fraca);border-right-width:0}
+#dlgCodigo .ai-no.seta-e::after{left:-12px;top:50%;margin-top:-5px;border-right:7px solid var(--fraca);border-left-width:0}
+#dlgCodigo .ai-no.seta-b::after{bottom:-12px;left:50%;margin-left:-5px;border-top:7px solid var(--fraca);border-bottom-width:0}
+#dlgCodigo .ai-fluxo .ai-ver{width:100%;padding:0;background:none;border:0;box-shadow:none;gap:1px}
+#dlgCodigo .ai-fluxo .ai-ver.sel{background:none;box-shadow:none}
+#dlgCodigo .ai-fluxo .ai-ver:disabled .ai-ver-logo,#dlgCodigo .ai-fluxo .ai-ver:disabled .ai-ver-pts{opacity:.5}
+#dlgCodigo .ai-fluxo .ai-ver-logo{width:22px;height:22px;margin-bottom:2px}
+#dlgCodigo .ai-fluxo .ai-ver-logo b{width:13px;height:13px;right:-7px;bottom:-3px}
+#dlgCodigo .ai-fluxo .ai-ver-logo b::before{width:7px;height:7px}
+#dlgCodigo .ai-fluxo .ai-ver-nome{font:700 11px/1.15 var(--sans);color:var(--tinta);white-space:nowrap}
+#dlgCodigo .ai-fluxo .ai-ver-nome em{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-right:2px;border-radius:50%;background:var(--linha);color:var(--tinta);font:700 9px/1 var(--sans);vertical-align:1px}
+#dlgCodigo .ai-fluxo .ai-ver-pts{font:700 12px/1.1 var(--mono);color:var(--cor,var(--tinta))}
+#dlgCodigo .ai-fluxo .ai-ver-info{font:500 9px/1.2 var(--sans)}
+#dlgCodigo .ai-no-cab{display:flex;flex-direction:column;align-items:center;gap:1px}
+#dlgCodigo .ai-no-cab.ver-ia{--cor:#C084FC;--selo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'/%3E%3C/svg%3E")}
+#dlgCodigo .ai-no-cab .ai-ver-logo{position:relative;width:22px;height:22px;margin-bottom:2px}
+#dlgCodigo .ai-no-cab .ai-ver-logo::before{content:"";position:absolute;inset:0;background:var(--cor);-webkit-mask:var(--logo-equipe) center/contain no-repeat;mask:var(--logo-equipe) center/contain no-repeat}
+#dlgCodigo .ai-no-cab .ai-ver-logo b{position:absolute;right:-7px;bottom:-3px;width:13px;height:13px;border-radius:50%;background:var(--cor);border:2px solid var(--sup-2);display:flex;align-items:center;justify-content:center}
+#dlgCodigo .ai-no-cab .ai-ver-logo b::before{content:"";width:7px;height:7px;background:#0A1322;-webkit-mask:var(--selo) center/contain no-repeat;mask:var(--selo) center/contain no-repeat}
+#dlgCodigo .ai-no-cab .ai-ver-nome{font:700 11px/1.15 var(--sans);color:var(--tinta);white-space:nowrap}
+#dlgCodigo .ai-no-cab .ai-ver-nome em{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-right:2px;border-radius:50%;background:var(--linha);color:var(--tinta);font:700 9px/1 var(--sans);vertical-align:1px}
+#dlgCodigo .ai-no .ai-alerta{display:block;width:100%;padding:0;border:0;background:none;font:600 9px/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dlgCodigo .ai-no .ai-alerta::before{display:none}
+#dlgCodigo .ai-no-acoes{display:flex;gap:3px;justify-content:center;flex-wrap:nowrap;margin-top:auto;width:100%}
+#dlgCodigo .ai-no-acoes>button{flex:1 1 0;min-width:0;height:26px;padding:0 2px!important;font:700 10.5px var(--sans)}
+#dlgCodigo .ai-no-acoes>button[hidden]{display:none}
+#dlgCodigo .ai-no-acoes>.ico-so::before{width:15px;height:15px}
+#dlgCodigo .ai-no-acoes>button:disabled{opacity:.42;cursor:not-allowed}
+#dlgCodigo .ai-no-acoes>.ai-ap.ativo{background:color-mix(in srgb,var(--rs-accent) 16%,var(--sup));border-color:var(--rs-accent);color:var(--rs-accent)}
+#dlgCodigo #simTreinoPane>.sim-bar>.sim-bar-group:first-child{flex:2 1 0!important}
+#dlgCodigo .ai-comp-ico{width:22px;height:22px;margin-bottom:2px;background:var(--fraca);-webkit-mask:var(--ci) center/contain no-repeat;mask:var(--ci) center/contain no-repeat;--ci:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12l3 3 5-6'/%3E%3C/svg%3E")}
+#dlgCodigo .ai-no-comp.ok .ai-comp-ico{background:#34D399}
+#dlgCodigo .ai-no-comp.erro .ai-comp-ico{background:#F87171;--ci:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E")}
+#dlgCodigo .ai-no-duelo .ai-ver-pts{--cor:#FF8A50}
+/* Quantidade de sensores (orçamento) — aparece com "Sensores" marcado */
+#dlgCodigo .ai-orc{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin-top:-1px;padding:4px 8px;background:var(--sup-2);border:1px solid var(--linha);font:600 11px var(--sans);color:var(--tinta-2)}
+#dlgCodigo .ai-orc[hidden]{display:none}
+#dlgCodigo .ai-orc-tit{font:800 9.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--fraca)}
+#dlgCodigo .ai-orc-par{display:inline-flex;align-items:center;gap:3px}
+#dlgCodigo .ai-orc-par b{font-weight:700;color:var(--tinta);margin-right:2px}
+#dlgCodigo .ai-orc-par i{font-style:normal;color:var(--fraca)}
+#dlgCodigo .ai-orc input{width:36px;height:22px;padding:0 2px 0 5px;background:var(--bg);border:1px solid var(--linha);color:var(--tinta);font:600 11.5px var(--mono);border-radius:0}
+#dlgCodigo .ai-orc input:focus-visible{outline:2px solid var(--rs-accent);outline-offset:0}
+#dlgCodigo .ai-orc-par.fixo b::after{content:" · fixo";font-weight:600;color:#FDBA74}
+#dlgCodigo .ai-orc-info{margin-left:auto;font:500 10.5px var(--sans);color:var(--fraca);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#dlgCodigo .ai-orc-info.aviso{color:#FBBF24}
+#dlgCodigo .ai-perm.aviso{border-color:#FBBF24!important}
+#dlgCodigo .ai-fluxo .ai-ver-sens{max-width:100%;font:600 9px/1.2 var(--sans);color:#67E8F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dlgCodigo .ai-fluxo .ai-ver-sens[hidden]{display:none}
+[data-tema="claro"] #dlgCodigo .ai-fluxo .ai-ver-sens{color:#0E7490}
+
+#dlgCodigo .ai-fluxo-kpis{display:grid;grid-template-rows:1fr 1fr;gap:4px;min-width:0}
+#dlgCodigo .ai-fluxo-kpis .ai-kpi{display:flex;flex-direction:column;justify-content:center}
+#dlgCodigo .ai-fluxo-kpis .ai-kpi b{font-size:12.5px}
 </style>
 </head>
 <body>
@@ -721,7 +963,7 @@ match /robostorm/{allPaths=**} {
   </div>
 </dialog>
 
-<dialog class="modal modal-oficina" id="dlgRobo" closedby="any" aria-labelledby="ofTitulo">
+<dialog class="modal modal-oficina" id="dlgRobo" closedby="none" aria-labelledby="ofTitulo">
   <form id="formRobo" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden">
     <div class="of-topbar">
       <div class="of-title-grp">
@@ -856,7 +1098,7 @@ match /robostorm/{allPaths=**} {
   </form>
 </dialog>
 
-<dialog class="modal modal-cod" id="dlgCodigo" closedby="any" aria-labelledby="dlgCodigoTitulo">
+<dialog class="modal modal-cod" id="dlgCodigo" closedby="none" aria-labelledby="dlgCodigoTitulo">
   <div class="modal-topo sim-modal-head">
     <div class="sim-modal-brand">
       <img class="sim-modal-logo" src="assets/img/logo_robostorm.png" alt="RoboStorm">
@@ -907,7 +1149,7 @@ match /robostorm/{allPaths=**} {
           <button type="button" class="sim-tab ativo" role="tab" aria-selected="true" data-code-tab="editor">Editor (.ino)</button>
           <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="comentado">Comentado</button>
           <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="esquema">Esquema</button>
-          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="treino">⚡ Treino IA</button>
+          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-code-tab="treino">⚡ Otimização</button>
         </div>
 
         <div class="sim-code-pane" id="simEditorPane">
@@ -962,12 +1204,8 @@ match /robostorm/{allPaths=**} {
         <div class="sim-code-pane" id="simTreinoPane" hidden>
           <div class="sim-bar">
             <div class="sim-bar-group">
-              <button type="button" class="sim-btn" id="aiBtnLive" data-ai-tip="live">▶ Treinar</button>
-              <button type="button" class="sim-btn-prim" id="aiBtnTurbo5" data-ai-tip="turbo5">⚡ Turbo +5</button>
-              <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1</button>
-              <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" data-tip="Reiniciar treino">↺</button>
+              <button type="button" class="sim-btn" id="aiBtnReset" data-ai-tip="reset" data-tip="Reiniciar otimização">↺</button>
               <button type="button" class="sim-ico-btn" id="aiBtnRewards" style="width:26px;height:24px" aria-expanded="false" aria-label="Recompensas, Penalidades e Realismo" data-tip="Recompensas, Penalidades &amp; Realismo"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><line x1="12" y1="3" x2="12" y2="20"/><line x1="5" y1="7" x2="19" y2="7"/><line x1="8" y1="20" x2="16" y2="20"/><path d="M5 7l-2.5 6h5L5 7z"/><path d="M19 7l-2.5 6h5L19 7z"/></svg></button>
-              <span class="ai-mode-badge" id="aiModeBadge" title="Modo de evolução ativa">Lógica evolutiva → .ino</span>
             </div>
             <div class="sim-bar-group">
               <select class="sim-select" id="aiPopSelect" aria-label="Tamanho do enxame">
@@ -980,7 +1218,7 @@ match /robostorm/{allPaths=**} {
                 <option value="0.28" selected>Mut. Média</option>
                 <option value="0.45">Mut. Rápida</option>
               </select>
-              <select class="sim-select" id="aiSpeedSelect" aria-label="Velocidade do treino" data-tip="Velocidade visual do treino (muda ao vivo sem interromper)">
+              <select class="sim-select" id="aiSpeedSelect" aria-label="Velocidade da otimização" data-tip="Velocidade visual da otimização (muda ao vivo sem interromper)">
                 <option value="lento">🐢 Lento</option>
                 <option value="normal">1x Normal</option>
                 <option value="rapido" selected>3x Rápido</option>
@@ -1008,7 +1246,7 @@ match /robostorm/{allPaths=**} {
                 <label class="ai-rew-item" data-tip="Desconto quando o robô fica travado ou girando parado"><span>Travado / giro</span><input type="range" min="0" max="20" step="0.5" value="6" data-rew-key="penTravado"><span class="ai-rew-val" data-rew-val="penTravado">-6.0</span></label>
                 <label class="ai-rew-item" data-tip="Desconto por andar de ré no Labirinto / Slalom"><span>Andar de ré</span><input type="range" min="0" max="8" step="0.2" value="1.8" data-rew-key="penRe"><span class="ai-rew-val" data-rew-val="penRe">-1.8</span></label>
                 <label class="ai-rew-item" data-tip="Desconto por trocas bruscas de direção (zigue-zague)"><span>Zigue-zague</span><input type="range" min="0" max="5" step="0.2" value="0" data-rew-key="penZigzag"><span class="ai-rew-val" data-rew-val="penZigzag">0.0</span></label>
-                <label class="ai-rew-item" data-tip="Custo por cada sensor extra adicionado pela IA"><span>Custo / sensor</span><input type="range" min="0" max="100" step="5" value="0" data-rew-key="penSensorExtra"><span class="ai-rew-val" data-rew-val="penSensorExtra">0</span></label>
+                <label class="ai-rew-item" data-tip="Custo por sensor: cada sensor a mais que o robô original tira pontos; cada um a menos devolve"><span>Custo / sensor</span><input type="range" min="0" max="100" step="5" value="0" data-rew-key="penSensorExtra"><span class="ai-rew-val" data-rew-val="penSensorExtra">0</span></label>
               </div>
               <div class="ai-rew-sec rew">Recompensas · Ganhos</div>
               <div class="ai-rew-grid">
@@ -1020,72 +1258,96 @@ match /robostorm/{allPaths=**} {
               </div>
               <div class="ai-rew-sec sim">Realismo Sim-to-Real</div>
               <div class="ai-rew-grid">
-                <label class="ai-rew-item" data-tip="Ruído aleatório nas leituras IR e ultrassom no treino"><span>Ruído sensores</span><input type="range" min="0" max="15" step="1" value="0" data-rew-key="simNoisePct"><span class="ai-rew-val" data-rew-val="simNoisePct">0%</span></label>
-                <label class="ai-rew-item" data-tip="Diferença entre motor esquerdo e direito no treino"><span>Desbalanço motor</span><input type="range" min="0" max="15" step="1" value="0" data-rew-key="simBiasPct"><span class="ai-rew-val" data-rew-val="simBiasPct">0%</span></label>
+                <label class="ai-rew-item" data-tip="Ruído aleatório nas leituras IR e ultrassom na otimização"><span>Ruído sensores</span><input type="range" min="0" max="15" step="1" value="0" data-rew-key="simNoisePct"><span class="ai-rew-val" data-rew-val="simNoisePct">0%</span></label>
+                <label class="ai-rew-item" data-tip="Diferença entre motor esquerdo e direito na otimização"><span>Desbalanço motor</span><input type="range" min="0" max="15" step="1" value="0" data-rew-key="simBiasPct"><span class="ai-rew-val" data-rew-val="simBiasPct">0%</span></label>
               </div>
             </div>
-            <div class="ai-step-lbl">1 · Configurar alvo e permissões</div>
-            <div class="ai-target-bar" data-ai-tip="target">
-              <span>Alvo do treino:</span>
-              <div class="sim-bar-group">
-                <button type="button" class="sim-btn ativo" id="aiTargetR2" aria-pressed="true">Robô 2 (IA · duela c/ R1)</button>
-                <button type="button" class="sim-btn" id="aiTargetR1" aria-pressed="false">Robô 1 (Principal)</button>
+            <div class="ai-step-lbl">O que a otimização pode mudar</div>
+            <div class="ai-cfg-row">
+  <div class="ai-freedom-bar" data-ai-tip="freedom" role="group" aria-label="O que pode mudar">
+                <label class="ai-chk ai-perm" data-tip="Parâmetros (velocidades, limites)"><input type="checkbox" id="aiOptParams" checked><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Parâmetros</label>
+                <label class="ai-chk ai-perm" data-tip="Lógica (.ino)"><input type="checkbox" id="aiOptLogic" checked><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Lógica</label>
+                <label class="ai-chk ai-perm" data-tip="Posição dos sensores"><input type="checkbox" id="aiOptSensorPos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/></svg>Posição</label>
+                <label class="ai-chk ai-perm" data-tip="Sensores · a otimização (com Lógica) e a IA podem pôr ou tirar sensores, dentro da quantidade escolhida"><input type="checkbox" id="aiOptAddSensors"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>Sensores</label>
+                <label class="ai-chk ai-perm" data-tip="Rodas / Tração"><input type="checkbox" id="aiOptDrive"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg>Rodas</label>
               </div>
             </div>
-            <div class="ai-freedom-bar" data-ai-tip="freedom">
-              <span class="ai-freedom-lbl">Alterar:</span>
-              <label class="ai-chk"><input type="checkbox" id="aiOptParams" checked> Parâmetros</label>
-              <label class="ai-chk"><input type="checkbox" id="aiOptLogic" checked> Lógica (.ino)</label>
-              <label class="ai-chk"><input type="checkbox" id="aiOptSensorPos"> Posição sensores</label>
-              <label class="ai-chk"><input type="checkbox" id="aiOptAddSensors"> + Sensores</label>
-              <label class="ai-chk"><input type="checkbox" id="aiOptDrive"> Rodas/Tração</label>
+            <div class="ai-orc" id="aiOrcamento" role="group" aria-label="Quantidade de sensores permitida" hidden>
+              <span class="ai-orc-tit">Quantidade</span>
+              <span class="ai-orc-par" data-tip="Sensores IR de linha/borda (TCRT5000) · mínimo e máximo · iguais = quantidade fixa"><b>IR</b><input type="number" id="aiOrcIrMin" min="0" max="8" step="1" aria-label="Mínimo de sensores IR"><i>–</i><input type="number" id="aiOrcIrMax" min="0" max="8" step="1" aria-label="Máximo de sensores IR"></span>
+              <span class="ai-orc-par" data-tip="Ultrassons HC-SR04 · mínimo e máximo · iguais = quantidade fixa"><b>Ultrassom</b><input type="number" id="aiOrcUsMin" min="0" max="4" step="1" aria-label="Mínimo de ultrassons"><i>–</i><input type="number" id="aiOrcUsMax" min="0" max="4" step="1" aria-label="Máximo de ultrassons"></span>
+              <small class="ai-orc-info" id="aiOrcInfo"></small>
             </div>
 
-            <div class="ai-step-lbl">2 · Treinar via API (lógica e sensores) ou Enxame acima</div>
-            <div class="ai-api-box" data-ai-tip="api">
-              <div class="ai-api-row">
-                <input type="password" class="ai-input" id="aiApiKey" autocomplete="off" spellcheck="false" placeholder="Chave API (DeepSeek sk-..., Gemini AIza..., OpenAI) — salva só aqui">
-                <select class="sim-select" id="aiModelSelect" aria-label="Provedor / Modelo de IA">
-                  <option value="auto" selected>Auto (pela chave)</option>
-                  <option value="deepseek-chat">DeepSeek Chat (V3)</option>
-                  <option value="deepseek-reasoner">DeepSeek Reasoner (R1)</option>
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                  <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
-                  <option value="gpt-4o-mini">OpenAI GPT-4o-mini</option>
-                </select>
-                <button type="button" class="sim-btn" id="aiApiClear" title="Limpar chave salva">Limpar</button>
-              </div>
-              <div class="ai-api-row" style="grid-template-columns:minmax(0,1fr) auto">
-                <input type="text" class="ai-input" id="aiPromptExtra" placeholder="Foco opcional (ex.: desviar de paredes com ultrassom)">
-                <button type="button" class="sim-btn-prim" id="aiBtnGemini">✨ Aperfeiçoar Código com IA</button>
-              </div>
-              <div class="ai-api-foot"><span id="aiApiStatus">Sem chave (modo evolutivo offline ativo)</span></div>
+            <div class="ai-api-row ai-api-linha" data-ai-tip="api">
+              <input type="password" class="ai-input" id="aiApiKey" autocomplete="off" spellcheck="false" placeholder="Chave de IA (opcional) — salva só aqui">
+              <button type="button" class="sim-btn" id="aiApiClear" title="Limpar chave salva">Limpar</button>
+              <input type="text" class="ai-input" id="aiPromptExtra" placeholder="Foco para a IA (opcional)">
             </div>
 
-            <div class="ai-step-lbl">3 · Resultados e Competição</div>
-            <div class="ai-kpis">
-              <div class="ai-kpi"><small>Geração</small><b id="aiKpiGen">1</b></div>
-              <div class="ai-kpi"><small>Meu Código</small><b id="aiKpiBase">0 pts</b></div>
-              <div class="ai-kpi"><small>Melhor IA</small><b id="aiKpiBest">0 pts</b></div>
-              <div class="ai-kpi"><small>Erros (Meu → IA)</small><b id="aiKpiErrs">0 → 0</b></div>
-              <div class="ai-kpi"><small>Origem IA</small><b id="aiKpiStatus">Evolutivo</b></div>
-              <div class="ai-kpi"><small>Placar R1 × R2</small><b id="aiKpiDuel">Pronto</b></div>
+            <div class="ai-step-lbl">Fluxo</div>
+            <div class="ai-fluxo" id="aiVersoes" role="radiogroup" aria-label="Fluxo: versões do código">
+              <div class="ai-no seta-d" style="grid-area:n1">
+                <button type="button" class="ai-ver ver-manual" data-ver="manual" role="radio" aria-checked="true"><i class="ai-ver-logo" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>1</em> Manual</span><b class="ai-ver-pts">— pts</b><small class="ai-ver-info">…</small></button>
+              </div>
+              <div class="ai-no seta-d" style="grid-area:n2">
+                <button type="button" class="ai-ver ver-otimizado" data-ver="otimizado" role="radio" aria-checked="false" disabled><i class="ai-ver-logo" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>2</em> Otimizar</span><b class="ai-ver-pts">— pts</b><small class="ai-ver-info">…</small><small class="ai-ver-sens" hidden></small></button>
+                <div class="ai-no-acoes">
+                  <button type="button" class="sim-btn" id="aiBtnLive" data-ai-tip="live">▶ Otimizar</button>
+                  <button type="button" class="sim-btn" id="aiBtnGen1" data-ai-tip="gen1">+1</button>
+                  <button type="button" class="sim-btn-prim" id="aiBtnTurbo5" data-ai-tip="turbo5">⚡ Turbo +5</button>
+                </div>
+              </div>
+              <div class="ai-no ai-no-ia seta-d" style="grid-area:n3">
+                <div class="ai-no-cab ver-ia"><i class="ai-ver-logo" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>3</em> IA cria</span></div>
+                <span id="aiApiStatus" class="ai-alerta aviso" role="status" data-tip="Nenhuma chave de API informada · a otimização local funciona normalmente">Sem chave</span>
+                <div class="ai-no-acoes">
+                  <button type="button" class="sim-btn-prim" id="aiBtnGemini">✨ Aprimorar com IA</button>
+                  <button type="button" class="sim-btn" id="aiBtnCiclo" disabled>⟳ Ciclo IA + otimização</button>
+                </div>
+              </div>
+              <div class="ai-no seta-b" style="grid-area:n4">
+                <button type="button" class="ai-ver ver-aprimorado" data-ver="aprimorado" role="radio" aria-checked="false" disabled><i class="ai-ver-logo" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>4</em> Otimizar IA</span><b class="ai-ver-pts">— pts</b><small class="ai-ver-info">…</small><small class="ai-ver-sens" hidden></small></button>
+              </div>
+              <div class="ai-no ai-no-comp seta-e" style="grid-area:n5">
+                <div class="ai-no-cab"><i class="ai-comp-ico" id="aiCompIco" aria-hidden="true"></i><span class="ai-ver-nome"><em>5</em> Compila?</span></div>
+                <small class="ai-ver-info" id="aiCompInfo">verificando…</small>
+                <div class="ai-no-acoes">
+                  <button type="button" class="sim-btn" id="aiBtnCorrigir" hidden data-tip="Corrigir só a compilação com IA (requer chave)">Corrigir</button>
+                </div>
+              </div>
+              <div class="ai-no ai-no-ap seta-e" style="grid-area:n6">
+                <div class="ai-no-cab"><span class="ai-ver-nome"><em>6</em> Aplicar em</span></div>
+                <small class="ai-ver-info" id="aiApInfo">R1: Manual · R2: —</small>
+                <div class="ai-no-acoes">
+                  <button type="button" class="sim-btn ai-ap" id="aiApR1" data-tip="Aplicar a versão escolhida no Robô 1">R1</button>
+                  <button type="button" class="sim-btn ai-ap" id="aiApR2" data-tip="Aplicar a versão escolhida no Robô 2">R2</button>
+                  <button type="button" class="sim-btn ai-ap" id="aiApAmbos" data-tip="Aplicar a versão escolhida nos dois robôs">1+2</button>
+                  <button type="button" class="sim-btn" id="aiBtnSaveVer" data-ai-tip="saveVer">➕ Salvar Nova Versão</button>
+                </div>
+              </div>
+              <div class="ai-no ai-no-duelo" style="grid-area:n7">
+                <div class="ai-no-cab"><span class="ai-ver-nome"><em>7</em> Competir</span></div>
+                <b class="ai-ver-pts" id="aiKpiDuel">Pronto</b>
+                <small class="ai-ver-info" id="aiDuelInfo">R1 Manual × R2 —</small>
+                <div class="ai-no-acoes">
+                  <button type="button" class="sim-btn-prim" id="aiBtnDuel" data-ai-tip="duel">🏆 Competir</button>
+                </div>
+              </div>
+              <div class="ai-fluxo-kpis" style="grid-area:k">
+                <div class="ai-kpi" data-tip="Versão que segue para os passos 5, 6 e 7 · clique em 1, 2 ou 4 para trocar"><small>Versão em uso</small><b id="aiKpiGen">Manual</b></div>
+                <div class="ai-kpi"><small>Origem</small><b id="aiKpiStatus">Aguardando</b></div>
+              </div>
             </div>
-
-            <canvas class="ai-chart-canvas" id="aiChartCanvas" aria-label="Curva de evolução de pontuação"></canvas>
 
             <table class="ai-causas-table">
-              <thead><tr><th>Causa do erro</th><th class="n">Meu Cód.</th><th class="n">IA</th></tr></thead>
+              <thead><tr><th>Causa do erro</th><th class="n">Manual</th><th class="n">Otimizado</th></tr></thead>
               <tbody id="aiCausasBody"></tbody>
             </table>
 
-            <div class="ai-diag-box" id="aiDiagBox">Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b> para evoluir na arena.</div>
+            <canvas class="ai-chart-canvas" id="aiChartCanvas" aria-label="Curva de evolução de pontuação"></canvas>
 
-            <div class="ai-duel-bar">
-              <button type="button" class="sim-btn" id="aiBtnLoadR2" data-ai-tip="loadR2">🤖 Carregar IA no Robô 2</button>
-              <button type="button" class="sim-btn-prim" id="aiBtnDuel" data-ai-tip="duel">🏆 Competir: Meu Código vs IA</button>
-              <button type="button" class="sim-btn" id="aiBtnSaveVer" data-ai-tip="saveVer">➕ Salvar Nova Versão</button>
-            </div>
+            <div class="ai-diag-box" id="aiDiagBox"></div>
           </div>
         </div>
       </div>
@@ -1106,7 +1368,8 @@ match /robostorm/{allPaths=**} {
           </select>
           <button type="button" class="sim-ico-btn sim-pista-btn" id="simPistaAleatoria" style="width:26px;height:24px" aria-pressed="false" aria-label="Pista fixa (clique para ativar pista aleatória)" data-tip="Pista fixa (clique para ativar pista aleatória)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3" y="3" width="18" height="18"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="16" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="1.2" fill="currentColor" stroke="none"/></svg></button>
           <button type="button" class="sim-ico-btn sim-pista-btn" id="simPistaInfinita" style="width:26px;height:24px" aria-pressed="false" aria-label="Pista infinita em paisagem" data-tip="Pista infinita em paisagem com dificuldade crescente"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg></button>
-          <button type="button" class="sim-ico-btn sim-pista-btn" id="simNovaPista" hidden style="width:26px;height:24px" aria-label="Nova pista (sortear outra)" data-tip="Nova pista (sortear outra)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg></button>
+          <button type="button" class="sim-ico-btn sim-pista-btn" id="simNovaPista" disabled style="width:26px;height:24px" aria-label="Nova pista (sortear outra)" data-tip="Nova pista (sortear outra)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg></button>
+          <button type="button" class="sim-drawer-toggle" id="btnToggleInfExtras" aria-expanded="false" aria-controls="simInfDrawer" disabled data-tip="Recolher ou expandir desafios da pista infinita">▸ Desafios (<span id="simInfCountBadge">0</span>)</button>
           <select class="sim-select" id="simVel" aria-label="Velocidade da simulação" data-tip="Velocidade da simulação">
             <option value="0.5">0.5x</option>
             <option value="1" selected>1x</option>
@@ -1121,32 +1384,30 @@ match /robostorm/{allPaths=**} {
 
         <div class="sim-inf-drawer collapsed" id="simInfDrawer" hidden>
           <div class="sim-inf-drawer-head">
-            <button type="button" class="sim-drawer-toggle" id="btnToggleInfExtras" aria-expanded="false" data-tip="Recolher ou expandir desafios da pista infinita">▸ Desafios (<span id="simInfCountBadge">0</span>)</button>
           </div>
           <div class="sim-inf-bar" id="simInfBar" role="toolbar" aria-label="Desafios aleatórios da pista infinita">
             <span class="sim-inf-lbl">Incluir:</span>
-            <button type="button" class="sim-inf-chip" data-inf-extra="loop" aria-pressed="false" data-tip="Incluir loops / rotatórias na geração aleatória">↻ Loops</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="obst" aria-pressed="false" data-tip="Incluir blocos e cones aleatórios na pista">▦ Obstáculos</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="ramif" aria-pressed="false" data-tip="Incluir bifurcações e ramificações paralelas">⑂ Ramificações</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="labirinto" aria-pressed="false" data-tip="Incluir trechos com paredes alternadas tipo labirinto">▤ Labirinto</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="curva90" aria-pressed="false" data-tip="Incluir sequências de curvas fechadas em 90°">↱ Curvas 90°</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="falha" aria-pressed="false" data-tip="Incluir falhas / lacunas na faixa">⋯ Falhas</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="cruzamento" aria-pressed="false" data-tip="Incluir cruzamentos em + ou X">✕ Cruzamento</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="invertida" aria-pressed="false" data-tip="Incluir trechos com faixa branca sobre fundo escuro">◐ Invertida</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="verde" aria-pressed="false" data-tip="Incluir marcadores verdes OBR antes de interseções">■ Verde OBR</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="rampa" aria-pressed="false" data-tip="Incluir rampas/lombadas com atrito variável e leve desvio lateral">▲ Rampa</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="beco" aria-pressed="false" data-tip="Incluir bifurcações sem saída com obstáculo no final">⑃ Beco falso</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="gargalo" aria-pressed="false" data-tip="Incluir corredores que estreitam progressivamente">⫼ Gargalo</button>
-            <button type="button" class="sim-inf-chip" data-inf-extra="sombra" aria-pressed="false" data-tip="Incluir sombras cinzas próximas à faixa (ruído luminoso)">▒ Sombra IR</button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="loop" aria-pressed="false" data-tip="Incluir loops / rotatórias na geração aleatória"><b class="inf-ico" aria-hidden="true">↻</b><span>Loops</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="obst" aria-pressed="false" data-tip="Incluir blocos e cones aleatórios na pista"><b class="inf-ico" aria-hidden="true">▦</b><span>Obstáculos</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="ramif" aria-pressed="false" data-tip="Incluir bifurcações e ramificações paralelas"><b class="inf-ico" aria-hidden="true">⑂</b><span>Bifurcação</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="labirinto" aria-pressed="false" data-tip="Incluir trechos com paredes alternadas tipo labirinto"><b class="inf-ico" aria-hidden="true">▤</b><span>Labirinto</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="curva90" aria-pressed="false" data-tip="Incluir sequências de curvas fechadas em 90°"><b class="inf-ico" aria-hidden="true">↱</b><span>Curvas 90°</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="falha" aria-pressed="false" data-tip="Incluir falhas / lacunas na faixa"><b class="inf-ico" aria-hidden="true">⋯</b><span>Falhas</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="cruzamento" aria-pressed="false" data-tip="Incluir cruzamentos em + ou X"><b class="inf-ico" aria-hidden="true">✕</b><span>Cruzamento</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="invertida" aria-pressed="false" data-tip="Incluir trechos com faixa branca sobre fundo escuro"><b class="inf-ico" aria-hidden="true">◐</b><span>Invertida</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="verde" aria-pressed="false" data-tip="Incluir marcadores verdes OBR antes de interseções"><b class="inf-ico" aria-hidden="true">■</b><span>Verde OBR</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="rampa" aria-pressed="false" data-tip="Incluir rampas/lombadas com atrito variável e leve desvio lateral"><b class="inf-ico" aria-hidden="true">▲</b><span>Rampa</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="beco" aria-pressed="false" data-tip="Incluir bifurcações sem saída com obstáculo no final"><b class="inf-ico" aria-hidden="true">⑃</b><span>Beco falso</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="gargalo" aria-pressed="false" data-tip="Incluir corredores que estreitam progressivamente"><b class="inf-ico" aria-hidden="true">⫼</b><span>Gargalo</span></button>
+            <button type="button" class="sim-inf-chip" data-inf-extra="sombra" aria-pressed="false" data-tip="Incluir sombras cinzas próximas à faixa (ruído luminoso)"><b class="inf-ico" aria-hidden="true">▒</b><span>Sombra IR</span></button>
             <span class="sim-inf-sep" aria-hidden="true"></span>
-            <button type="button" class="sim-inf-chip" id="simInfMix" data-tip="Sortear uma combinação aleatória de desafios">🎲 Mix</button>
-            <button type="button" class="sim-inf-chip" id="simInfReset" data-tip="Voltar ao traçado padrão da arena">↺ Padrão</button>
+            <button type="button" class="sim-inf-chip" id="simInfMix" data-tip="Sortear uma combinação aleatória de desafios"><b class="inf-ico" aria-hidden="true">🎲</b><span>Mix</span></button>
+            <button type="button" class="sim-inf-chip" id="simInfReset" data-tip="Voltar ao traçado padrão da arena"><b class="inf-ico" aria-hidden="true">↺</b><span>Padrão</span></button>
           </div>
         </div>
 
         <div class="sim-canvas-wrap" id="simCanvasWrap">
           <canvas class="sim-canvas" id="simCanvas"></canvas>
-          <button type="button" class="sim-ico-btn sim-paisagem-btn" id="simPaisagemBtn" aria-label="Tela cheia em paisagem" data-tip="Tela cheia em paisagem">⛶</button>
           <div class="sim-hud-dock" role="toolbar" aria-label="Controles da arena">
             <button type="button" class="sim-ico-btn" id="simResetRobo" aria-label="Resetar robô" data-tip="Resetar posição do robô">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
@@ -1176,6 +1437,8 @@ match /robostorm/{allPaths=**} {
             <button type="button" class="sim-ico-btn" id="simResetArena" aria-label="Limpar arena" data-tip="Limpar arena">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M19 3l-8 8"/><path d="M7 11l6 6-2 4H3l2-6 2-4z"/><line x1="6" y1="17" x2="5" y2="21"/><line x1="9" y1="18" x2="8" y2="21"/></svg>
             </button>
+            <span class="sim-hud-sep" aria-hidden="true"></span>
+            <button type="button" class="sim-ico-btn sim-paisagem-btn" id="simPaisagemBtn" aria-label="Ampliar em tela cheia" data-tip="Ampliar em tela cheia"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
           </div>
         </div>
 
@@ -1298,7 +1561,7 @@ match /robostorm/{allPaths=**} {
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261210f"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261210e"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261212n"></script>
 <script src="assets/js/robo-lab.js?v=20261210b"></script>
 
 <script>
@@ -2320,15 +2583,14 @@ match /robostorm/{allPaths=**} {
                 return '<button type="button" class="robo-3d-btn" data-stl-mode="' + fi + '">' + escHtml(f.label.split(' ')[0]) + '</button>';
               }).join('') +
             '</div>' +
-            '<span class="robo-3d-hint">3D · Arraste para girar</span>' +
-            '<div class="robo-3d-status">Carregando modelo 3D...</div>' +
+                        '<div class="robo-3d-status">Carregando modelo 3D...</div>' +
           '</div>'
         : renderRobotSkeletonThumbSvg(r);
 
       var extraDownloads = Array.isArray(r.extraDownloads) ? r.extraDownloads : [];
       var totalModelFiles = (hasStlFiles ? r.stlFiles.length : (r.stl ? 1 : 0)) + extraDownloads.length;
       var stlPopHtml = '<div class="robo-acao-wrap">' +
-        '<button type="button" class="robo-acao-btn" data-pop-btn="stl" title="Ver arquivos 3D">' +
+        '<button type="button" class="robo-acao-btn" data-pop-btn="stl" title="Arquivos 3D (' + totalModelFiles + ')">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>' +
           '<span>' + (extraDownloads.length ? '3D' : 'STL') + ' (' + totalModelFiles + ')</span>' +
         '</button>' +
@@ -2351,7 +2613,7 @@ match /robostorm/{allPaths=**} {
 
       var codePopHtml = (hasCodigos || r.arquivoCodigo)
         ? '<div class="robo-acao-wrap">' +
-            '<button type="button" class="robo-acao-btn" data-open-code data-robo-idx="' + idx + '" data-ver-idx="0" title="Abrir versões de código">' +
+            '<button type="button" class="robo-acao-btn" data-open-code data-robo-idx="' + idx + '" data-ver-idx="0" title="Código (' + (hasCodigos ? r.codigos.length : 1) + ' versões)">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>' +
               '<span>Código (' + (hasCodigos ? r.codigos.length : 1) + ')</span>' +
             '</button>' +
@@ -2374,14 +2636,14 @@ match /robostorm/{allPaths=**} {
 
       var fotosPopHtml = hasFotos
         ? '<div class="robo-acao-wrap">' +
-            '<button type="button" class="robo-acao-btn" data-open-fotos data-robo-idx="' + idx + '" aria-describedby="popPreviewFotos" title="Passe o mouse para prévia ampliada ou clique para abrir">' +
+            '<button type="button" class="robo-acao-btn" data-open-fotos data-robo-idx="' + idx + '" aria-describedby="popPreviewFotos" title="Fotos (' + r.fotos.length + ') · passe o mouse para prévia ou clique para abrir">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="m21 15-5-5L5 20"/></svg>' +
               '<span>Fotos (' + r.fotos.length + ')</span>' +
             '</button>' +
           '</div>'
         : '';
 
-      return '<article class="card robo-card ' + c.classe + '" data-robo-idx="' + idx + '">' +
+      return '<article class="card robo-card ' + c.classe + '" data-robo-idx="' + idx + '" title="' + escHtml(r.nome + (r.info ? ' · ' + r.info : '')) + '">' +
         '<div class="meta"><span>' + String(idx + 1).padStart(2, '0') + (r.codigo ? ' · ' + escHtml(r.codigo) : '') + '</span><button type="button" class="robo-edit-btn" data-edit-robo="' + idx + '" title="Editar esqueleto, arquivos ou dados na Oficina">⚙ Oficina</button></div>' +
         capaHtml +
         '<div class="titulo-linha"><h3>' + escHtml(r.nome) + '</h3><span class="mono" style="font-size:12px">' + escHtml(r.peso) + '</span></div>' +
@@ -3096,9 +3358,9 @@ match /robostorm/{allPaths=**} {
       var num = cur.r.codigos.length + 1;
       var baseName = (cur.cv.arquivo || 'codigo.ino').replace(/\.ino$/i, '');
       cur.r.codigos.push({
-        versao: 'Versão ' + num + ' (IA)',
-        arquivo: baseName + '_ia_v' + num + '.ino',
-        comentario: 'Aperfeiçoado via Treino IA (' + (note || 'RoboStorm') + ')',
+        versao: 'Versão ' + num + (/^Aprimorado/.test(note || '') ? ' (Aprimorado IA)' : ' (Otimizado)'),
+        arquivo: baseName + (/^Aprimorado/.test(note || '') ? '_ia_v' : '_otim_v') + num + '.ino',
+        comentario: (note || 'RoboStorm'),
         codigo: aiCode,
         codigoOriginal: aiCode
       });
@@ -3267,9 +3529,10 @@ match /robostorm/{allPaths=**} {
         ? 'Pista infinita em paisagem com dificuldade crescente'
         : 'Pista infinita não se aplica a Sumô/Futebol (arenas fechadas)');
     }
-    simNovaPistaBtn.hidden = !(aleatOn || infEfetiva);
+    simNovaPistaBtn.hidden = false;
+    simNovaPistaBtn.disabled = !(aleatOn || infEfetiva);
     var info = (aleatOn || infEfetiva) && simInstance.getPistaInfo ? simInstance.getPistaInfo() : null;
-    simNovaPistaBtn.setAttribute('data-tip', info ? ('Sortear outra pista (atual: ' + info.resumo + ' · semente ' + info.seed + ')') : 'Sortear outra pista');
+    simNovaPistaBtn.setAttribute('data-tip', info ? ('Sortear outra pista (atual: ' + info.resumo + ' · semente ' + info.seed + ')') : ((aleatOn || infEfetiva) ? 'Sortear outra pista' : 'Sortear outra pista (ative a pista aleatória ou a infinita)'));
     if (simCanvasWrap) simCanvasWrap.classList.toggle('modo-infinito', infEfetiva);
     var exMap = (simInstance && simInstance.getInfExtras) ? simInstance.getInfExtras() : {};
     var isObstArena = preset === 'labirinto' || preset === 'slalom';
@@ -3288,6 +3551,8 @@ match /robostorm/{allPaths=**} {
       simInfDrawerEl.hidden = !infEfetiva;
       if (!infEfetiva) simInfDrawerEl.classList.add('collapsed');
       if (btnToggleInfExtras) {
+        btnToggleInfExtras.disabled = !infEfetiva;
+        btnToggleInfExtras.setAttribute('data-tip', infEfetiva ? 'Mostrar ou esconder os desafios da pista infinita' : 'Desafios: ative a pista infinita (∞) para escolher');
         var collapsed = simInfDrawerEl.classList.contains('collapsed');
         btnToggleInfExtras.setAttribute('aria-expanded', String(!collapsed));
         btnToggleInfExtras.innerHTML = (collapsed ? '▸' : '▾') + ' Desafios (<span id="simInfCountBadge">' + ativosCount + '</span>)';
@@ -3544,13 +3809,18 @@ match /robostorm/{allPaths=**} {
     if (simInstance) simInstance.stop();
   });
 
+  // Código e Oficina só fecham pelo X: sem clique fora e sem Esc (inclusive em navegadores sem closedby).
+  [dlgCodigo, document.getElementById('dlgRobo')].forEach(function (dlg) {
+    if (dlg) dlg.addEventListener('cancel', function (e) { e.preventDefault(); });
+  });
+
   // Fallback para light-dismiss em navegadores sem suporte a dialog[closedby="any"]
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     var isOutsideDialog = function (e, dlg) {
       var rect = dlg.getBoundingClientRect();
       return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
     };
-    [dlgCodigo, dlgFotos].forEach(function (dlg) {
+    [dlgFotos].forEach(function (dlg) {
       var pressedOut = false;
       dlg.addEventListener('pointerdown', function (e) { pressedOut = isOutsideDialog(e, dlg); });
       dlg.addEventListener('pointerup', function (e) { if (pressedOut && isOutsideDialog(e, dlg)) dlg.close(); });
@@ -4786,5 +5056,154 @@ window.initRobostorm3DViewers = function () {
 })();
 </script>
 <script type="module" src="assets/js/robo-cloud.js?v=20261208a"></script>
+<script id="cod-icones-js">
+(function () {
+  var dlg = document.getElementById('dlgCodigo');
+  if (!dlg) return;
+  var P = {
+    play: "<polygon points='6 3 20 12 6 21 6 3' fill='black'/>",
+    pause: "<rect x='6' y='4' width='4' height='16' rx='1' fill='black'/><rect x='14' y='4' width='4' height='16' rx='1' fill='black'/>",
+    stop: "<rect x='5' y='5' width='14' height='14' rx='2' fill='black'/>",
+    zap: "<path d='M13 2 3 14h9l-1 8 10-12h-9l1-8z' fill='black'/>",
+    passo: "<polygon points='5 4 15 12 5 20 5 4' fill='black'/><line x1='19' x2='19' y1='5' y2='19'/>",
+    reinicia: "<path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/>",
+    borracha: "<path d='m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21'/><path d='M22 21H7'/><path d='m5 11 9 9'/>",
+    brilho: "<path d='M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z' fill='black'/><path d='M19 15v4'/><path d='M21 17h-4'/><path d='M5 3v3'/><path d='M6.5 4.5h-3'/>",
+    trofeu: "<path d='M6 9H4.5a2.5 2.5 0 0 1 0-5H6'/><path d='M18 9h1.5a2.5 2.5 0 0 0 0-5H18'/><path d='M4 22h16'/><path d='M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22'/><path d='M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22'/><path d='M18 2H6v7a6 6 0 0 0 12 0V2Z'/>",
+    salvar: "<path d='M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'/><path d='M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7'/><path d='M7 3v4a1 1 0 0 0 1 1h7'/>",
+    ajustes: "<path d='M20 7h-9'/><path d='M14 17H5'/><circle cx='17' cy='17' r='3'/><circle cx='7' cy='7' r='3'/>",
+    desfazer: "<path d='M9 14 4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/>",
+    importar: "<path d='M12 3v12'/><path d='m8 11 4 4 4-4'/><path d='M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4'/>",
+    copiar: "<rect width='14' height='14' x='8' y='8' rx='2'/><path d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/>",
+    baixar: "<path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='7 10 12 15 17 10'/><line x1='12' x2='12' y1='15' y2='3'/>",
+    mais: "<path d='M5 12h14'/><path d='M12 5v14'/>",
+    menos: "<path d='M5 12h14'/>",
+    mutacao: "<path d='m18 14 4 4-4 4'/><path d='m18 2 4 4-4 4'/><path d='M2 18h2a4 4 0 0 0 3.3-1.7l5.4-7.6A4 4 0 0 1 16 7h6'/><path d='M2 6h2a4 4 0 0 1 3.6 2.2'/><path d='M22 18h-6a4 4 0 0 1-3.3-1.8l-.4-.5'/>",
+    veloc: "<path d='m12 14 4-4'/><path d='M3.34 19a10 10 0 1 1 17.32 0'/>",
+    sinc: "<path d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'/><path d='M21 3v5h-5'/><path d='M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'/><path d='M8 16H3v5'/>"
+  };
+  function url(k) {
+    if (k === 'robo') return 'var(--logo-equipe)';
+    return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>" + P[k] + "</svg>") + '")';
+  }
+  var VERDE = '#34D399', AZUL = '#7DD3FC', OURO = '#FBBF24', LILAS = '#C4B5FD';
+  // id: [ícone, cor, nome quando o texto é só símbolo, trocas por estado]
+  var MAPA = {
+    aiBtnLive: ['play', VERDE, 'Otimizar', [[/Pausar/i, 'pause']]],
+    aiBtnTurbo5: ['zap', null, 'Turbo +5'],
+    aiBtnGen1: ['passo', null, '+1 geração'],
+    aiBtnReset: ['reinicia', null, 'Reiniciar treino'],
+    aiApiClear: ['borracha', null, 'Limpar'],
+    aiBtnGemini: ['brilho', null, 'Aprimorar com IA', [[/Cancelar/i, 'stop']]],
+    aiBtnCiclo: ['sinc', '#C084FC', 'Ciclo IA + otimização', [[/Parar/i, 'stop']]],
+    aiBtnDuel: ['trofeu', null, 'Competir', [[/Parar/i, 'stop']]],
+    aiBtnSaveVer: ['salvar', VERDE, 'Salvar Nova Versão'],
+    simAplicar: [null, null, 'Aplicar'],
+    btnTopAdv: ['ajustes', null, 'Avançado'],
+    btnCodeAdv: ['ajustes', null, 'Avançado'],
+    btnHwAdv: ['ajustes', null, 'Avançado'],
+    simRestaurar: ['desfazer', null, 'Restaurar original'],
+    simUsarComentado: ['importar', null, 'Usar comentado no editor'],
+    simCopiarComentado: ['copiar', null, 'Copiar comentado'],
+    simSchBaixar: ['baixar', null, 'Baixar SVG'],
+    simAddSensorBtn: ['mais', null, 'Adicionar sensor'],
+    simToggleRobo2: ['robo', LILAS, 'Robô 2', [[/Remover/i, 'menos']]],
+    simXrayReset: ['sinc', AZUL, 'Sincronizar com o código']
+  };
+  var CAP = {
+    aiBtnLive: function (t) { return /Pausar/i.test(t) ? 'Pausar' : 'Otimizar'; },
+    aiBtnTurbo5: function () { return 'Turbo'; },
+    aiBtnGen1: function () { return '+1 Ger.'; },
+    aiBtnReset: function () { return 'Reiniciar'; },
+    aiBtnDuel: function (t) { return /Parar/i.test(t) ? 'Parar duelo' : 'Competir'; },
+    aiBtnSaveVer: function () { return 'Salvar versão'; }
+  };
+  function nomeDe(b, cfg) {
+    var t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+    var n = t.replace(/^[^0-9A-Za-zÀ-ÿ+]+/, '').trim();
+    if (!/[A-Za-zÀ-ÿ]/.test(n)) n = cfg[2];
+    return { texto: t, nome: n };
+  }
+  function atualiza(b) {
+    var cfg = MAPA[b.id];
+    if (!cfg) return;
+    var tn = nomeDe(b, cfg);
+    var ico = cfg[0];
+    (cfg[3] || []).forEach(function (r) { if (r[0].test(tn.texto)) ico = r[1]; });
+    b.classList.add('ico-so');
+    if (ico) b.style.setProperty('--ico', url(ico)); else b.classList.add('tem-svg');
+    if (cfg[1]) b.style.setProperty('--ico-cor', cfg[1]);
+    var desc = b.dataset.tipDesc || '';
+    var tip = (desc && desc.toLowerCase().indexOf(tn.nome.toLowerCase()) < 0) ? (tn.nome + ' · ' + desc) : (desc || tn.nome);
+    b.dataset.tipMeu = tip;
+    if (b.getAttribute('data-tip') !== tip) b.setAttribute('data-tip', tip);
+    if (b.getAttribute('aria-label') !== tn.nome) b.setAttribute('aria-label', tn.nome);
+    if (CAP[b.id]) { var cp = CAP[b.id](tn.texto); if (b.dataset.cap !== cp) b.dataset.cap = cp; }
+  }
+  function prepara() {
+    dlg.querySelectorAll('button').forEach(function (b) {
+      if (b.title && !b.getAttribute('data-tip')) { b.setAttribute('data-tip', b.title); b.removeAttribute('title'); }
+      else if (b.title) b.removeAttribute('title');
+      if (!b.getAttribute('data-tip') && b.getAttribute('aria-label')) b.setAttribute('data-tip', b.getAttribute('aria-label'));
+    });
+    Object.keys(MAPA).forEach(function (id) {
+      var b = document.getElementById(id);
+      if (!b || b.dataset.icoPronto) return;
+      b.dataset.icoPronto = '1';
+      b.dataset.tipDesc = b.getAttribute('data-tip') || '';
+      atualiza(b);
+      new MutationObserver(function (ms) {
+        ms.forEach(function (m) {
+          if (m.type === 'attributes') {
+            var v = b.getAttribute('data-tip') || '';
+            if (v === b.dataset.tipMeu) return;
+            b.dataset.tipDesc = v;
+          }
+        });
+        atualiza(b);
+      }).observe(b, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['data-tip'] });
+    });
+  }
+  prepara();
+  var rew = document.getElementById('aiBtnRewards');
+  if (rew) rew.dataset.cap = 'Regras';
+  [['aiPopSelect', 'robo', 'Enxame', function (t) { return t; }],
+   ['aiMutSelect', 'mutacao', 'Mutação', function (t) { return t.replace(/^Mut\.\s*/, ''); }],
+   ['aiSpeedSelect', 'veloc', 'Velocidade', function (t) { return t.replace(/^[^0-9A-Za-zÀ-ÿ]+/, '').replace(/^(\d+x).*/, '$1'); }]
+  ].forEach(function (c) {
+    var sel = document.getElementById(c[0]);
+    if (!sel || document.getElementById(c[0] + 'Btn')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = c[0] + 'Btn';
+    btn.className = 'sim-btn ico-so ai-sel-tile';
+    btn.style.setProperty('--ico', url(c[1]));
+    sel.parentNode.insertBefore(btn, sel);
+    sel.tabIndex = -1;
+    function sync() {
+      var op = sel.options[sel.selectedIndex];
+      var txt = op ? op.textContent.trim() : '';
+      var cap = c[3](txt);
+      if (btn.dataset.cap !== cap) btn.dataset.cap = cap;
+      var tip = c[2] + ': ' + txt.replace(/^[^0-9A-Za-zÀ-ÿ]+/, '') + ' · clique para trocar';
+      if (btn.getAttribute('data-tip') !== tip) { btn.setAttribute('data-tip', tip); btn.setAttribute('aria-label', c[2] + ': ' + txt); }
+    }
+    btn.addEventListener('click', function () {
+      sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      sync();
+    });
+    sel.addEventListener('change', sync);
+    setInterval(sync, 700);
+    sync();
+  });
+  var agendado = false;
+  new MutationObserver(function () {
+    if (agendado) return;
+    agendado = true;
+    setTimeout(function () { agendado = false; prepara(); }, 300);
+  }).observe(dlg, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>

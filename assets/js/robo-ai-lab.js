@@ -7,6 +7,7 @@
   var LEGACY_STORAGE_MODEL = 'robostorm_gemini_model';
   var STORAGE_FREEDOM = 'robostorm_ai_freedom_v1';
   var STORAGE_REWARDS = 'robostorm_ai_rewards_v1';
+  var STORAGE_SENSORES = 'robostorm_ai_sensores_v1';
   var ARENA_W = 900;
   var ARENA_H = 588;
   var WHEELBASE = 34;
@@ -259,7 +260,7 @@
       if (Math.random() < mutRate || cloned.length <= 4 || idx === asymTargetIdx) {
         var indivFwd = (Math.random() * 2 - 1) * 4.5 * ms;
         var indivLat = (Math.random() * 2 - 1) * 4.5 * ms + (idx === asymTargetIdx ? ((Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 2.5)) : 0);
-        s.fwd = Math.round(clamp(s.fwd + fwdDelta + indivFwd, 10, 34) * 10) / 10;
+        s.fwd = Math.round(clamp(s.fwd + fwdDelta + indivFwd, 10, 32) * 10) / 10; // 32 = limite do chassi na arena
         s.lat = Math.round(clamp(s.lat * spreadMult + indivLat, -28, 28) * 10) / 10;
         if (Math.abs(s.angleDeg || 0) > 5) {
           var sign = s.angleDeg < 0 ? -1 : 1;
@@ -414,46 +415,277 @@
     return g;
   }
 
-  function ensureSensorSetForHybrid(sensorsList, preset, allowAddSensors, env) {
+  // ==================== ORÇAMENTO DE SENSORES (quantos e quais a otimização / IA podem usar) ====================
+
+  var ORCAMENTO_PADRAO = { irMin: 2, irMax: 5, usMin: 0, usMax: 3 };
+  var IR_MAX_PINOS = 8; // A0..A7
+  var US_MAX = 4;
+  var LAT_MAX_SENSOR = 26;
+  var MOTOR_PINOS_PONTE_H = ['D5', 'D6', 'D9', 'D10'];
+  var MOTOR_PINOS_AF = ['D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D11', 'D12']; // shield L293D: PWM + 74HC595
+
+  function ehIR(s) { return Boolean(s) && (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'); }
+  function ehDist(s) { return Boolean(s) && (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'); }
+
+  function contarSensores(list) {
+    var c = { ir: 0, dist: 0, outros: 0, total: 0 };
+    (list || []).forEach(function (s) {
+      if (ehIR(s)) c.ir++;
+      else if (ehDist(s)) c.dist++;
+      else c.outros++;
+      c.total++;
+    });
+    return c;
+  }
+
+  function normalizarOrcamento(o) {
+    var src = o || {};
+    function n(v, d, hi) {
+      var x = Math.round(Number(v));
+      return (v === null || v === undefined || v === '' || !isFinite(x)) ? d : clamp(x, 0, hi);
+    }
+    var r = {
+      irMin: n(src.irMin, ORCAMENTO_PADRAO.irMin, IR_MAX_PINOS),
+      irMax: n(src.irMax, ORCAMENTO_PADRAO.irMax, IR_MAX_PINOS),
+      usMin: n(src.usMin, ORCAMENTO_PADRAO.usMin, US_MAX),
+      usMax: n(src.usMax, ORCAMENTO_PADRAO.usMax, US_MAX)
+    };
+    if (r.irMax < r.irMin) r.irMax = r.irMin;
+    if (r.usMax < r.usMin) r.usMax = r.usMin;
+    return r;
+  }
+
+  function loadOrcamento() {
+    try { return normalizarOrcamento(JSON.parse(localStorage.getItem(STORAGE_SENSORES) || 'null')); } catch (e) { return normalizarOrcamento(null); }
+  }
+
+  function saveOrcamento(o) {
+    try { localStorage.setItem(STORAGE_SENSORES, JSON.stringify(normalizarOrcamento(o))); } catch (e) {}
+  }
+
+  // Pinos para sensores novos: dependem do driver de motor (Ponte H L298N ou shield AFMotor).
+  function ctxPinos(af) {
+    return {
+      af: Boolean(af),
+      trig: af ? 'D9' : 'D11',
+      ecoPool: af ? ['D2', 'D13', 'D10'] : ['D12', 'D7', 'D8', 'D13', 'D4', 'D3', 'D2'],
+      irPool: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7']
+    };
+  }
+
+  function pinosUsados(list, cp) {
+    var u = {};
+    (list || []).forEach(function (s) { if (s.pin) u[s.pin] = true; });
+    u[cp.trig] = true;
+    (cp.af ? MOTOR_PINOS_AF : MOTOR_PINOS_PONTE_H).forEach(function (p) { u[p] = true; });
+    return u;
+  }
+
+  function proximoPino(pool, usados) {
+    for (var i = 0; i < pool.length; i++) if (!usados[pool[i]]) return pool[i];
+    return null;
+  }
+
+  function pinosLivresTexto(list, cp) {
+    var u = pinosUsados(list, cp);
+    return {
+      ir: cp.irPool.filter(function (p) { return !u[p]; }),
+      eco: cp.ecoPool.filter(function (p) { return !u[p]; }),
+      trig: cp.trig
+    };
+  }
+
+  // Novo IR no maior vão lateral (ou por fora da fileira); rnd = sorteio ponderado, sem rnd = o maior vão.
+  function adicionarIR(list, cp, rnd) {
+    var pin = proximoPino(cp.irPool, pinosUsados(list, cp));
+    if (!pin) return false;
+    var irs = list.filter(ehIR);
+    var lats = irs.map(function (s) { return Number(s.lat) || 0; }).sort(function (a, b) { return a - b; });
+    var fwds = irs.map(function (s) { return Number(s.fwd) || 22; }).sort(function (a, b) { return a - b; });
+    var fwd = fwds.length ? fwds[Math.floor(fwds.length / 2)] : 22;
+    var lat = 0;
+    if (lats.length) {
+      var cands = [];
+      var esq = lats[0];
+      var dir = lats[lats.length - 1];
+      if (esq - 4 > -LAT_MAX_SENSOR) cands.push({ lat: Math.max(-LAT_MAX_SENSOR, esq - 9), peso: esq + LAT_MAX_SENSOR });
+      if (dir + 4 < LAT_MAX_SENSOR) cands.push({ lat: Math.min(LAT_MAX_SENSOR, dir + 9), peso: LAT_MAX_SENSOR - dir });
+      for (var i = 0; i < lats.length - 1; i++) {
+        var vao = lats[i + 1] - lats[i];
+        if (vao >= 6) cands.push({ lat: (lats[i] + lats[i + 1]) / 2, peso: vao });
+      }
+      if (!cands.length) return false;
+      var esc = cands[0];
+      if (rnd) {
+        var tot = cands.reduce(function (a, c) { return a + c.peso; }, 0);
+        var sorteio = rnd() * tot;
+        for (var k = 0; k < cands.length; k++) { sorteio -= cands[k].peso; if (sorteio <= 0) { esc = cands[k]; break; } }
+      } else {
+        cands.forEach(function (c) { if (c.peso > esc.peso) esc = c; });
+      }
+      lat = esc.lat;
+    }
+    list.push({ typeId: 'tcrt5000', pin: pin, mode: 'analog', fwd: fwd, lat: Math.round(lat * 2) / 2, angleDeg: 0 });
+    return true;
+  }
+
+  // Novo ultrassom: completa o leque frente / diagonal esquerda / diagonal direita.
+  function adicionarDist(list, cp, preset, rnd) {
+    var pin = proximoPino(cp.ecoPool, pinosUsados(list, cp));
+    if (!pin) return false;
+    var ds = list.filter(ehDist);
+    var diag = preset === 'slalom' ? 42 : (preset === 'labirinto' ? 66 : 55);
+    var temC = ds.some(function (d) { return Math.abs(Number(d.angleDeg) || 0) <= 10; });
+    var temE = ds.some(function (d) { return (Number(d.angleDeg) || 0) < -10; });
+    var temD = ds.some(function (d) { return (Number(d.angleDeg) || 0) > 10; });
+    var p;
+    if (!temC) p = { fwd: 24, lat: 0, angleDeg: 0 };
+    else if (!temE) p = { fwd: 18, lat: -14, angleDeg: -diag };
+    else if (!temD) p = { fwd: 18, lat: 14, angleDeg: diag };
+    else {
+      var lado = (rnd ? rnd() : 0.5) < 0.5 ? -1 : 1;
+      p = { fwd: 20, lat: lado * 10, angleDeg: lado * Math.round(20 + (rnd ? rnd() : 0.5) * 60) };
+    }
+    list.push({ typeId: 'hcsr04', pin: pin, mode: 'pulse', fwd: p.fwd, lat: p.lat, angleDeg: p.angleDeg });
+    return true;
+  }
+
+  // Remove um sensor da família: sorteado (mutação) ou o mais redundante (o mais colado a um vizinho).
+  function removerDaFamilia(list, fam, rnd) {
+    var idxs = [];
+    list.forEach(function (s, i) { if (fam(s)) idxs.push(i); });
+    if (!idxs.length) return false;
+    var alvo = idxs[0];
+    if (rnd) {
+      alvo = idxs[Math.floor(rnd() * idxs.length)];
+    } else {
+      var chave = fam === ehDist
+        ? function (s) { return Number(s.angleDeg) || 0; }
+        : function (s) { return Number(s.lat) || 0; };
+      var menor = Infinity;
+      idxs.forEach(function (i) {
+        var viz = Infinity;
+        idxs.forEach(function (j) { if (j !== i) viz = Math.min(viz, Math.abs(chave(list[i]) - chave(list[j]))); });
+        var custo = viz + Math.abs(chave(list[i])) * 0.01; // empate: tira o mais central, mantém a largura
+        if (custo < menor) { menor = custo; alvo = i; }
+      });
+    }
+    list.splice(alvo, 1);
+    return true;
+  }
+
+  // Leva a lista para dentro do orçamento (tira acima do máximo, põe até o mínimo).
+  function ajustarOrcamento(list, orc, cp, preset) {
+    var out = cloneSensorSpecs(list);
+    if (!orc) return out;
+    var guarda = 0;
+    while (contarSensores(out).ir > orc.irMax && guarda++ < 30) removerDaFamilia(out, ehIR, null);
+    while (contarSensores(out).dist > orc.usMax && guarda++ < 60) removerDaFamilia(out, ehDist, null);
+    while (contarSensores(out).ir < orc.irMin && guarda++ < 90) { if (!adicionarIR(out, cp, null)) break; }
+    while (contarSensores(out).dist < orc.usMin && guarda++ < 120) { if (!adicionarDist(out, cp, preset, null)) break; }
+    return out;
+  }
+
+  // O modelo de Lógica desta prova lê sensores de distância? (sem isso, ultrassom extra seria peso morto)
+  function templateUsaDist(preset, env) {
+    var kind = hybridKindForPreset(preset);
+    if (kind === 'futebol') return false;
+    if (kind === 'sumo') return true;
+    return arenaHasObstacles(preset, env);
+  }
+
+  // Mutação de quantidade: +1/−1 IR ou ultrassom, sempre dentro do orçamento.
+  function mutarQuantidade(list, orc, cp, preset, usaDist) {
+    var c = contarSensores(list);
+    var ops = [];
+    if (c.ir < orc.irMax) ops.push('+ir');
+    if (c.ir > orc.irMin) ops.push('-ir');
+    if (usaDist && c.dist < orc.usMax) ops.push('+us');
+    if (c.dist > orc.usMin) ops.push('-us');
+    if (!ops.length) return list;
+    var out = cloneSensorSpecs(list);
+    var op = ops[Math.floor(Math.random() * ops.length)];
+    if (op === '+ir') adicionarIR(out, cp, Math.random);
+    else if (op === '-ir') removerDaFamilia(out, ehIR, Math.random);
+    else if (op === '+us') adicionarDist(out, cp, preset, Math.random);
+    else removerDaFamilia(out, ehDist, Math.random);
+    return out;
+  }
+
+  // Resumo legível da mudança de sensores (ex.: "3→5 sensores (+2 IR)").
+  function resumoSensores(base, novo) {
+    var a = contarSensores(base);
+    var b = contarSensores(novo);
+    var partes = [];
+    if (b.ir !== a.ir) partes.push((b.ir > a.ir ? '+' : '−') + Math.abs(b.ir - a.ir) + ' IR');
+    if (b.dist !== a.dist) partes.push((b.dist > a.dist ? '+' : '−') + Math.abs(b.dist - a.dist) + ' US');
+    if (b.outros !== a.outros) partes.push((b.outros > a.outros ? '+' : '−') + Math.abs(b.outros - a.outros) + ' outros');
+    var porPino = {};
+    (base || []).forEach(function (s) { porPino[s.pin] = s; });
+    var movidos = 0;
+    (novo || []).forEach(function (s) {
+      var o = porPino[s.pin];
+      if (o && (Math.abs((Number(o.fwd) || 0) - (Number(s.fwd) || 0)) > 0.6 || Math.abs((Number(o.lat) || 0) - (Number(s.lat) || 0)) > 0.6 ||
+        Math.abs((Number(o.angleDeg) || 0) - (Number(s.angleDeg) || 0)) > 1.5)) movidos++;
+    });
+    var txt = '';
+    if (partes.length) txt = a.total + '→' + b.total + ' sensores (' + partes.join(', ') + ')';
+    if (movidos) txt += (txt ? ' · ' : '') + movidos + ' movido' + (movidos > 1 ? 's' : '');
+    return {
+      mudou: Boolean(txt),
+      txt: txt,
+      lista: (novo || []).map(function (s) { return s.pin + ' ' + s.typeId; }).join(', ')
+    };
+  }
+
+  // Conjunto de sensores da Lógica evolutiva. Com "Sensores" marcado: mínimo útil do modelo da prova
+  // (leque de ultrassons, 3 IR na linha), limitado pelo orçamento, e depois o próprio orçamento.
+  function ensureSensorSetForHybrid(sensorsList, preset, allowAddSensors, env, orc, cp) {
     var hasObs = arenaHasObstacles(preset, env);
+    var manterDist = Boolean(allowAddSensors && orc && orc.usMin > 0);
     var list = cloneSensorSpecs(sensorsList).filter(function (s) {
-      var isDist = (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80');
-      return hasObs || !isDist;
+      return hasObs || manterDist || !ehDist(s);
     });
     if (!allowAddSensors) return list;
-    var used = {};
-    list.forEach(function (s) { used[s.pin] = true; });
+    cp = cp || ctxPinos(false);
+    var capUs = orc ? orc.usMax : 3;
+    var capIr = orc ? orc.irMax : 3;
+    var used = pinosUsados(list, cp);
     function nextDistPin() {
-      var pool = ['D12', 'D7', 'D8', 'D13', 'D4', 'D3', 'D2'];
-      for (var i = 0; i < pool.length; i++) {
-        if (!used[pool[i]]) { used[pool[i]] = true; return pool[i]; }
-      }
-      return 'D12';
+      var p = proximoPino(cp.ecoPool, used);
+      if (p) used[p] = true;
+      return p;
     }
-    var distSensors = list.filter(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; });
+    function pushDist(spec) {
+      if (list.filter(ehDist).length >= capUs) return;
+      var pin = nextDistPin();
+      if (pin) list.push(Object.assign({ typeId: 'hcsr04', pin: pin, mode: 'pulse' }, spec));
+    }
+    var distSensors = list.filter(ehDist);
     if (isObstaclePreset(preset)) {
       if (distSensors.length < 3) {
         var hasLeft = distSensors.some(function (s) { return (s.angleDeg || 0) < -10; });
         var hasCenter = distSensors.some(function (s) { return Math.abs(s.angleDeg || 0) <= 10; });
         var hasRight = distSensors.some(function (s) { return (s.angleDeg || 0) > 10; });
         var diagAng = preset === 'slalom' ? 42 : 66;
-        if (!hasCenter) list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
-        if (!hasLeft) list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 18, lat: -14, angleDeg: -diagAng });
-        if (!hasRight) list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 18, lat: 14, angleDeg: diagAng });
+        if (!hasCenter) pushDist({ fwd: 24, lat: 0, angleDeg: 0 });
+        if (!hasLeft) pushDist({ fwd: 18, lat: -14, angleDeg: -diagAng });
+        if (!hasRight) pushDist({ fwd: 18, lat: 14, angleDeg: diagAng });
       }
     } else if ((hasObs || preset === 'sumo') && !distSensors.length) {
-      list.push({ typeId: 'hcsr04', pin: nextDistPin(), mode: 'pulse', fwd: 24, lat: 0, angleDeg: 0 });
+      pushDist({ fwd: 24, lat: 0, angleDeg: 0 });
     }
-    var irCount = list.filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; }).length;
+    var irCount = list.filter(ehIR).length;
     if (isLinePreset(preset) && irCount < 3) {
       ['A0', 'A1', 'A2'].forEach(function (pin, idx) {
-        if (!used[pin] && irCount < 3) {
+        if (!used[pin] && irCount < Math.min(3, capIr)) {
           used[pin] = true;
           list.push({ typeId: 'tcrt5000', pin: pin, mode: 'analog', fwd: 22, lat: (idx - 1) * 16, angleDeg: 0 });
           irCount++;
         }
       });
     }
+    if (orc) list = ajustarOrcamento(list, orc, cp, preset);
     return list;
   }
 
@@ -699,15 +931,16 @@
 
   function detectMotorHeaderForCode(baseCode, sensors) {
     var usesAf = /\bAF_DCMotor\b/.test(baseCode || '');
-    var irPins = (sensors || []).filter(function (s) { return s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'; });
-    if (!irPins.length) irPins = [{ pin: 'A0', lat: -16 }, { pin: 'A1', lat: 0 }, { pin: 'A2', lat: 16 }];
-    var usList = (sensors || []).filter(function (s) {
-      return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80';
-    });
+    // Lista explícita de sensores: usa exatamente os IR dela (nenhum = nenhuma leitura, como no kernel).
+    var irPins = Array.isArray(sensors)
+      ? sensors.filter(ehIR)
+      : [{ pin: 'A0', lat: -16 }, { pin: 'A1', lat: 0 }, { pin: 'A2', lat: 16 }];
+    var usList = (sensors || []).filter(ehDist);
     var usPin = usList.length ? (usList[0].pin || 'D12') : null;
-    var trigPin = '11';
-    var echoNum = usPin ? String(usPin).replace(/^D/i, '') : '12';
-    if (echoNum === '11') trigPin = '10';
+    var ecos = usList.map(function (s) { return String(s.pin || 'D12').replace(/^D/i, ''); });
+    var trigPin = usesAf ? '9' : '11'; // shield AFMotor usa o D11 no PWM do motor 1
+    if (ecos.indexOf(trigPin) !== -1) trigPin = '10';
+    var echoNum = ecos.length ? ecos[0] : '12';
 
     var decls = [];
     var setupLines = ['  Serial.begin(9600);'];
@@ -741,11 +974,44 @@
     return { irPins: irPins, usPin: usPin, usList: usList, trigPin: trigPin, echoNum: echoNum, decls: decls, setupLines: setupLines, moverFn: moverFn };
   }
 
+  // Trechos comuns do código gerado.
+  function exprOu(pins, op) {
+    return pins.length ? pins.map(function (p) { return '(analogRead(' + p + ') ' + op + ' limite)'; }).join(' || ') : 'false';
+  }
+  function numPino(pin) { return String(pin || 'D12').replace(/^D/i, ''); }
+  // Ecos nomeados (ECHO, ou ECHO_1..N; com prefixo de setor: ECHO_E, ECHO_E1...).
+  function nomearEcos(lista, base) {
+    return lista.map(function (s, i) { return { nome: base + (lista.length > 1 ? (base === 'ECHO' ? '_' : '') + (i + 1) : ''), pino: numPino(s.pin) }; });
+  }
+  function exprMinCm(ecos) {
+    var partes = ecos.map(function (e) { return 'lerCm(' + e.nome + ')'; });
+    if (!partes.length) return '999';
+    var expr = partes[partes.length - 1];
+    for (var i = partes.length - 2; i >= 0; i--) expr = 'min(' + partes[i] + ', ' + expr + ')';
+    return expr;
+  }
+  // Ultrassom HC-SR04 com pulso de disparo (vale no Arduino real); 999 = nada no alcance.
+  var LER_CM_FN = [
+    'int lerCm(int eco) {',
+    '  digitalWrite(TRIG, LOW); delayMicroseconds(2);',
+    '  digitalWrite(TRIG, HIGH); delayMicroseconds(10);',
+    '  digitalWrite(TRIG, LOW);',
+    '  long us = pulseIn(eco, HIGH, 25000);',
+    '  if (us == 0) return 999;',
+    '  return us / 58;',
+    '}'
+  ].join('\n');
+  function declararEcos(lines, hw, ecos) {
+    lines.push('const int TRIG = ' + hw.trigPin + ';');
+    ecos.forEach(function (e) { lines.push('const int ' + e.nome + ' = ' + e.pino + ';'); });
+    hw.setupLines.push('  pinMode(TRIG, OUTPUT);' + ecos.map(function (e) { return ' pinMode(' + e.nome + ', INPUT);'; }).join(''));
+  }
+
   function compileHybridPolicyToArduino(genome, baseCode, preset, sensors, tagNote, env) {
     var kind = (genome && genome._kind) || hybridKindForPreset(preset);
     var g = genome || defaultGenomeForPreset(preset);
     var hw = detectMotorHeaderForCode(baseCode, sensors);
-    var lines = ['// ' + (tagNote || ('IA RoboStorm - ' + preset))];
+    var lines = ['// ' + (tagNote || ('Otimizado RoboStorm - ' + preset))];
     lines = lines.concat(hw.decls, '');
 
     if (kind === 'line') {
@@ -769,19 +1035,22 @@
         'int emGap = 0;'
       );
       var allowLineUs = Boolean(hw.usPin && arenaHasObstacles(preset, env));
+      var ecosLinha = allowLineUs ? nomearEcos(hw.usList, 'ECHO') : [];
       if (allowLineUs) {
-        lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';', 'int distObsCm = ' + (g.distObsCm || 22) + ';');
-        hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
+        declararEcos(lines, hw, ecosLinha);
+        lines.push('int distObsCm = ' + (g.distObsCm || 22) + ';');
       }
-      lines.push('', 'void setup() {', hw.setupLines.join('\n'), '}', '', hw.moverFn.join('\n'), '', 'void loop() {');
+      lines.push('', 'void setup() {', hw.setupLines.join('\n'), '}', '', hw.moverFn.join('\n'), '');
+      if (allowLineUs) lines.push(LER_CM_FN, '');
+      lines.push('void loop() {');
       if (allowLineUs) {
         var evSide = (g.evadeLado !== undefined ? g.evadeLado : 1) >= 0 ? 1 : -1;
         var evTurn = g.evadeGiroMs || 300;
         var evOut = g.evadeSaidaMs || 500;
         var evPass = g.evadePassoMs || 820;
-        var evAnyLine = pinArr.map(function (p) { return '(analogRead(' + p + ') > limite)'; }).join(' || ');
+        var evAnyLine = exprOu(pinArr, '>');
         lines.push(
-          '  int dist = pulseIn(ECHO, HIGH) / 58;',
+          '  int dist = ' + exprMinCm(ecosLinha) + ';',
           '  if (dist > 0 && dist < distObsCm) {',
           '    mover(' + (evSide * 160) + ', ' + (-evSide * 160) + '); delay(' + evTurn + ');',
           '    mover(170, 170); delay(' + evOut + ');',
@@ -828,23 +1097,22 @@
     }
 
     if (kind === 'maze') {
-      var mPins = hw.irPins.slice(0, 3).map(function (s) { return s.pin; });
-      var fanL = null, fanC = null, fanR = null;
+      var mPins = hw.irPins.map(function (s) { return s.pin; });
+      var setE = [], setC = [], setD = [];
       (hw.usList || []).forEach(function (s) {
         var ang = Number(s.angleDeg) || 0;
-        if (ang < -10 && !fanL) fanL = s;
-        else if (ang > 10 && !fanR) fanR = s;
-        else if (Math.abs(ang) <= 10 && !fanC) fanC = s;
+        if (ang < -10) setE.push(s);
+        else if (ang > 10) setD.push(s);
+        else setC.push(s);
       });
-      var hasFanCode = Boolean(fanL && fanC && fanR);
+      var hasFanCode = Boolean(setE.length && setC.length && setD.length);
       var hasUsMaze = Boolean(hw.usPin);
 
       if (hasFanCode) {
-        var echoE = String(fanL.pin || 'D7').replace(/^D/i, '');
-        var echoC = String(fanC.pin || 'D12').replace(/^D/i, '');
-        var echoD = String(fanR.pin || 'D8').replace(/^D/i, '');
-        lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO_E = ' + echoE + ';', 'const int ECHO_C = ' + echoC + ';', 'const int ECHO_D = ' + echoD + ';');
-        hw.setupLines.push('  pinMode(TRIG, OUTPUT);', '  pinMode(ECHO_E, INPUT); pinMode(ECHO_C, INPUT); pinMode(ECHO_D, INPUT);');
+        var ecosE = nomearEcos(setE, 'ECHO_E');
+        var ecosC = nomearEcos(setC, 'ECHO_C');
+        var ecosD = nomearEcos(setD, 'ECHO_D');
+        declararEcos(lines, hw, ecosE.concat(ecosC, ecosD));
         lines.push(
           'int velBase = ' + g.velBase + ';',
           'int velCurva = ' + g.velCurva + ';',
@@ -866,6 +1134,8 @@
           '',
           hw.moverFn.join('\n'),
           '',
+          LER_CM_FN,
+          '',
           'void loop() {',
           '  unsigned long agora = millis();',
           '  if (fPhase == 1) {',
@@ -875,11 +1145,10 @@
           '    if (fDir > 0) mover(velGiro, -velGiro); else mover(-velGiro, velGiro);',
           '    if (agora >= fFim) { fPhase = 0; mover(velBase, velBase); }',
           '  } else {',
-          '    digitalWrite(TRIG, HIGH); digitalWrite(TRIG, LOW);',
-          '    int dE = pulseIn(ECHO_E, HIGH) / 58;',
-          '    int dC = pulseIn(ECHO_C, HIGH) / 58;',
-          '    int dD = pulseIn(ECHO_D, HIGH) / 58;',
-          '    bool borda = ' + mPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+          '    int dE = ' + exprMinCm(ecosE) + ';',
+          '    int dC = ' + exprMinCm(ecosC) + ';',
+          '    int dD = ' + exprMinCm(ecosD) + ';',
+          '    bool borda = ' + exprOu(mPins, '<') + ';',
           '    if ((dC < distCritCm && dE < distCritCm + 4 && dD < distCritCm + 4) || borda) {',
           '      fPhase = 1; fFim = agora + tempoReMs; fDir = dE > dD ? -1 : 1; fTurnDir = 0;',
           '      mover(-velRe, -velRe);',
@@ -899,10 +1168,8 @@
         return lines.join('\n');
       }
 
-      if (hasUsMaze) {
-        lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';');
-        hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
-      }
+      var ecosMaze = hasUsMaze ? nomearEcos(hw.usList, 'ECHO') : [];
+      if (hasUsMaze) declararEcos(lines, hw, ecosMaze);
       lines.push(
         'int velBase = ' + g.velBase + ';',
         'int velGiro = ' + g.velGiro + ';',
@@ -926,17 +1193,17 @@
           'int distE = 0;',
           'int distD = 0;',
           '',
+          LER_CM_FN,
+          '',
           'int lerDistCm() {',
-          '  digitalWrite(TRIG, HIGH);',
-          '  digitalWrite(TRIG, LOW);',
-          '  return pulseIn(ECHO, HIGH) / 58;',
+          '  return ' + exprMinCm(ecosMaze) + ';',
           '}',
           '',
           'void loop() {',
           '  unsigned long agora = millis();',
           '  if (mState == 0) {',
           '    int dist = lerDistCm();',
-          '    bool borda = ' + mPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+          '    bool borda = ' + exprOu(mPins, '<') + ';',
           '    if ((dist > 0 && dist < distFrontCm) || borda) {',
           '      mState = 1; mFim = agora + tempoReMs;',
           '      mover(-velRe, -velRe);',
@@ -966,7 +1233,7 @@
         lines.push(
           'int passoGiro = 0;',
           'void loop() {',
-          '  bool borda = ' + mPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+          '  bool borda = ' + exprOu(mPins, '<') + ';',
           '  if (borda) {',
           '    mover(-velRe, -velRe); delay(tempoReMs);',
           '    if (passoGiro % 2 == 0) mover(velGiro, -velGiro); else mover(-velGiro, velGiro);',
@@ -979,9 +1246,9 @@
     }
 
     if (kind === 'sumo') {
-      var sPins = hw.irPins.slice(0, 3).map(function (s) { return s.pin; });
-      lines.push('const int TRIG = ' + hw.trigPin + ';', 'const int ECHO = ' + hw.echoNum + ';');
-      hw.setupLines.push('  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);');
+      var sPins = hw.irPins.map(function (s) { return s.pin; });
+      var ecosSumo = nomearEcos(hw.usList || [], 'ECHO');
+      if (ecosSumo.length) declararEcos(lines, hw, ecosSumo);
       lines.push(
         'int velBusca = ' + g.velBusca + ';',
         'int velAtaque = ' + g.velAtaque + ';',
@@ -997,10 +1264,11 @@
         '',
         hw.moverFn.join('\n'),
         '',
+        ecosSumo.length ? LER_CM_FN + '\n' : '',
         'void loop() {',
         '  unsigned long agora = millis();',
-        '  bool borda = ' + sPins.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
-        '  int dist = pulseIn(ECHO, HIGH) / 58;',
+        '  bool borda = ' + exprOu(sPins, '<') + ';',
+        '  int dist = ' + exprMinCm(ecosSumo) + ';',
         '  if (sPhase == 1) {',
         '    mover(-velRe, -velRe);',
         '    if (agora >= sFim) { sPhase = 2; sFim = agora + tempoGiroMs; mover(velBusca, -velBusca); }',
@@ -1021,8 +1289,6 @@
 
     var fE = hw.irPins.filter(function (s) { return (s.lat || 0) <= 0; }).map(function (s) { return s.pin; });
     var fD = hw.irPins.filter(function (s) { return (s.lat || 0) > 0; }).map(function (s) { return s.pin; });
-    if (!fE.length) fE = ['A0'];
-    if (!fD.length) fD = ['A2'];
     lines.push(
       'int velBase = ' + g.velBase + ';',
       'int velRe = ' + g.velRe + ';',
@@ -1036,8 +1302,8 @@
       hw.moverFn.join('\n'),
       '',
       'void loop() {',
-      '  bool bE = ' + fE.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
-      '  bool bD = ' + fD.map(function (p) { return '(analogRead(' + p + ') < limite)'; }).join(' || ') + ';',
+      '  bool bE = ' + exprOu(fE, '<') + ';',
+      '  bool bD = ' + exprOu(fD, '<') + ';',
       '  if (bE || bD) {',
       '    mover(-velRe, -velRe); delay(tempoReMs);',
       '    if (bE && !bD) mover(velCurva, -velCurva); else mover(-velCurva, velCurva);',
@@ -1166,9 +1432,9 @@
       });
     }
 
-    out = out.replace(/^\/\/ \[IA RoboStorm\][^\n]*\n?/gm, '');
+    out = out.replace(/^\/\/ \[(?:IA|Otimizado) RoboStorm\][^\n]*\n?/gm, '');
     if (noteText) {
-      out = '// [IA RoboStorm] ' + noteText + '\n' + out;
+      out = '// [Otimizado RoboStorm] ' + noteText + '\n' + out;
     }
     return out;
   }
@@ -1200,14 +1466,24 @@
     var allowHybrid = Boolean(optsF.hybridMode);
     var allowSensorPos = Boolean(freedom.sensorPos);
     var allowDrive = Boolean(freedom.drive);
+    // Quantidade de sensores só muda na Lógica evolutiva (o código gerado lê o que existir);
+    // com código fixo (só parâmetros), sensores novos não seriam lidos.
+    var orc = (allowHybrid && freedom.addSensors) ? normalizarOrcamento(optsF.orcamento) : null;
+    var allowCount = Boolean(orc);
+    var cp = ctxPinos(optsF.af);
+    var usaDist = templateUsaDist(preset, optsF.env);
 
     var baseSensorsSpec = (hwCfg && Array.isArray(hwCfg.sensors)) ? cloneSensorSpecs(hwCfg.sensors) : [];
     var hybridBaseSensors = allowHybrid
-      ? ensureSensorSetForHybrid(baseSensorsSpec, preset, Boolean(freedom.addSensors), optsF.env)
+      ? ensureSensorSetForHybrid(baseSensorsSpec, preset, Boolean(freedom.addSensors), optsF.env, orc, cp)
       : baseSensorsSpec;
-    var eliteSensorsSpec = (allowSensorPos && Array.isArray(optsF.eliteSensors) && optsF.eliteSensors.length)
-      ? (allowHybrid ? ensureSensorSetForHybrid(cloneSensorSpecs(optsF.eliteSensors), preset, Boolean(freedom.addSensors), optsF.env) : cloneSensorSpecs(optsF.eliteSensors))
-      : hybridBaseSensors;
+    var temElite = (allowSensorPos || allowCount) && Array.isArray(optsF.eliteSensors) && optsF.eliteSensors.length > 0;
+    var eliteSensorsSpec = hybridBaseSensors;
+    if (temElite) {
+      if (allowCount) eliteSensorsSpec = ajustarOrcamento(optsF.eliteSensors, orc, cp, preset); // o elite evoluído não volta ao mínimo do modelo
+      else if (allowHybrid) eliteSensorsSpec = ensureSensorSetForHybrid(cloneSensorSpecs(optsF.eliteSensors), preset, false, optsF.env);
+      else eliteSensorsSpec = cloneSensorSpecs(optsF.eliteSensors);
+    }
     var baseDriveId = (hwCfg && hwCfg.driveId) || '2wd-traseira';
     var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
 
@@ -1255,11 +1531,13 @@
         }
       }
 
-      var agentSensors = i === 0
-        ? cloneSensorSpecs(baseSensorsSpec)
-        : (i === 1
-          ? cloneSensorSpecs(eliteSensorsSpec)
-          : (allowSensorPos ? mutateSensorSpecs(eliteSensorsSpec, mutRate, mutStrength) : cloneSensorSpecs(eliteSensorsSpec)));
+      var agentSensors;
+      if (i === 0) agentSensors = cloneSensorSpecs(baseSensorsSpec);
+      else if (i === 1) agentSensors = cloneSensorSpecs(eliteSensorsSpec);
+      else {
+        agentSensors = allowSensorPos ? mutateSensorSpecs(eliteSensorsSpec, mutRate, mutStrength) : cloneSensorSpecs(eliteSensorsSpec);
+        if (allowCount && Math.random() < 0.4) agentSensors = mutarQuantidade(agentSensors, orc, cp, preset, usaDist);
+      }
 
       var agentDriveId = baseDriveId;
       if (i > 0) {
@@ -1343,6 +1621,9 @@
       aborted: false,
       program: null,
       serialSamples: [],
+      leituras: {}, // última leitura que o código fez em cada pino (o que ele "viu")
+      pinosFantasma: {}, // pinos lidos que não têm sensor no robô
+      erroExec: '',
       baseSensorCount: c.baseSensorCount || 0,
       sensorCostApplied: false,
       prevOmega: 0,
@@ -1453,17 +1734,31 @@
       analogRead: function (pin) {
         var lbl = normalizePinLabel(pin, true);
         var s = findPin(lbl);
-        return s ? readSensor(s).analog : 1023;
+        var v = s ? readSensor(s).analog : 1023;
+        if (lbl) {
+          if (!s) agent.pinosFantasma[lbl] = 'analogRead';
+          agent.leituras[lbl] = v;
+        }
+        return v;
       },
       digitalRead: function (pin) {
         var lbl = normalizePinLabel(pin, false);
         var s = findPin(lbl);
-        return s ? readSensor(s).digital : (pinState[pin] ? 1 : 0);
+        var v = s ? readSensor(s).digital : (pinState[pin] ? 1 : 0);
+        if (lbl) {
+          if (!s && outputOrder.indexOf(pin) === -1) agent.pinosFantasma[lbl] = 'digitalRead';
+          agent.leituras[lbl] = v;
+        }
+        return v;
       },
       pulseIn: function (pin) {
         var lbl = normalizePinLabel(pin, false);
         var s = findPin(lbl);
         var cm = s ? readSensor(s).cm : env.raycast(agent.x, agent.y, agent.theta, 165);
+        if (lbl) {
+          if (!s) agent.pinosFantasma[lbl] = 'pulseIn';
+          agent.leituras[lbl] = Math.round(cm) + 'cm';
+        }
         return Math.round(cm * 58);
       },
       delay: function (ms) {
@@ -1521,7 +1816,8 @@
     var rc = (env && env.rewardCfg) || DEFAULT_REWARD_CFG;
     var dtMs = dtSec * 1000;
     agent.elapsedSec = (agent.elapsedSec || 0) + dtSec;
-    if (!agent.sensorCostApplied && agent.baseSensorCount !== undefined && agent.sensors && agent.sensors.length > agent.baseSensorCount && rc.penSensorExtra > 0) {
+    if (!agent.sensorCostApplied && agent.baseSensorCount !== undefined && agent.sensors && rc.penSensorExtra > 0) {
+      // Cada sensor a mais que o robô original custa; cada um a menos devolve o mesmo valor.
       agent.score -= (agent.sensors.length - agent.baseSensorCount) * rc.penSensorExtra;
       agent.sensorCostApplied = true;
     }
@@ -1754,12 +2050,21 @@
     }
   }
 
+  function traduzirErroExec(err) {
+    var m = String((err && err.message) || err || '');
+    if (m === '__LOOP_LIMIT__') return 'um while/for passou de 600 voltas num único passo (espera ativa sem delay/millis)';
+    return m.slice(0, 160);
+  }
+
   function iniciarLoop(a) {
     a.loopRunning = true;
     a.program.loop().then(
       function () { a.loopRunning = false; },
       function (err) {
-        if (!err || err.message !== '__ABORT__') a.errCodigo++;
+        if (!err || err.message !== '__ABORT__') {
+          a.errCodigo++;
+          if (!a.erroExec) a.erroExec = traduzirErroExec(err);
+        }
         a.loopRunning = false;
       }
     );
@@ -1771,6 +2076,7 @@
       if ((!a.program && !a.isHybrid) || a.aborted) continue;
       if (a._resetGuard) a._resetGuard();
       stepVirtualAgent(a, dtSec, env, preset);
+      if (a._rec) a._rec(a);
       if (a.isHybrid) continue;
       if (a.delayResolve) {
         a.delayRemainingMs -= dtSec * 1000;
@@ -1802,11 +2108,14 @@
       ctx.cache[codeStr] = comp;
       if (!comp.ok) {
         ag.errCodigo++;
+        ag.erroExec = 'não compila: ' + comp.error;
         continue;
       }
       if (attachVirtualProgram(ag, comp, ctx.env, ctx.speedPx, agAxle)) {
         ag._inSetup = true;
-        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; } finally { ag._inSetup = false; }
+        try { await ag.program.setup(); } catch (e) { ag.errCodigo++; ag.erroExec = 'setup(): ' + traduzirErroExec(e); } finally { ag._inSetup = false; }
+      } else {
+        ag.erroExec = 'o programa não pôde ser iniciado no simulador';
       }
     }
   }
@@ -1854,6 +2163,15 @@
     });
   }
 
+  // Melhor agente da geração. Numa linhagem cujo código não é o do Manual (ex.: a do Aprimorado), o agente 0
+  // roda o Manual só como referência: ele não pode virar o campeão (senão o código da linhagem herdaria a nota dele).
+  function melhorAgente(lote, excluirBase) {
+    var ini = (excluirBase && lote.length > 1) ? 1 : 0;
+    var best = lote[ini];
+    for (var k = ini + 1; k < lote.length; k++) if (lote[k].score > best.score) best = lote[k];
+    return best;
+  }
+
   async function runGenerationHeadless(baseCode, paramsList, baseVec, eliteVec, opts) {
     var popCount = opts.popCount || 24;
     var mutRate = opts.mutRate || 0.28;
@@ -1864,7 +2182,7 @@
     var speedPx = opts.speedPx || 142;
     var axleFwd = opts.axleFwd || -10;
     var hybridMode = Boolean(opts.hybridMode);
-    var totalTicks = opts.ticks || (hybridMode ? 700 : 210);
+    var totalTicks = opts.ticks || 700;
     var dtSec = 0.04;
     var evolveSource = opts.evolveCode || baseCode;
 
@@ -1889,6 +2207,8 @@
       elitePool: opts.elitePool,
       eliteSensors: opts.eliteSensors,
       eliteDriveId: opts.eliteDriveId,
+      orcamento: opts.orcamento,
+      af: /\bAF_DCMotor\b/.test(evolveSource || ''),
       env: env0,
       episodio: eps[0]
     });
@@ -1908,10 +2228,7 @@
     await episodiosExtras(agents, eps.slice(1), ctx, totalTicks, dtSec, preset);
 
     var baseAg = agents[0];
-    var bestAg = agents[0];
-    for (var k = 1; k < agents.length; k++) {
-      if (agents[k].score > bestAg.score) bestAg = agents[k];
-    }
+    var bestAg = melhorAgente(agents, evolveSource !== baseCode);
 
     var sortedGenomes = agents
       .filter(function (a) { return a.isHybrid && a.genome; })
@@ -1928,7 +2245,7 @@
         evolveSource,
         preset,
         bestAg.sensors,
-        'IA RoboStorm (' + preset + ') · Score ' + Math.round(bestAg.score) + ' pts',
+        'Otimizado RoboStorm (' + preset + ') · Score ' + Math.round(bestAg.score) + ' pts',
         env
       );
       var chk = global.RoboStormTranspiler.transpileArduino(candCode);
@@ -1973,6 +2290,269 @@
         }
       }
     };
+  }
+
+  // ==================== 2c. AVALIAÇÃO DETALHADA DE UM CÓDIGO (autoteste da IA) ====================
+
+  var NOME_ERRO = {
+    errBorda: 'saiu para a borda branca',
+    errLinha: 'perdeu a linha',
+    errColisao: 'bateu em parede/obstáculo',
+    errTravado: 'ficou travado/parado',
+    errCodigo: 'erro de execução'
+  };
+
+  function fmt1(v) { return (Math.round((Number(v) || 0) * 10) / 10).toFixed(1).replace('.', ','); }
+
+  function grauRumo(th) {
+    var d = Math.round(((Number(th) || 0) * 180) / Math.PI) % 360;
+    if (d > 180) d -= 360;
+    if (d <= -180) d += 360;
+    return d;
+  }
+
+  function fotoAgente(a, tipo) {
+    var lt = a.leituras || {};
+    return {
+      tipo: tipo,
+      morte: tipo === 'morte' ? (a.morto || '') : '',
+      t: a.elapsedSec || 0,
+      x: Math.round(a.x),
+      y: Math.round(a.y),
+      rumo: grauRumo(a.theta),
+      mE: Math.round((a.leftPower || 0) * 255),
+      mD: Math.round((a.rightPower || 0) * 255),
+      leit: Object.keys(lt).sort().slice(0, 10).map(function (p) { return p + '=' + lt[p]; })
+    };
+  }
+
+  // Linha do tempo de um agente: eventos de erro (com o que o código leu e mandou aos motores),
+  // amostras a cada 1 s e a trilha para desenhar na arena.
+  function criarGravador(maxTrilha, maxEventos, maxAmostras) {
+    var g = { eventos: [], amostras: [], trilha: [], ticks: 0, re: 0, giro: 0, parado: 0, prev: {}, morteReg: false, tMorte: 0 };
+    g.fn = function (a) {
+      g.ticks++;
+      var pe = a.leftPower || 0;
+      var pd = a.rightPower || 0;
+      if (pe < -0.05 && pd < -0.05) g.re++;
+      else if (pe * pd < 0 && Math.abs(pe - pd) > 0.6) g.giro++;
+      else if (Math.abs(pe) < 0.05 && Math.abs(pd) < 0.05) g.parado++;
+      if (maxTrilha && g.ticks % 2 === 0 && g.trilha.length < maxTrilha) g.trilha.push([Math.round(a.x), Math.round(a.y)]);
+      if (maxAmostras && g.ticks % 25 === 0 && g.amostras.length < maxAmostras) g.amostras.push(fotoAgente(a, 'amostra'));
+      for (var i = 0; i < CAMPOS_ERRO.length; i++) {
+        var k = CAMPOS_ERRO[i];
+        var v = a[k] || 0;
+        if (v > (g.prev[k] || 0)) {
+          g.prev[k] = v;
+          if (a.morto && !g.morteReg) continue; // a morte vai abaixo, com o motivo
+          if (g.eventos.length < maxEventos) g.eventos.push(fotoAgente(a, k));
+        }
+      }
+      if (a.morto && !g.morteReg) {
+        g.morteReg = true;
+        g.tMorte = a.elapsedSec || 0;
+        g.eventos.push(fotoAgente(a, 'morte'));
+      }
+    };
+    return g;
+  }
+
+  // Roda UM código sozinho em cada cenário (mesma física, sensores e nota da arena); nota = média,
+  // pela mesma regra da avaliação lado a lado. Leva milissegundos: dá para testar várias versões da IA.
+  async function avaliarCodigoDetalhado(codigo, hw, env, eps, o) {
+    var cfg = o || {};
+    var ticks = cfg.ticks || 700;
+    var dt = 0.04;
+    var preset = env.preset;
+    var t0 = Date.now();
+    var comp = global.RoboStormTranspiler.transpileArduino(codigo || '');
+    if (!comp.ok) return { ok: false, erro: comp.error, score: null, causas: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 1 }, cenarios: [], trilha: [], eventos: [], pinosFantasma: {}, erroExec: '', serial: [], ticks: ticks, ms: 0 };
+    var cache = {};
+    cache[codigo] = comp;
+    var sensores = cloneSensorSpecs((hw && hw.sensors) || []);
+    var driveId = (hw && hw.driveId) || '2wd-traseira';
+    var baseCount = cfg.baseSensorCount !== undefined ? cfg.baseSensorCount : sensores.length;
+    var cen = [];
+    for (var e = 0; e < eps.length; e++) {
+      var ep = eps[e];
+      var envE = envDoEpisodio(env, ep);
+      var pose = poseDoEpisodio(envE, ep);
+      var ag = novoAgente({ idx: 0, driveId: driveId, sensors: cloneSensorSpecs(sensores), baseSensorCount: baseCount }, pose, preset, ep, envE);
+      ag._codigo = codigo;
+      var grav = criarGravador(e === 0 ? 420 : 0, e === 0 ? 8 : 3, e === 0 ? 8 : 0);
+      ag._rec = grav.fn;
+      await prepararAgentes([ag], {
+        codigoDe: function () { return codigo; },
+        cache: cache,
+        env: envE,
+        speedPx: cfg.speedPx || 142,
+        axleFwd: cfg.axleFwd !== undefined ? cfg.axleFwd : axleFwdForDrive(driveId)
+      });
+      await simularEpisodio([ag], ticks, dt, envE, preset);
+      if (grav.trilha.length) grav.trilha.push([Math.round(ag.x), Math.round(ag.y)]);
+      cen.push({
+        nome: ep.nome,
+        score: ag.score,
+        completou: Boolean(ag.completed),
+        cp: ag.maxWpReached || 0,
+        cpTotal: (ag.waypoints || []).length,
+        voltas: ag.laps || 0,
+        morte: ag.morto || '',
+        tMorte: grav.tMorte,
+        causas: { borda: ag.errBorda || 0, linha: ag.errLinha || 0, colisao: ag.errColisao || 0, travado: ag.errTravado || 0, codigo: ag.errCodigo || 0 },
+        noLinhaPct: (isLinePreset(preset) && !env.infinito && grav.ticks) ? (ag.onLineTicks || 0) / grav.ticks : null,
+        rePct: grav.ticks ? grav.re / grav.ticks : 0,
+        giroPct: grav.ticks ? grav.giro / grav.ticks : 0,
+        paradoPct: grav.ticks ? grav.parado / grav.ticks : 0,
+        eventos: grav.eventos,
+        amostras: grav.amostras,
+        trilha: grav.trilha,
+        serial: (ag.serialSamples || []).slice(),
+        pinosFantasma: Object.assign({}, ag.pinosFantasma),
+        erroExec: ag.erroExec || ''
+      });
+    }
+    var n = cen.length || 1;
+    var causas = {};
+    ['borda', 'linha', 'colisao', 'travado', 'codigo'].forEach(function (k) {
+      causas[k] = Math.round(cen.reduce(function (acc, c) { return acc + c.causas[k]; }, 0) / n);
+    });
+    var fant = {};
+    var erroExec = '';
+    cen.forEach(function (c) {
+      Object.keys(c.pinosFantasma).forEach(function (p) { fant[p] = c.pinosFantasma[p]; });
+      if (!erroExec && c.erroExec) erroExec = c.erroExec;
+    });
+    return {
+      ok: true,
+      score: Math.round(cen.reduce(function (acc, c) { return acc + c.score; }, 0) / n),
+      causas: causas,
+      cenarios: cen,
+      trilha: cen[0] ? cen[0].trilha : [],
+      eventos: cen[0] ? cen[0].eventos : [],
+      pinosFantasma: fant,
+      erroExec: erroExec,
+      serial: cen[0] ? cen[0].serial : [],
+      ticks: ticks,
+      ms: Date.now() - t0
+    };
+  }
+
+  function linhaEvento(ev) {
+    var oque = ev.tipo === 'morte' ? ('FIM DA CORRIDA: ' + ev.morte) : (ev.tipo === 'amostra' ? '' : NOME_ERRO[ev.tipo]);
+    return '  t=' + fmt1(ev.t) + 's' + (oque ? ' ' + oque : '') + ' · pos (' + ev.x + ',' + ev.y + ') rumo ' + ev.rumo + '°' +
+      ' · leu ' + (ev.leit.length ? ev.leit.join(' ') : '(nenhum sensor ainda)') + ' · motores E=' + ev.mE + ' D=' + ev.mD;
+  }
+
+  function errosTexto(c) {
+    var p = [];
+    if (c.borda) p.push('borda ' + c.borda + 'x');
+    if (c.linha) p.push('perdeu a linha ' + c.linha + 'x');
+    if (c.colisao) p.push('colisões ' + c.colisao + 'x');
+    if (c.travado) p.push('travado ' + c.travado + 'x');
+    if (c.codigo) p.push('erro de execução ' + c.codigo + 'x');
+    return p.length ? ('erros: ' + p.join(', ')) : 'sem erros';
+  }
+
+  // Relatório para o LLM: nota, erros por cenário e a linha do tempo do que o código leu e fez.
+  function textoFeedback(av, o) {
+    var cfg = o || {};
+    if (!av) return '';
+    if (!av.ok) return 'NÃO COMPILA no simulador: ' + av.erro;
+    var L = [];
+    L.push('Nota: ' + av.score + ' pts (média de ' + av.cenarios.length + ' cenário' + (av.cenarios.length > 1 ? 's' : '') + ' de ' + fmt1(av.ticks * 0.04) + ' s)' +
+      (cfg.alvoNome ? (' · ALVO A SUPERAR: ' + cfg.alvo + ' pts (' + cfg.alvoNome + ', nos mesmos cenários)') : '') + '.');
+    av.cenarios.forEach(function (c, i) {
+      var p = ['"' + c.nome + '": ' + Math.round(c.score) + ' pts'];
+      if (c.cpTotal) p.push('checkpoints ' + (c.completou ? (c.cpTotal + '/' + c.cpTotal + ' (completou' + (c.voltas > 1 ? ', ' + c.voltas + ' voltas' : '') + ')') : (c.cp + '/' + c.cpTotal)));
+      if (c.noLinhaPct !== null) p.push(Math.round(c.noLinhaPct * 100) + '% do tempo sobre a linha');
+      if (c.morte) p.push('corrida encerrada em ' + fmt1(c.tMorte) + ' s (' + c.morte + ')');
+      p.push(errosTexto(c.causas));
+      if (c.rePct > 0.15) p.push(Math.round(c.rePct * 100) + '% do tempo de ré');
+      if (c.giroPct > 0.25) p.push(Math.round(c.giroPct * 100) + '% do tempo girando no lugar');
+      if (c.paradoPct > 0.2) p.push(Math.round(c.paradoPct * 100) + '% do tempo com os motores parados');
+      L.push('- ' + p.join(' · '));
+      c.eventos.slice(0, i === 0 ? 6 : 2).forEach(function (ev) { L.push(linhaEvento(ev)); });
+    });
+    var c0 = av.cenarios[0];
+    if (c0 && c0.amostras.length && c0.eventos.length < 3) {
+      L.push('- Comportamento em "' + c0.nome + '" (a cada 1 s):');
+      c0.amostras.slice(0, 4).forEach(function (ev) { L.push(linhaEvento(ev)); });
+    }
+    var fant = Object.keys(av.pinosFantasma || {});
+    if (fant.length) {
+      L.push('- PINOS LIDOS SEM SENSOR NO ROBÔ: ' + fant.map(function (p) { return p + ' (' + av.pinosFantasma[p] + ')'; }).join(', ') +
+        ' · analogRead nesses pinos devolve 1023 e pulseIn usa um ultrassom frontal genérico. Leia só os pinos dos sensores ativos.');
+    }
+    if (av.erroExec) L.push('- ERRO DE EXECUÇÃO: ' + av.erroExec);
+    if (av.serial && av.serial.length) L.push('- Serial: ' + av.serial.slice(0, 6).join(' | '));
+    return L.join('\n');
+  }
+
+  var TIPOS_NOVOS_IA = { tcrt5000: true, qtr1a: true, hcsr04: true };
+
+  function faixaTxt(a, b) { return a === b ? String(a) : (a + ' a ' + b); }
+
+  // Sensores do código da IA: pinos que o código lê (detectMetadata) + os que ela listou em "sensores",
+  // com as posições pedidas (sempre para sensores novos; para os existentes só se Posição estiver liberada).
+  // Valida o orçamento (só com "Sensores" liberado).
+  function montarHwDaIa(res, hwBase, fr, orc, cp) {
+    var base = cloneSensorSpecs((hwBase && hwBase.sensors) || []);
+    var info = { violacoes: [], hw: { driveId: (hwBase && hwBase.driveId) || '2wd-traseira', sensors: base } };
+    if (!fr.sensorPos && !fr.addSensors) return info;
+    var proibidos = pinosUsados([], cp || ctxPinos(false)); // pinos de motor e TRIG
+    var pedido = {};
+    (Array.isArray(res && res.sensores) ? res.sensores : []).forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      var bruto = String(it.pino !== undefined ? it.pino : (it.pin !== undefined ? it.pin : ''));
+      var pin = normalizePinLabel(bruto, /^A/i.test(bruto.trim()));
+      if (pin && !proibidos[pin]) pedido[pin] = it;
+    });
+    function posicionar(s, it, novo) {
+      if (!it || !(fr.sensorPos || novo)) return s;
+      var f = Number(it.fwd);
+      var l = Number(it.lat);
+      var a = Number(it.angulo !== undefined ? it.angulo : it.angleDeg);
+      if (isFinite(f)) s.fwd = Math.round(clamp(f, 10, 32) * 10) / 10;
+      if (isFinite(l)) s.lat = Math.round(clamp(l, -LAT_MAX_SENSOR, LAT_MAX_SENSOR) * 10) / 10;
+      if (ehDist(s) && isFinite(a)) s.angleDeg = Math.round(clamp(a, -80, 80));
+      return s;
+    }
+    var porPino = {};
+    base.forEach(function (s) { porPino[s.pin] = s; });
+    if (!fr.addSensors) {
+      info.hw.sensors = base.map(function (s) { return posicionar(s, pedido[s.pin], false); });
+      return info;
+    }
+    var meta = global.RoboStormTranspiler.detectMetadata ? global.RoboStormTranspiler.detectMetadata((res && res.codigo_ino) || '') : null;
+    var lidos = ((meta && meta.detectedSensors) || []).filter(function (d) { return d.pin && !proibidos[d.pin]; });
+    var pinos = lidos.map(function (d) { return d.pin; });
+    Object.keys(pedido).forEach(function (pin) { if (pinos.indexOf(pin) === -1) pinos.push(pin); });
+    var out = pinos.map(function (pin, idx) {
+      var ex = porPino[pin];
+      var it = pedido[pin];
+      var det = lidos.filter(function (d) { return d.pin === pin; })[0] || {};
+      var s;
+      if (ex) {
+        s = Object.assign({}, ex);
+      } else {
+        var tipoIa = it ? String(it.tipo || it.typeId || '').toLowerCase() : '';
+        var tipo = TIPOS_NOVOS_IA[tipoIa] ? tipoIa : (det.mode === 'pulse' ? 'hcsr04' : (/^A/.test(pin) ? 'tcrt5000' : (det.typeId || 'tcrt5000')));
+        var t = pinos.length <= 1 ? 0 : (idx / (pinos.length - 1)) - 0.5;
+        s = { typeId: tipo, pin: pin, mode: tipo === 'hcsr04' ? 'pulse' : (det.mode === 'digital' ? 'digital' : 'analog'), fwd: 22, lat: Math.round(t * 32 * 10) / 10, angleDeg: 0 };
+      }
+      return posicionar(s, it, !ex);
+    });
+    if (!out.length) out = base; // nenhuma leitura detectável: mantém o hardware de partida
+    info.hw.sensors = out;
+    if (orc) {
+      var c = contarSensores(out);
+      if (c.ir < orc.irMin || c.ir > orc.irMax) info.violacoes.push('o código usa ' + c.ir + ' IR e o orçamento pede ' + faixaTxt(orc.irMin, orc.irMax));
+      if (c.dist < orc.usMin || c.dist > orc.usMax) info.violacoes.push('o código usa ' + c.dist + ' sensor(es) de distância e o orçamento pede ' + faixaTxt(orc.usMin, orc.usMax) + ' ultrassom(s)');
+      var foraTipo = out.filter(function (x) { return !porPino[x.pin] && !TIPOS_NOVOS_IA[x.typeId]; });
+      if (foraTipo.length) info.violacoes.push('tipo de sensor não permitido: ' + foraTipo.map(function (x) { return x.pin + ' ' + x.typeId; }).join(', '));
+    }
+    return info;
   }
 
   // ==================== 3. INTEGRAÇÃO MULTI-PROVEDOR (DEEPSEEK / GEMINI / OPENAI / OPENROUTER) ====================
@@ -2072,17 +2652,25 @@
       '- Erro de compilação/execução: ' + (err.codigo || 0) + 'x'
     ].join('\n');
 
+    var orc = fr.addSensors ? normalizarOrcamento(ctxInfo.orcamento) : null;
+    var livres = ctxInfo.pinosLivres || null;
+    function faixa(a, b) { return a === b ? ('exatamente ' + a + ' (FIXO)') : ('entre ' + a + ' e ' + b); }
     var permLines = [
       '- Parâmetros numéricos (velocidade, limite, kp, delays): ' + (fr.params !== false ? 'PERMITIDO ajustar.' : 'PROIBIDO alterar valores existentes.'),
       '- Lógica e estrutura do código (.ino): ' + (fr.logic !== false ? 'PERMITIDO reescrever if/else, PID, millis(), memória de curva.' : 'PROIBIDO alterar a estrutura if/else; mantenha a lógica atual.'),
-      '- Posicionamento de sensores no chassi: ' + (fr.sensorPos ? 'PERMITIDO sugerir novo layout no campo JSON opcional "layout_sensores": "linha" | "v" | "perimetro".' : 'Mantenha o arranjo atual.'),
-      '- Adicionar novos sensores no código: ' + (fr.addSensors ? 'PERMITIDO adicionar sensores se necessário (ex.: HC-SR04 TRIG=11/ECHO=12 com pulseIn, mais IR A3..A7 ou bumper INPUT_PULLUP em D2/D3). O simulador sincroniza os pinos automaticamente.' : 'PROIBIDO adicionar novos pinos/sensores fora dos ativos abaixo.'),
+      '- Posição dos sensores no chassi: ' + (fr.sensorPos ? 'PERMITIDO mudar: informe a posição de cada sensor no campo "sensores".' : 'Mantenha as posições atuais.'),
+      '- Quantidade de sensores: ' + (orc
+        ? ('PERMITIDO adicionar ou remover, dentro deste ORÇAMENTO OBRIGATÓRIO: IR de linha/borda (TCRT5000, analogRead) ' + faixa(orc.irMin, orc.irMax) +
+          '; ultrassom HC-SR04 (pulseIn) ' + faixa(orc.usMin, orc.usMax) + '. Não use outros tipos de sensor.' +
+          (livres ? (' Pinos livres: IR ' + (livres.ir.join(', ') || 'nenhum') + '; ECHO ' + (livres.eco.join(', ') || 'nenhum') + ' (TRIG compartilhado no pino ' + String(livres.trig).replace(/^D/, '') + ').') : ''))
+        : 'PROIBIDO adicionar novos pinos/sensores fora dos ativos abaixo.'),
       '- Trocar rodas / tração: ' + (fr.drive ? 'PERMITIDO sugerir no campo JSON opcional "tracao_id": "2wd-traseira" | "2wd-dianteira" | "4wd".' : 'Mantenha a tração atual.')
     ].join('\n');
 
+    var pedeSensores = Boolean(fr.sensorPos || fr.addSensors);
     var jsonKeys = ['"diagnostico":"1-2 frases explicando a causa raiz dos erros detectados"', '"melhorias":["melhoria 1","melhoria 2"]', '"codigo_ino":"codigo Arduino completo e compilavel"'];
     if (fr.drive) jsonKeys.push('"tracao_id":"opcional: 2wd-traseira | 2wd-dianteira | 4wd"');
-    if (fr.sensorPos) jsonKeys.push('"layout_sensores":"opcional: linha | v | perimetro"');
+    if (pedeSensores) jsonKeys.push('"sensores":[{"pino":"A0","tipo":"tcrt5000","fwd":22,"lat":-12,"angulo":0}]');
 
     var arenaGoalMap = {
       labirinto: 'Contornar as 3 paredes do labirinto (evitando colisões e travamentos) para avançar até a zona verde no canto inferior direito.',
@@ -2115,12 +2703,17 @@
         : '- DESVIO CONTÍNUO COM PAREDES: evite dar ré por padrão; use sensores angulados (ex.: -38°/0°/+38°) para esterçar em frente pelo lado mais aberto.'),
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
       '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
-      '- Evite delay() dentro de setup() e mantenha o código .ino curto e direto (máximo ~70 linhas, sem comentários longos) para caber no JSON sem truncar.',
+      '- Evite delay() dentro de setup() e mantenha o código .ino direto (até ~120 linhas, comentários curtos) para caber no JSON sem truncar. Declare os números ajustáveis como variáveis globais `int nome = valor;` no topo: eles serão otimizados automaticamente depois.',
       '- Pinos ativos neste robô: ' + sensorDesc + '. Tração: ' + (hw.driveId || '2wd-traseira') + '.',
-      ctxInfo.compileError ? ('\nERRO DE COMPILAÇÃO/EXECUÇÃO ATUAL:\n' + ctxInfo.compileError) : '',
-      '\nDIAGNÓSTICO NA ARENA (Base Score: ' + ctxInfo.baseScore + ' pts | Melhor IA Evolutiva: ' + ctxInfo.bestScore + ' pts):',
-      errLines,
-      ctxInfo.serialSample && ctxInfo.serialSample.length ? ('\nAmostra Serial:\n' + ctxInfo.serialSample.join(' | ')) : '',
+      pedeSensores
+        ? '- CAMPO "sensores": liste TODOS os sensores que o código lê, com pino, tipo (tcrt5000 | hcsr04), fwd (à frente do centro do robô, 10 a 32), lat (lado: negativo = esquerda, positivo = direita, −26 a 26) e angulo (só ultrassom, em graus; positivo = para a direita). Sensores que o código não lê saem do robô.'
+        : '',
+      ctxInfo.compileError ? ('\nERRO DE COMPILAÇÃO ATUAL (corrija primeiro):\n' + ctxInfo.compileError) : '',
+      ctxInfo.feedback
+        ? ('\n' + (ctxInfo.tituloFeedback || 'RESULTADO DO CÓDIGO ATUAL NO SIMULADOR') + ':\n' + ctxInfo.feedback)
+        : ('\nDIAGNÓSTICO NA ARENA (Base Score: ' + ctxInfo.baseScore + ' pts | Melhor otimizado: ' + ctxInfo.bestScore + ' pts):\n' + errLines),
+      (!ctxInfo.feedback && ctxInfo.serialSample && ctxInfo.serialSample.length) ? ('\nAmostra Serial:\n' + ctxInfo.serialSample.join(' | ')) : '',
+      ctxInfo.instrucaoRodada ? ('\n' + ctxInfo.instrucaoRodada) : '',
       ctxInfo.rewardSummary ? ('\n' + ctxInfo.rewardSummary) : '',
       ctxInfo.extraGoal ? ('\nOBJETIVO EXTRA PEDIDO PELO USUÁRIO:\n' + ctxInfo.extraGoal) : '',
       '',
@@ -2311,7 +2904,7 @@
       var repairPrompt = [
         'O código .ino gerado apresentou o seguinte erro de sintaxe no simulador RoboStorm:',
         check.error,
-        'Corrija mantendo o mesmo objetivo e retorne JSON {"diagnostico":"...","melhorias":["..."],"codigo_ino":"..."}.',
+        'SOMENTE CORREÇÃO DE COMPILAÇÃO: mantenha exatamente a mesma estratégia, lógica, pinos e valores; corrija apenas o que impede a compilação. Retorne JSON {"diagnostico":"...","melhorias":["..."],"codigo_ino":"..."}.',
         '',
         parsed.codigo_ino
       ].join('\n');
@@ -2328,18 +2921,24 @@
 
   // ==================== 4. CONTROLADOR DE UI + COMPETIÇÃO R1 VS R2 ====================
 
+  var NOME_VER = { manual: 'Manual', otimizado: 'Otimizado', aprimorado: 'Aprimorado' };
+  var RODADAS_IA = 4;        // versões que a IA escreve e testa no simulador por consulta
+  var RODADAS_IA_CICLO = 3;  // por volta do Ciclo (automático)
+  var GENS_POLIR = 5;        // gerações só de números no código da IA antes da comparação final (total)
+  var GENS_POLIR_RODADA = 2; // dessas, as que cada rodada já recebe antes de ser comparada com o alvo
+
   var TIPS = {
-    def: { t: 'Guia rápido do Treino IA', b: 'Escolha o robô alvo, marque no checklist o que o treino pode alterar e rode +1 Ger, Turbo +5, Enxame ou IA via API!' },
+    def: { t: 'Guia rápido da Otimização', b: 'Escolha a versão (Manual, Otimizado ou Aprimorado), o robô alvo e o que pode mudar. Depois rode Otimizar, +1 Ger. ou Turbo; com chave de API também dá para Aprimorar com IA.' },
     target: { t: 'Robô Alvo do Treinamento', b: 'Define antes de treinar quem recebe o código otimizado: Robô 2 (laranja, ideal para competir contra seu Robô 1) ou Robô 1 (principal).' },
     freedom: { t: 'Checklist de Graus de Liberdade', b: 'Escolha exatamente o que o treino pode alterar: parâmetros numéricos, lógica .ino, posição dos sensores no chassi, adição de sensores novos (API) ou troca de rodas/tração.' },
-    live: { t: 'Enxame Contínuo na Arena', b: 'Simula dezenas de variantes ao vivo na arena até você pausar. Ciano = líder IA; laranja = seu código base; verde = enxame.' },
+    live: { t: 'Otimização contínua na arena', b: 'Testa dezenas de variantes ao vivo, geração após geração, até você pausar. Parte da versão escolhida: do Manual ou do Aprimorado começa um novo Otimizado; do Otimizado continua de onde parou. Ciano = melhor variante; laranja = Manual; verde = variantes.' },
     gen1: { t: '+1 Geração em Enxame', b: 'Anima 1 geração inteira de enxame na tela, mede os erros na arena e aplica a melhoria no robô selecionado.' },
     turbo5: { t: 'Turbo +5 Gerações em Enxame', b: 'Passa 5 gerações rápidas em enxame diretamente na tela, evoluindo velocidades, tempos e limites para o robô alvo.' },
-    reset: { t: 'Reiniciar Treino', b: 'Zera o histórico, a geração e o melhor cérebro desta sessão mantendo o código base original.' },
+    reset: { t: 'Reiniciar otimização', b: 'Apaga o Otimizado e o Aprimorado desta sessão e zera o histórico. O Manual (seu código) é mantido.' },
     api: { t: 'IA via API (DeepSeek / Gemini / OpenAI)', b: 'Sua chave fica salva apenas no navegador (localStorage), detecta o provedor automaticamente e envia código + erros para aplicar no robô alvo.' },
-    loadR2: { t: 'Aplicar IA no Robô Alvo', b: 'Aplica imediatamente o melhor código gerado pela IA nesta sessão no robô escolhido lá no topo (Robô 2 ou Robô 1).' },
-    duel: { t: 'Modo Competição: Meu Código vs IA', b: 'Coloca Robô 1 (seu código original) contra Robô 2 (código aperfeiçoado por IA) em partida cronometrada com placar em tempo real na arena!' },
-    saveVer: { t: 'Salvar IA como Nova Versão', b: 'Adiciona o código aperfeiçoado como uma nova versão no cartão do robô sem sobrescrever seu código original.' }
+    loadR2: { t: 'Aplicar versão no robô alvo', b: 'Copia a versão escolhida (Manual, Otimizado ou Aprimorado) para o robô alvo (Robô 1 ou Robô 2), com sensores e rodas quando permitido.' },
+    duel: { t: 'Competição: Manual × versão escolhida', b: 'Coloca o Robô 1 (Manual) contra o Robô 2 (Otimizado ou Aprimorado) numa partida cronometrada, com placar ao vivo na arena.' },
+    saveVer: { t: 'Salvar como nova versão', b: 'Adiciona a versão escolhida (Otimizado ou Aprimorado) como nova versão no cartão do robô, sem sobrescrever o código original.' }
   };
 
   function init(hooks) {
@@ -2356,6 +2955,12 @@
       optSensorPos: document.getElementById('aiOptSensorPos'),
       optAddSensors: document.getElementById('aiOptAddSensors'),
       optDrive: document.getElementById('aiOptDrive'),
+      orc: document.getElementById('aiOrcamento'),
+      orcIrMin: document.getElementById('aiOrcIrMin'),
+      orcIrMax: document.getElementById('aiOrcIrMax'),
+      orcUsMin: document.getElementById('aiOrcUsMin'),
+      orcUsMax: document.getElementById('aiOrcUsMax'),
+      orcInfo: document.getElementById('aiOrcInfo'),
       btnLive: document.getElementById('aiBtnLive'),
       btnGen1: document.getElementById('aiBtnGen1'),
       btnTurbo: document.getElementById('aiBtnTurbo5'),
@@ -2376,6 +2981,15 @@
       kpiErrs: document.getElementById('aiKpiErrs'),
       kpiStatus: document.getElementById('aiKpiStatus'),
       kpiDuel: document.getElementById('aiKpiDuel'),
+      btnCiclo: document.getElementById('aiBtnCiclo'),
+      apR1: document.getElementById('aiApR1'),
+      apR2: document.getElementById('aiApR2'),
+      apAmbos: document.getElementById('aiApAmbos'),
+      apInfo: document.getElementById('aiApInfo'),
+      duelInfo: document.getElementById('aiDuelInfo'),
+      compInfo: document.getElementById('aiCompInfo'),
+      btnCorrigir: document.getElementById('aiBtnCorrigir'),
+      vers: Array.prototype.slice.call(document.querySelectorAll('#aiVersoes [data-ver]')),
       chartCanvas: document.getElementById('aiChartCanvas'),
       causasBody: document.getElementById('aiCausasBody'),
       diagBox: document.getElementById('aiDiagBox'),
@@ -2406,7 +3020,18 @@
       lastAppliedR1Code: '',
       bestAiCode: '',
       championHw: null, // { code, hw } do campeão vindo do LLM
-      bestOrigin: 'Evolutivo',
+      bestOrigin: 'Otimização',
+      selVer: 'manual', // versão em foco: manual | otimizado | aprimorado
+      apiVer: null, // { code, hw, score, causas, label, model, params, vec, addSensors, polido }
+      cicloAtivo: false,
+      robotVer: ['manual', null], // versão carregada em cada robô
+      duelVers: ['manual', 'otimizado'],
+      compCache: { code: null, ok: true, error: '' },
+      cicloCancel: false,
+      cicloAtual: 0,
+      trainedGens: 0, // gerações da linhagem atual do Otimizado
+      manualAvaliado: false,
+      duelVer: 'otimizado',
       history: [], // [{ gen, base, best, gemini? }]
       causas: { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } },
       liveMode: false,
@@ -2426,7 +3051,8 @@
       duelRemainSec: 25,
       duelStats: null,
       rewardCfg: loadRewardCfg(),
-      diagText: 'Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b> para evoluir na arena.'
+      orcamento: loadOrcamento(),
+      diagText: ''
     };
 
     try {
@@ -2440,6 +3066,12 @@
       }
     } catch (e) {}
 
+    // Otimizar uma linhagem que veio da IA ajusta só os números: a lógica da IA é preservada.
+    function getFreedomTreino() {
+      var f = getFreedom();
+      if (state.trainFrom === 'aprimorado') f.logic = false;
+      return f;
+    }
     function getFreedom() {
       return {
         params: ui.optParams ? ui.optParams.checked : true,
@@ -2452,6 +3084,43 @@
 
     function saveFreedom() {
       try { localStorage.setItem(STORAGE_FREEDOM, JSON.stringify(getFreedom())); } catch (e) {}
+    }
+
+    // Orçamento de sensores: só vale com "Sensores" marcado.
+    function orcamentoAtivo() {
+      return getFreedom().addSensors ? normalizarOrcamento(state.orcamento) : null;
+    }
+    function motorAf() { return /\bAF_DCMotor\b/.test(state.evolveCode || state.baseCodeSnapshot || ''); }
+
+    function renderOrcamento() {
+      if (!ui.orc) return;
+      var fr = getFreedom();
+      ui.orc.hidden = !fr.addSensors;
+      var lblSens = ui.optAddSensors ? ui.optAddSensors.closest('.ai-perm') : null;
+      var semLogica = fr.addSensors && fr.logic === false;
+      if (lblSens) lblSens.classList.toggle('aviso', Boolean(semLogica));
+      if (!fr.addSensors) return;
+      var o = normalizarOrcamento(state.orcamento);
+      [[ui.orcIrMin, o.irMin], [ui.orcIrMax, o.irMax], [ui.orcUsMin, o.usMin], [ui.orcUsMax, o.usMax]].forEach(function (pr) {
+        if (pr[0] && document.activeElement !== pr[0] && String(pr[0].value) !== String(pr[1])) pr[0].value = String(pr[1]);
+      });
+      if (ui.orcIrMin) ui.orcIrMin.closest('.ai-orc-par').classList.toggle('fixo', o.irMin === o.irMax);
+      if (ui.orcUsMin) ui.orcUsMin.closest('.ai-orc-par').classList.toggle('fixo', o.usMin === o.usMax);
+      if (ui.orcInfo) {
+        var c = contarSensores(sensoresDoRobo());
+        var txt;
+        var tip;
+        if (semLogica) {
+          txt = '⚠ Sem Lógica: só a IA muda';
+          tip = 'Sem "Lógica", a otimização ajusta só números do seu código, que lê pinos fixos: sensores novos não seriam lidos. Marque Lógica para a otimização pôr/tirar sensores; a IA pode mudar mesmo assim.';
+        } else {
+          txt = 'Robô: ' + c.ir + ' IR · ' + c.dist + ' US';
+          tip = 'Seu robô tem ' + c.ir + ' IR e ' + c.dist + ' sensor(es) de distância. A otimização e a IA ficam dentro da quantidade escolhida; mínimo = máximo fixa.';
+        }
+        if (ui.orcInfo.textContent !== txt) ui.orcInfo.textContent = txt;
+        ui.orcInfo.classList.toggle('aviso', Boolean(semLogica));
+        if (ui.orcInfo.getAttribute('data-tip') !== tip) ui.orcInfo.setAttribute('data-tip', tip);
+      }
     }
 
     // Restore stored API key & model cleanly (com migração da chave legada Gemini)
@@ -2492,22 +3161,28 @@
       });
     }
 
+    var SEM_CHAVE_MSG = 'Sem chave · otimização local';
+    var SEM_CHAVE_TIP = 'Nenhuma chave de API informada · a otimização local funciona normalmente';
+    function setApiAlert(msg, tipo, tip) {
+      ui.apiStatus.setAttribute('data-tip', tip || msg);
+      ui.apiStatus.textContent = msg;
+      ui.apiStatus.className = 'ai-alerta ' + tipo;
+      ui.apiStatus.style.color = '';
+    }
     function updateApiStatus(customMsg, isErr) {
       if (!ui.apiStatus) return;
       if (customMsg) {
-        ui.apiStatus.textContent = customMsg;
-        ui.apiStatus.style.color = isErr ? '#FCA5A5' : '#34D399';
+        setApiAlert(customMsg, isErr ? 'erro' : 'info');
         return;
       }
       var rawVal = ui.apiKeyInput ? cleanApiKey(ui.apiKeyInput.value) : '';
       if (rawVal) {
         var info = detectProviderAndModel(rawVal, ui.modelSelect ? ui.modelSelect.value : 'auto');
-        ui.apiStatus.textContent = 'Chave ' + info.label + ' detectada (' + info.model + ') · salva só no navegador';
-        ui.apiStatus.style.color = '#34D399';
+        setApiAlert('Chave ' + info.label + ' detectada', 'ok', 'Chave ' + info.label + ' detectada (' + info.model + ') · salva só neste navegador');
       } else {
-        ui.apiStatus.textContent = 'Sem chave (modo evolutivo offline ativo)';
-        ui.apiStatus.style.color = '';
+        setApiAlert(SEM_CHAVE_MSG, 'aviso', SEM_CHAVE_TIP);
       }
+      renderVersoes();
     }
     updateApiStatus();
 
@@ -2615,7 +3290,7 @@
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '600 9.5px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('━ Base: ' + state.baseScore + '   ━ IA: ' + state.bestScore, 8, 12);
+      ctx.fillText('━ Manual: ' + state.baseScore + '   ━ Otimizado: ' + state.bestScore, 8, 12);
     }
 
     function renderCausas() {
@@ -2635,13 +3310,12 @@
     }
 
     function renderUI() {
-      if (ui.kpiGen) ui.kpiGen.textContent = String(state.generation);
-      if (ui.kpiBase) ui.kpiBase.textContent = state.baseScore + ' pts';
-      if (ui.kpiBest) ui.kpiBest.textContent = state.bestScore + ' pts';
-      if (ui.kpiErrs) ui.kpiErrs.textContent = sumErrs(state.causas.base) + ' → ' + sumErrs(state.causas.ia);
+      renderOrcamento();
+      if (ui.kpiGen) ui.kpiGen.textContent = NOME_VER[versaoEmFoco()];
       if (ui.kpiStatus) {
-        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? 'Enxame (' + targetLabel() + ')' : state.bestOrigin);
+        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? 'Otimizando (' + targetLabel() + ')' : (temOtimizado() ? state.bestOrigin : 'Aguardando'));
       }
+      renderVersoes();
       if (ui.kpiDuel) {
         if (state.duelStats) {
           ui.kpiDuel.textContent = Math.round(state.duelStats.r1.pts) + ' × ' + Math.round(state.duelStats.r2.pts);
@@ -2659,10 +3333,14 @@
         ui.targetR2.setAttribute('aria-pressed', String(state.targetRobot === 1));
       }
       if (ui.btnLoadR2) {
-        ui.btnLoadR2.textContent = state.targetRobot === 0 ? '🤖 Aplicar IA no Robô 1' : '🤖 Aplicar IA no Robô 2';
+        var verAp = versaoEmFoco();
+        var loadR2Html = '<i class="logo-rs" aria-hidden="true"></i> Aplicar o ' + NOME_VER[verAp] + ' no Robô ' + (state.targetRobot === 0 ? '1' : '2');
+        if (ui.btnLoadR2.innerHTML !== loadR2Html) ui.btnLoadR2.innerHTML = loadR2Html;
       }
       if (ui.btnLive) {
-        ui.btnLive.textContent = (state.liveMode && state.liveRunKind === 'live') ? '⏸ Pausar' : '▶ Treinar';
+        ui.btnLive.textContent = (state.liveMode && state.liveRunKind === 'live') ? '⏸ Pausar' : '▶ Otimizar';
+        var tipLive = (state.liveMode && state.liveRunKind === 'live') ? 'Pausar a otimização (o Otimizado fica guardado)' : textoPartida('Otimizar');
+        if (ui.btnLive.getAttribute('data-tip') !== tipLive) ui.btnLive.setAttribute('data-tip', tipLive);
         ui.btnLive.classList.toggle('ativo', state.liveMode && state.liveRunKind === 'live');
       }
       if (ui.btnGen1) {
@@ -2689,7 +3367,7 @@
         ui.modeBadge.textContent = frMode.logic !== false ? 'Lógica evolutiva → .ino' : 'Só Parâmetros';
       }
       if (ui.btnDuel) {
-        ui.btnDuel.textContent = state.duelActive ? '⏹ Parar Duelo' : '🏆 Competir: Meu Código vs IA';
+        ui.btnDuel.textContent = state.duelActive ? '⏹ Parar Duelo' : ('🏆 Competir: R1 ' + NOME_VER[verR(0)] + ' × R2 ' + NOME_VER[verR(1)]);
         ui.btnDuel.classList.toggle('ativo', state.duelActive);
       }
       renderCausas();
@@ -2708,6 +3386,9 @@
       if (state.lastAppliedR1Code && code === state.lastAppliedR1Code && state.baseCodeSnapshot) {
         return;
       }
+      if (st0 && st0.hwConfig && (state.robotVer[0] === 'manual' || !state.robotVer[0])) {
+        state.hwManual = { driveId: st0.hwConfig.driveId, sensors: cloneSensorSpecs(st0.hwConfig.sensors || []) };
+      }
       if (!state.baseCodeSnapshot || state.baseCodeSnapshot !== code) {
         var hadSnapshot = Boolean(state.baseCodeSnapshot);
         state.baseCodeSnapshot = code;
@@ -2718,12 +3399,16 @@
         state.params.forEach(function (p) { bVec[p.name] = p.initial; });
         state.baseVec = bVec;
         if (hadSnapshot) {
+          state.trainedGens = 0;
+          state.manualAvaliado = false;
+          if (state.selVer === 'otimizado') state.selVer = 'manual';
           state.elitePool = null;
           state.bestGenome = null;
           state.bestSensors = null;
           state.apiAddedSensors = false;
           state.eliteVec = Object.assign({}, bVec);
           state.bestAiCode = code;
+          state.otimHw = null;
         } else {
           if (!state.eliteVec) state.eliteVec = Object.assign({}, bVec);
           if (!state.bestAiCode) state.bestAiCode = code;
@@ -2764,20 +3449,54 @@
       if (state.bestDriveId && state.baseDriveId && state.bestDriveId !== state.baseDriveId) {
         diffs.push('<code>Rodas: ' + escHtml(state.baseDriveId) + ' → <b>' + escHtml(state.bestDriveId) + '</b></code>');
       }
-      var fr = getFreedom();
-      if ((fr.sensorPos || fr.addSensors) && state.bestSensors && state.bestSensors.length) {
-        diffs.push('<code>Sensores: <b>' + state.bestSensors.length + ' ativos</b></code>');
+      if (state.otimHw) {
+        var rsD = resumoSensores(sensoresDoRobo(), state.otimHw.sensors);
+        if (rsD.mudou) diffs.push('<code>Sensores: <b>' + escHtml(rsD.txt) + '</b></code>');
       }
       return diffs.length ? ('<div>Ajustes: ' + diffs.join(' · ') + '</div>') : '<div>Sem alteração paramétrica ainda.</div>';
+    }
+
+    // Hardware com que o campeão de uma geração roda (guardado junto com o código do Otimizado).
+    function hwOtimDe(hwBase, fr, sensores, driveId) {
+      return {
+        driveId: (fr.drive && driveId) ? driveId : ((hwBase && hwBase.driveId) || '2wd-traseira'),
+        sensors: cloneSensorSpecs(((fr.sensorPos || fr.addSensors) && Array.isArray(sensores) && sensores.length) ? sensores : ((hwBase && hwBase.sensors) || []))
+      };
+    }
+    function hwDoOtimizado(hwBase) {
+      return state.otimHw || { driveId: (hwBase && hwBase.driveId) || '2wd-traseira', sensors: (hwBase && hwBase.sensors) || [] };
+    }
+    // Sensores de referência = os do Manual (o robô como o usuário montou).
+    function sensoresDoRobo() {
+      if (state.hwManual) return state.hwManual.sensors || [];
+      var st = sim.getRobotState ? sim.getRobotState(0) : null;
+      return (st && st.hwConfig && st.hwConfig.sensors) || [];
+    }
+
+    // Na linhagem do Aprimorado, avalia com o hardware que a IA usou (sensores/rodas novos).
+    function hwParaTreino() {
+      var base = getActiveRobotDriveSpeed();
+      if (state.trainFrom !== 'aprimorado' || !state.apiVer || !state.apiVer.hw) return base;
+      var hwA = state.apiVer.hw;
+      var cfg = Object.assign({}, base.hwCfg);
+      if (state.apiVer.drive && hwA.driveId) cfg.driveId = hwA.driveId;
+      if (state.apiVer.addSensors && Array.isArray(hwA.sensors) && hwA.sensors.length) cfg.sensors = hwA.sensors;
+      var drv = ((global.RoboStormCatalog || {}).DRIVES || []).find(function (d) { return d.id === cfg.driveId; });
+      return { hwCfg: cfg, speedPx: base.speedPx, axleFwd: drv ? drv.axleFwd : base.axleFwd };
     }
 
     function getActiveRobotDriveSpeed() {
       var st = sim.getRobotState(0);
       var cat = global.RoboStormCatalog || {};
-      var mot = (cat.MOTORS || []).find(function (m) { return m.id === (st.hwConfig && st.hwConfig.motorId); });
-      var drv = (cat.DRIVES || []).find(function (d) { return d.id === (st.hwConfig && st.hwConfig.driveId); });
+      var hwCfg = st.hwConfig;
+      // Robô 1 com outra versão aplicada: o Manual continua medido com o hardware original dele.
+      if (hwCfg && state.hwManual && state.robotVer[0] && state.robotVer[0] !== 'manual') {
+        hwCfg = Object.assign({}, hwCfg, { driveId: state.hwManual.driveId || hwCfg.driveId, sensors: state.hwManual.sensors });
+      }
+      var mot = (cat.MOTORS || []).find(function (m) { return m.id === (hwCfg && hwCfg.motorId); });
+      var drv = (cat.DRIVES || []).find(function (d) { return d.id === (hwCfg && hwCfg.driveId); });
       return {
-        hwCfg: st.hwConfig,
+        hwCfg: hwCfg,
         speedPx: mot ? mot.speedPx : 142,
         axleFwd: drv ? drv.axleFwd : -10
       };
@@ -2785,28 +3504,43 @@
 
     // Pista fixa: compara com a nota guardada. Pista aleatória: as pistas mudam a cada geração, então
     // só vale vencer o campeão atual (o "elite", reavaliado nas MESMAS pistas desta geração).
+    // Aviso de estagnação coerente com o que realmente está sendo otimizado.
+    function avisoEstagnacao(hibrido) {
+      var n = state.stagnantGens;
+      var dica;
+      if (state.trainFrom === 'aprimorado') {
+        dica = 'ajustando só os números do código da IA (a lógica dela é mantida). Pause e tente <b>⟳ Ciclo</b> ou <b>✨ Aprimorar</b> de novo, ou otimize a partir do <b>Manual</b>.';
+      } else if (hibrido) {
+        dica = 'com a Lógica evolutiva: o modelo da arena chegou ao limite. Pause e tente <b>✨ Aprimorar com IA</b> para outra estratégia' + (getFreedom().addSensors ? ' ou mais sensores' : '') + '.';
+      } else {
+        dica = 'ajustando só os números. Marque <b>Lógica</b> ou tente <b>✨ Aprimorar com IA</b>.';
+      }
+      return '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + n + ' gerações ' + dica + '</div>';
+    }
+
     function superouCampeao(bestAg, eliteAg, bestScore, aleatoria) {
       if (state.generation === 1) return true;
       if (aleatoria && eliteAg) return bestAg !== eliteAg && bestAg.score > eliteAg.score;
       return bestScore > state.bestScore;
     }
 
-    async function runOneGeneration(withNote) {
-      if (activeAiAbort) activeAiAbort.abort();
+    async function runOneGeneration(withNote, interno) {
+      if (!interno && activeAiAbort) activeAiAbort.abort();
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
+      if (!interno) prepararLinhagem();
 
       var env = buildEnv();
-      var hwStats = getActiveRobotDriveSpeed();
+      var hwStats = hwParaTreino();
       var popCount = Number(ui.popSelect ? ui.popSelect.value : 20) || 20;
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
 
       var evolveSource = state.evolveCode || state.baseCodeSnapshot;
-      var fr = getFreedom();
+      var fr = getFreedomTreino();
       var isHybridMode = (fr.logic !== false);
       if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
-      var runTicks = env.infinito ? (state.infHorizonTicks || 2000) : (isHybridMode ? 700 : 210);
+      var runTicks = env.infinito ? (state.infHorizonTicks || 2000) : 700;
       var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
         evolveCode: evolveSource,
         popCount: popCount,
@@ -2822,7 +3556,8 @@
         hybridMode: isHybridMode,
         elitePool: state.elitePool,
         eliteSensors: state.bestSensors,
-        eliteDriveId: state.bestDriveId
+        eliteDriveId: state.bestDriveId,
+        orcamento: orcamentoAtivo()
       });
 
       if (env.infinito && res.ok && res.bestAgent && !res.bestAgent.morto) {
@@ -2830,6 +3565,7 @@
       }
 
       state.baseScore = res.baseScore;
+      state.manualAvaliado = true;
       state.causas = res.causas;
       if (res.ok && res.elitePool && res.elitePool.length && (res.pistaAleatoria || res.bestScore >= state.bestScore || !state.elitePool)) {
         state.elitePool = res.elitePool;
@@ -2846,6 +3582,7 @@
           state.apiAddedSensors = false;
         }
         if (fr.drive && res.bestDriveId) state.bestDriveId = res.bestDriveId;
+        state.otimHw = hwOtimDe(hwStats.hwCfg, fr, res.bestSensors, res.bestDriveId);
         if (isHybridMode && res.bestGenome && res.bestCode) {
           state.bestGenome = res.bestGenome;
           state.bestAiCode = res.bestCode;
@@ -2858,7 +3595,7 @@
             state.eliteVec,
             'Geração ' + state.generation + ' · Score ' + res.bestScore + ' pts'
           );
-          state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+          state.bestOrigin = 'Otimização (Gen ' + state.generation + ')';
         }
       } else {
         state.stagnantGens++;
@@ -2867,14 +3604,13 @@
       }
       state.history.push({ gen: state.generation, base: res.baseScore, best: state.bestScore });
       state.generation++;
+      if (res.ok) state.trainedGens++;
 
-      var stagWarn = state.stagnantGens >= 3
-        ? '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + state.stagnantGens + ' gerações: os parâmetros atingiram o teto nesta lógica. Clique em <b>✨ Aperfeiçoar Código com IA</b> para reescrever a lógica' + (fr.addSensors ? ' e adicionar sensores' : '') + '!</div>'
-        : '';
+      var stagWarn = state.stagnantGens >= 3 ? avisoEstagnacao(isHybridMode) : '';
       if (!res.ok) {
-        state.diagText = '<span style="color:#FCA5A5">Erro de sintaxe no código: ' + escHtml(res.error) + '. Use "Aperfeiçoar Código com IA" para corrigir automaticamente.</span>';
+        state.diagText = '<span style="color:#FCA5A5">Erro de sintaxe no código: ' + escHtml(res.error) + '. Use "Aprimorar com IA" para corrigir automaticamente.</span>';
       } else {
-        state.diagText = '<b>Geração ' + (state.generation - 1) + ':</b> Base ' + res.baseScore + ' pts vs IA ' + state.bestScore + ' pts.' + buildParamDiffHtml() + stagWarn;
+        state.diagText = '<b>Geração ' + (state.generation - 1) + ':</b> Manual ' + res.baseScore + ' pts · Otimizado ' + state.bestScore + ' pts.' + buildParamDiffHtml() + stagWarn;
       }
       if (withNote !== false) renderUI();
       return res;
@@ -2883,6 +3619,8 @@
     async function runTurbo(count) {
       var n = count || 5;
       if (ui.btnTurbo) ui.btnTurbo.disabled = true;
+      state.turboAtivo = true;
+      renderVersoes();
       try {
         for (var i = 0; i < n; i++) {
           await runOneGeneration(false);
@@ -2891,7 +3629,9 @@
         }
         renderUI();
       } finally {
+        state.turboAtivo = false;
         if (ui.btnTurbo) ui.btnTurbo.disabled = false;
+        renderVersoes();
       }
     }
 
@@ -3046,6 +3786,7 @@
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
+      if (!cfg.forceRestart) prepararLinhagem();
 
       var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
       var evolveSource = state.evolveCode || state.baseCodeSnapshot;
@@ -3053,7 +3794,7 @@
         ? baseCompile
         : global.RoboStormTranspiler.transpileArduino(evolveSource);
       if (!baseCompile.ok && !evolveCompile.ok) {
-        state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aperfeiçoar Código com IA" primeiro: ' + escHtml(baseCompile.error) + '</span>';
+        state.diagText = '<span style="color:#FCA5A5">Corrija o erro de sintaxe ou clique em "Aprimorar com IA" primeiro: ' + escHtml(baseCompile.error) + '</span>';
         renderUI();
         return;
       }
@@ -3070,7 +3811,7 @@
       sim.setPaused(true);
 
       var env = buildEnv();
-      var hwStats = getActiveRobotDriveSpeed();
+      var hwStats = hwParaTreino();
       var popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
       var mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
       var isHybridGen = true;
@@ -3085,7 +3826,7 @@
         if (sim.isPistaAleatoria && sim.isPistaAleatoria() && sim.novaPista) sim.novaPista();
         env = buildEnv();
         liveEps = episodiosPara(env.rewardCfg, false, env, true);
-        hwStats = getActiveRobotDriveSpeed();
+        hwStats = hwParaTreino(); // na linhagem do Aprimorado: sensores/rodas da IA
         popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
         mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
         evolveSource = state.evolveCode || state.baseCodeSnapshot;
@@ -3094,11 +3835,11 @@
           : global.RoboStormTranspiler.transpileArduino(evolveSource);
         if (!evolveCompile.ok) evolveSource = state.baseCodeSnapshot;
 
-        var fr = getFreedom();
+        var fr = getFreedomTreino();
         isHybridGen = (fr.logic !== false);
         liveMaxTicks = env.infinito
           ? (kind === 'live' ? Infinity : (state.infHorizonTicks || 2000))
-          : (isHybridGen ? 700 : 210);
+          : 700;
         if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         state.liveAgents = buildVirtualAgents(
           baseCompile.ok ? baseCompile : evolveCompile,
@@ -3117,6 +3858,8 @@
             elitePool: state.elitePool,
             eliteSensors: state.bestSensors,
             eliteDriveId: state.bestDriveId,
+            orcamento: orcamentoAtivo(),
+            af: /\bAF_DCMotor\b/.test(evolveSource || ''),
             env: env,
             episodio: liveEps[0]
           }
@@ -3205,10 +3948,7 @@
             if (!state.liveMode || state.liveAgents !== lote) return;
           }
           var bAg = lote[0];
-          var bestAg = lote[0];
-          lote.forEach(function (ag) {
-            if (ag.score > bestAg.score) bestAg = ag;
-          });
+          var bestAg = melhorAgente(lote, evolveSource !== state.baseCodeSnapshot);
           var sortedGenomes = state.liveAgents
             .filter(function (a) { return a.isHybrid && a.genome; })
             .sort(function (a, b) { return b.score - a.score; });
@@ -3219,11 +3959,12 @@
           }
 
           state.baseScore = Math.round(bAg.score);
+          state.manualAvaliado = true;
           state.causas = {
             base: { borda: bAg.errBorda, linha: bAg.errLinha, colisao: bAg.errColisao, travado: bAg.errTravado, codigo: bAg.errCodigo },
             ia: { borda: bestAg.errBorda, linha: bestAg.errLinha, colisao: bestAg.errColisao, travado: bestAg.errTravado, codigo: bestAg.errCodigo }
           };
-          var frStag = getFreedom();
+          var frStag = getFreedomTreino();
           var wpsNow = getWaypointsForPreset(env.preset, null, env.waypoints) || [];
           if (!superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive) && aleatLive && eliteLive) {
             state.bestScore = Math.round(eliteLive.score); // campeão reavaliado nas pistas desta geração
@@ -3242,6 +3983,7 @@
             if (frStag.drive && bestAg.driveId) {
               state.bestDriveId = bestAg.driveId;
             }
+            state.otimHw = hwOtimDe(hwStats.hwCfg, frStag, bestAg.sensors, bestAg.driveId);
             if (isHybridGen && bestAg.isHybrid && bestAg.genome) {
               state.bestGenome = Object.assign({}, bestAg.genome);
               var genCode = compileHybridPolicyToArduino(
@@ -3258,10 +4000,10 @@
             } else {
               state.bestGenome = null;
               state.bestAiCode = applyParamsToCode(evolveSource, state.params, state.eliteVec, 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts');
-              if (state.bestOrigin.indexOf('Evolutivo') === -1 && state.evolveCode !== state.baseCodeSnapshot) {
-                state.bestOrigin = state.bestOrigin.split(' +')[0] + ' + Evolutivo (Gen ' + state.generation + ')';
+              if (state.trainFrom === 'aprimorado') {
+                state.bestOrigin = 'Aprimorado + Otimização (Gen ' + state.generation + ')';
               } else {
-                state.bestOrigin = 'Evolutivo (Gen ' + state.generation + ')';
+                state.bestOrigin = 'Otimização (Gen ' + state.generation + ')';
               }
             }
           } else {
@@ -3269,19 +4011,18 @@
           }
           state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore });
           state.generation++;
+          state.trainedGens++;
           state.liveGensLeft--;
 
           var cpSummary = state.wpTotal > 0
             ? (' · ' + (state.completed ? '✓ PROVA COMPLETA!' : ('CP ' + state.maxWpReached + '/' + state.wpTotal)))
             : '';
-          var liveStagWarn = (!isHybridGen && state.stagnantGens >= 3)
-            ? '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + state.stagnantGens + ' gerações no modo Só Parâmetros. Marque <b>Lógica (.ino)</b> ou clique em <b>✨ Aperfeiçoar Código com IA</b>!</div>'
-            : '';
+          var liveStagWarn = state.stagnantGens >= 3 ? avisoEstagnacao(isHybridGen) : '';
 
           if (state.liveGensLeft <= 0) {
             stopLiveSwarm();
             applyBestCodeToTargetRobot(true);
-            state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
+            state.diagText = '<b>Otimização Gen ' + (state.generation - 1) + ' concluído (' + env.preset + ') → ' + targetLabel() + ':</b> Manual ' + state.baseScore + ' pts · Otimizado ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
             renderUI();
             return;
           }
@@ -3290,7 +4031,7 @@
             sim.setOverlayRenderer(drawSwarmOverlay);
           }
 
-          state.diagText = '<b>Treino Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Base ' + state.baseScore + ' pts · IA ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
+          state.diagText = '<b>Otimização Gen ' + (state.generation - 1) + ' (' + env.preset + ' · ' + targetLabel() + '):</b> Manual ' + state.baseScore + ' pts · Otimizado ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml() + liveStagWarn;
           renderUI();
           state.liveTickHandle = setTimeout(spawnGen, state.liveStepsPerFrame > 8 ? 20 : 40);
           return;
@@ -3368,7 +4109,25 @@
         '.ia-aval.barra .av-vel{margin:0 0 0 auto}',
         '.ia-aval.barra button{padding:4px 7px}',
         // Na decisão: cartão centralizado (a corrida já terminou).
-        '.ia-aval.cartao{top:50%;left:50%;right:auto;transform:translate(-50%,-50%);width:340px}'
+        '.ia-aval.cartao{top:50%;left:50%;right:auto;transform:translate(-50%,-50%);width:340px}',
+        // Rodadas da IA (cada código testado no simulador) e tabela da decisão.
+        '.ia-aval .av-rodadas{margin:6px 0 2px;font:12px/1.3 var(--sans,sans-serif)}',
+        '.ia-aval .av-rodadas[hidden],.ia-aval .av-rod-acoes[hidden],.ia-aval .av-tab:empty{display:none}',
+        '.ia-aval .av-rodadas>div,.ia-aval .av-tab>div{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:6px;align-items:baseline;padding:3px 0;border-top:1px solid rgba(148,163,184,.12)}',
+        '.ia-aval .av-tab>div{grid-template-columns:auto minmax(0,1fr) auto}',
+        '.ia-aval .av-tab span{white-space:nowrap}',
+        '.ia-aval .av-tab small{text-align:right}',
+        '.ia-aval.cartao h4,.ia-aval.cartao .av-etapa,.ia-aval.cartao .av-tempo,.ia-aval.cartao .av-barra,.ia-aval.cartao .av-linha,.ia-aval.cartao .av-vel{display:none}',
+        '.ia-aval .av-rodadas>div>span:first-child{font:700 11px var(--mono,monospace);color:#94a3b8}',
+        '.ia-aval .av-rodadas>div>span:nth-child(2),.ia-aval .av-tab small{color:#cbd5e1;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.ia-aval .av-rodadas b,.ia-aval .av-tab b{font:700 13px var(--mono,monospace);color:#e2e8f0}',
+        '.ia-aval .av-rodadas .alvo span,.ia-aval .av-rodadas .alvo b{color:#FDBA74}',
+        '.ia-aval .av-rodadas .melhor b,.ia-aval .av-tab .top b{color:#6EE7B7}',
+        '.ia-aval .av-rodadas .ruim b{color:#FCA5A5}',
+        '.ia-aval .av-rodadas .vazia span:nth-child(2){color:#64748b;font-style:italic}',
+        '.ia-aval .av-tab .ia span{color:#7DD3FC;font-weight:700}',
+        '.ia-aval .av-tab{margin:0 0 8px;font:12px/1.35 var(--sans,sans-serif)}',
+        '.ia-aval .av-rod-acoes{display:flex;justify-content:flex-end;margin-top:6px}'
       ].join('\n');
       document.head.appendChild(st);
     }
@@ -3397,9 +4156,12 @@
           '<button type="button" data-v="4" aria-pressed="false">4×</button>' +
           '<button type="button" class="pular" data-r="pular" title="Calcular o resto sem animar">⏭ Pular</button>' +
         '</div>' +
+        '<div class="av-rodadas" data-r="rodadas" hidden></div>' +
+        '<div class="av-rod-acoes" data-r="rodAcoes" hidden><button type="button" data-r="encerrar" title="Para de pedir novas versões e segue com o melhor código testado">⏭ Seguir com a melhor</button></div>' +
         '<div class="av-res" data-r="res" hidden>' +
           '<div class="av-titulo" data-r="rTit"></div>' +
           '<div class="av-msg" data-r="rMsg"></div>' +
+          '<div class="av-tab" data-r="rTab"></div>' +
           '<ul class="av-acoes"><li><kbd>OK</kbd><span data-r="rOk"></span></li><li><kbd>Cancelar</kbd><span data-r="rCan"></span></li></ul>' +
           '<div class="av-botoes"><button type="button" data-r="bCan">Cancelar</button><button type="button" class="ok" data-r="bOk">OK</button></div>' +
         '</div>';
@@ -3418,6 +4180,36 @@
           el.querySelector('.av-tempo').style.display = on ? '' : 'none';
           r('barra').parentNode.style.display = on ? '' : 'none';
           r('vel').style.display = on ? '' : 'none';
+          r('lCamp').style.display = on ? '' : 'none';
+          r('lIa').style.display = on ? '' : 'none';
+        },
+        // caixa = canto da arena (rodadas) · barra = faixa fina (corrida) · cartao = centro (decisão)
+        modo: function (m) { el.className = 'ia-aval' + (m === 'barra' ? ' barra' : (m === 'cartao' ? ' cartao' : '')); },
+        setVel: function (v) {
+          ctl.vel = v;
+          Array.prototype.forEach.call(r('vel').querySelectorAll('button[data-v]'), function (x) {
+            x.setAttribute('aria-pressed', Number(x.getAttribute('data-v')) === v ? 'true' : 'false');
+          });
+        },
+        encerrar: false,
+        aoEncerrar: null,
+        mostrarRodadas: function (on) {
+          r('rodadas').hidden = !on;
+          if (!on) r('rodAcoes').hidden = true;
+        },
+        rodadas: function (lista, alvo, alvoNome, max, melhor, fim) {
+          var html = '<div class="alvo"><span>Alvo</span><span>' + escHtml(alvoNome ? ('melhor atual: ' + alvoNome) : 'nenhuma versão válida') + '</span><b>' + (alvo === null || alvo === undefined ? '—' : alvo + ' pts') + '</b></div>';
+          for (var i = 0; i < max; i++) {
+            var rd = lista[i];
+            if (!rd) {
+              html += '<div class="vazia"><span>R' + (i + 1) + '</span><span>' + (!fim && i === lista.length ? 'IA escrevendo…' : '—') + '</span><b></b></div>';
+              continue;
+            }
+            var desc = rd.desc || (rd.av ? errosTexto(rd.av.causas).replace(/^erros: /, '') : (rd.motivo + (rd.erro ? ': ' + rd.erro : '')));
+            html += '<div class="' + (rd === melhor ? 'melhor' : (rd.av ? '' : 'ruim')) + '" title="' + escHtml(desc) + '"><span>R' + rd.n + '</span><span>' + escHtml(desc) + '</span><b>' + (rd.av ? rd.av.score + ' pts' : '✗') + '</b></div>';
+          }
+          r('rodadas').innerHTML = html;
+          r('rodAcoes').hidden = Boolean(fim) || !melhor;
         },
         placar: function (camp, ia, final) {
           var t = Math.min(ctl.tick, AVAL_TICKS) * AVAL_DT;
@@ -3445,6 +4237,12 @@
           tit.textContent = cfg.titulo;
           tit.className = 'av-titulo ' + (cfg.tom || '');
           r('rMsg').textContent = cfg.msg || '';
+          r('rMsg').title = cfg.msgTip || '';
+          r('rTab').innerHTML = (cfg.tabela || []).map(function (ln) {
+            return '<div class="' + (ln.cls || '') + '"><span>' + escHtml(ln.nome) + '</span><small>' + escHtml(ln.info || '') + '</small><b>' + escHtml(ln.pts) + '</b></div>';
+          }).join('');
+          r('rodadas').hidden = true;
+          r('rodAcoes').hidden = true;
           r('rOk').textContent = cfg.ok;
           r('rCan').textContent = cfg.cancelar;
           r('res').hidden = false;
@@ -3471,6 +4269,12 @@
         fechar: function () { if (el.parentNode) el.parentNode.removeChild(el); }
       };
 
+      r('encerrar').addEventListener('click', function () {
+        ctl.encerrar = true;
+        r('encerrar').disabled = true;
+        r('encerrar').textContent = 'Encerrando…';
+        if (ctl.aoEncerrar) ctl.aoEncerrar();
+      });
       r('vel').addEventListener('click', function (ev) {
         var b = ev.target.closest('button');
         if (!b) return;
@@ -3542,6 +4346,56 @@
       };
     }
 
+    // Trilhas já calculadas (avaliação headless): por onde cada código andou e onde errou (✕ com o tempo).
+    function desenharTrilhas(lista) {
+      return function (ctx) {
+        lista.forEach(function (tr) {
+          if (!tr.pts || tr.pts.length < 2) return;
+          ctx.save();
+          ctx.globalAlpha = tr.fraco ? 0.6 : 0.95;
+          ctx.strokeStyle = tr.cor;
+          ctx.lineWidth = tr.fraco ? 2 : 3;
+          if (ctx.setLineDash) ctx.setLineDash(tr.fraco ? [6, 5] : []);
+          ctx.beginPath();
+          ctx.moveTo(tr.pts[0][0], tr.pts[0][1]);
+          for (var i = 1; i < tr.pts.length; i++) ctx.lineTo(tr.pts[i][0], tr.pts[i][1]);
+          ctx.stroke();
+          if (ctx.setLineDash) ctx.setLineDash([]);
+          var f = tr.pts[tr.pts.length - 1];
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = tr.cor;
+          ctx.fillRect(f[0] - 6, f[1] - 6, 12, 12);
+          (tr.eventos || []).slice(0, 8).forEach(function (ev) {
+            ctx.strokeStyle = '#EF4444';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(ev.x - 5, ev.y - 5); ctx.lineTo(ev.x + 5, ev.y + 5);
+            ctx.moveTo(ev.x + 5, ev.y - 5); ctx.lineTo(ev.x - 5, ev.y + 5);
+            ctx.stroke();
+            if (!tr.fraco) {
+              ctx.font = '700 11px monospace';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'bottom';
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = 'rgba(8, 16, 28, 0.9)';
+              ctx.strokeText(fmt1(ev.t) + 's', ev.x + 7, ev.y - 4);
+              ctx.fillStyle = '#FCA5A5';
+              ctx.fillText(fmt1(ev.t) + 's', ev.x + 7, ev.y - 4);
+            }
+          });
+          ctx.font = '700 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(8, 16, 28, 0.9)';
+          ctx.strokeText(tr.rotulo, f[0], f[1] - 9);
+          ctx.fillStyle = tr.cor;
+          ctx.fillText(tr.rotulo, f[0], f[1] - 9);
+          ctx.restore();
+        });
+      };
+    }
+
     // Roda o lote animado na arena (velocidade 1×/2×/4× ou Pular).
     function rodarVisivel(lote, env, ctl, cancelado) {
       var agendar = (typeof global.requestAnimationFrame === 'function')
@@ -3559,7 +4413,7 @@
               return;
             }
             var agora = typeof ts === 'number' ? ts : Date.now();
-            var dtMs = ultimo === null ? 16 : Math.min(100, Math.max(0, agora - ultimo));
+            var dtMs = ultimo === null ? 16 : Math.min(250, Math.max(0, agora - ultimo));
             ultimo = agora;
             var n;
             if (ctl.pular) {
@@ -3598,14 +4452,14 @@
     // Campeão × IA: 1º cenário animado, demais cenários calculados; nota = média.
     async function avaliarCampeaoVsIa(o) {
       var env = o.env;
-      var eps = episodiosPara(env.rewardCfg, true, env);
+      var eps = o.eps || episodiosPara(env.rewardCfg, true, env);
       var pose = poseDoEpisodio(env, eps[0]);
       function montar(idx, codigo, hw) {
         var ag = novoAgente({
           idx: idx,
           driveId: hw.driveId || '2wd-traseira',
           sensors: cloneSensorSpecs(hw.sensors || []),
-          baseSensorCount: (hw.sensors || []).length
+          baseSensorCount: o.baseSensorCount !== undefined ? o.baseSensorCount : (hw.sensors || []).length
         }, pose, env.preset, eps[0], env);
         ag._codigo = codigo;
         return ag;
@@ -3623,7 +4477,7 @@
 
       var ctl = o.ctl;
       ctl.tick = 0;
-      ctl.pular = false;
+      ctl.pular = Boolean(o.pular);
       ctl.mostrarCronometro(true);
       ctl.placar(lote[0], lote[1]);
       ctl.overlay = desenharAval(lote, [o.campeao.rotulo || 'CAMPEÃO', 'IA']);
@@ -3649,10 +4503,52 @@
       };
     }
 
-    async function runGeminiImprovement() {
+    // ---------- Aprimorar com IA: rodadas em que a IA testa o próprio código ----------
+    // Cada versão que a IA escreve é testada na hora (milissegundos, sem animar) nos MESMOS cenários;
+    // ela recebe a linha do tempo dos próprios erros e tenta de novo. A melhor rodada passa pela
+    // otimização (IA cria, otimização fecha) e enfrenta a MELHOR versão que já existe, não só a que
+    // está em foco: assim a IA não "parece melhor" só por ter sido comparada com o Manual.
+    function hwDaVersao(v, hwMan) {
+      if (v === 'aprimorado' && state.apiVer && state.apiVer.hw) return state.apiVer.hw;
+      if (v === 'otimizado') return hwDoOtimizado(hwMan);
+      return hwMan;
+    }
+    function sensoresDiferentes(a, b) {
+      var la = a || [];
+      var lb = b || [];
+      if (la.length !== lb.length) return true;
+      function chave(l) { return l.map(function (s) { return s.pin + ':' + s.typeId; }).sort().join(','); }
+      return chave(la) !== chave(lb) || resumoSensores(la, lb).mudou;
+    }
+    function resumoAval(av) {
+      if (!av || !av.ok) return 'não compila';
+      var c0 = av.cenarios[0] || {};
+      var p = [];
+      if (c0.morte) p.push(c0.morte + ' em ' + fmt1(c0.tMorte) + ' s');
+      var e = errosTexto(av.causas).replace(/^erros: /, '');
+      if (e !== 'sem erros' || !p.length) p.push(e);
+      return p.join(' · ');
+    }
+    // Desenha na arena (parada) as trilhas já calculadas; na pista infinita a câmera vai até onde a IA parou.
+    function mostrarTrilhas(ctl, itens) {
+      var vis = itens.filter(function (t) { return t && t.pts && t.pts.length > 1; });
+      if (sim.isPistaInfinita && sim.isPistaInfinita() && sim.setFocoCamera) {
+        var foco = vis.filter(function (t) { return !t.fraco; })[0] || vis[0];
+        if (foco) sim.setFocoCamera(foco.pts[foco.pts.length - 1][0]);
+      }
+      ctl.overlay = desenharTrilhas(vis);
+      sim.setOverlayRenderer(ctl.overlay);
+    }
+
+    async function runGeminiImprovement(opts) {
+      opts = (opts && typeof opts === 'object' && !opts.type) ? opts : {};
+      var auto = Boolean(opts.auto);
+      var maxRodadas = Math.max(1, Math.min(6, Number(opts.rodadas) || (auto ? RODADAS_IA_CICLO : RODADAS_IA)));
+      var prefixo = opts.rotulo ? opts.rotulo + ' · ' : '';
+      var resultado = { aceito: false, motivo: '' };
       if (activeAiAbort) {
         activeAiAbort.abort();
-        return;
+        return resultado;
       }
 
       stopDuel();
@@ -3663,12 +4559,14 @@
       if (!key) {
         updateApiStatus('Cole sua chave API (DeepSeek, Gemini ou OpenAI) acima primeiro.', true);
         if (ui.apiKeyInput) ui.apiKeyInput.focus();
-        return;
+        return resultado;
       }
 
       var selModel = ui.modelSelect ? ui.modelSelect.value : 'auto';
       var provInfo = detectProviderAndModel(key, selModel);
-      var stageMsg = 'Consultando ' + provInfo.label + ' (' + provInfo.model + ')...';
+      var stageMsg = prefixo + 'Medindo as versões atuais...';
+      var etapaPainel = '';
+      var tEtapa = 0;
       var startedAt = Date.now();
 
       activeAiAbort = typeof AbortController !== 'undefined'
@@ -3678,348 +4576,935 @@
       function isCancelled() {
         return Boolean(thisAbort && thisAbort.signal && thisAbort.signal.aborted);
       }
-      var origBtnHtml = ui.btnGemini ? ui.btnGemini.innerHTML : '✨ Aperfeiçoar Código com IA';
+      function checar() {
+        if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
+      }
+      var origBtnHtml = ui.btnGemini ? ui.btnGemini.innerHTML : '✨ Aprimorar com IA';
       if (ui.btnGemini) ui.btnGemini.textContent = '⏹ Cancelar';
 
+      var ctl = null;
       function refreshProgress() {
         var secs = Math.floor((Date.now() - startedAt) / 1000);
         updateApiStatus(stageMsg + (secs > 0 ? ' ' + secs + 's' : ''), false);
+        renderEtapas(versaoEmFoco());
+        if (ctl && tEtapa) ctl.etapa(etapaPainel + ' ' + Math.floor((Date.now() - tEtapa) / 1000) + ' s');
+      }
+      function etapa(txt, cronometrar) {
+        etapaPainel = txt || '';
+        tEtapa = cronometrar ? Date.now() : 0;
+        if (ctl) ctl.etapa(etapaPainel);
       }
       refreshProgress();
       var progressTimer = setInterval(refreshProgress, 1000);
+      var wasPaused = Boolean(sim.paused);
 
       try {
         var env = buildEnv();
-        var hwStats = getActiveRobotDriveSpeed();
-        var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
-        var bench = null;
-        if (baseCompile.ok) {
-          stageMsg = 'Medindo erros do código atual...';
-          refreshProgress();
-          bench = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
-            popCount: 2, mutRate: 0, preset: env.preset, hwCfg: hwStats.hwCfg, env: env,
-            speedPx: hwStats.speedPx, axleFwd: hwStats.axleFwd, ticks: 700, hybridMode: false
-          });
-          state.baseScore = bench.baseScore;
-          state.causas.base = bench.causas.base;
-        }
-
-        if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
-
-        // Campeão atual = o código que hoje iria para o robô, com o hardware com que ele roda.
-        var fr0 = getFreedom();
-        var temCampeaoIa = Boolean(state.bestAiCode) && state.generation > 1 &&
-          state.bestScore > state.baseScore && state.bestAiCode !== state.baseCodeSnapshot;
-        var campeao;
-        if (temCampeaoIa) {
-          var usePosC = !state.apiAddedSensors && (fr0.sensorPos || fr0.addSensors) && Array.isArray(state.bestSensors) && state.bestSensors.length > 0;
-          var hwC = (state.championHw && state.championHw.code === state.bestAiCode)
-            ? state.championHw.hw
-            : {
-              driveId: (fr0.drive && state.bestDriveId) ? state.bestDriveId : hwStats.hwCfg.driveId,
-              sensors: usePosC ? state.bestSensors : hwStats.hwCfg.sensors
-            };
-          campeao = { codigo: state.bestAiCode, hw: hwC, nome: 'Campeão (' + (state.bestOrigin || 'IA') + ')', rotulo: 'CAMPEÃO' };
-        } else {
-          campeao = { codigo: state.baseCodeSnapshot, hw: hwStats.hwCfg, nome: 'Seu código', rotulo: 'SEU CÓDIGO' };
-        }
-        var sourceToImprove = (state.bestAiCode && baseCompile.ok && state.bestScore > state.baseScore)
-          ? state.bestAiCode
-          : (state.evolveCode || state.baseCodeSnapshot);
-
+        var hwStats = getActiveRobotDriveSpeed(); // hardware do Manual (o robô como o usuário montou)
+        var hwMan = {
+          driveId: (hwStats.hwCfg && hwStats.hwCfg.driveId) || '2wd-traseira',
+          sensors: cloneSensorSpecs((hwStats.hwCfg && hwStats.hwCfg.sensors) || [])
+        };
         var frApi = getFreedom();
-        if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
+        var orc = orcamentoAtivo();
+        var cp = ctxPinos(motorAf());
+        var baseCount = sensoresDoRobo().length;
+        if (!state.baseDriveId && hwMan.driveId) state.baseDriveId = hwMan.driveId;
+        // Os mesmos cenários para tudo nesta consulta (na pista aleatória/infinita, as pistas surpresa são sorteadas UMA vez).
+        var epsRun = episodiosPara(env.rewardCfg, true, env);
+        var optsAval = function (hw) {
+          return { ticks: AVAL_TICKS, speedPx: hwStats.speedPx, axleFwd: axleFwdForDrive(hw.driveId), baseSensorCount: baseCount };
+        };
+
+        // IA cria, otimização fecha: gerações só de números num código da IA (sem mexer na linhagem do Otimizado).
+        var polirCodigoIa = async function (codigo, hw, gens, rotulo) {
+          var prm = extractTunableParams(codigo);
+          var vec0 = {};
+          prm.forEach(function (pp) { vec0[pp.name] = pp.initial; });
+          var tv = {
+            code: codigo,
+            hw: { driveId: hw.driveId, sensors: cloneSensorSpecs(hw.sensors || []) },
+            score: 0, causas: {}, label: provInfo.label, model: provInfo.model,
+            params: prm, vec: vec0,
+            drive: Boolean(hw.driveId && hw.driveId !== hwMan.driveId),
+            addSensors: sensoresDiferentes(sensoresDoRobo(), hw.sensors)
+          };
+          var apiAnt0 = state.apiVer;
+          var selAnt0 = state.selVer;
+          var faseAnt = state.faseIa;
+          state.apiVer = tv;
+          state.faseIa = 'polir';
+          renderVersoes();
+          try {
+            await polirAprimorado(gens, function (g, tot) {
+              etapa(rotulo + ' · otimizando os números · geração ' + g + '/' + tot + '...');
+              stageMsg = prefixo + rotulo + ' · otimizando os números · geração ' + g + '/' + tot;
+              refreshProgress();
+            }, isCancelled);
+          } finally {
+            state.apiVer = apiAnt0;
+            state.selVer = selAnt0;
+            state.faseIa = faseAnt;
+            renderEtapas(versaoEmFoco());
+          }
+          return tv;
+        };
+
+        ctl = abrirPainelAval(thisAbort.signal);
+        ctl.modo('caixa');
+        ctl.mostrarCronometro(false);
+        ctl.titulo(prefixo + 'IA testando o próprio código');
+        sim.setPaused(true);
+        etapa('Medindo as versões atuais nos mesmos ' + epsRun.length + ' cenários...');
+
+        // 1) Todas as versões que existem, medidas agora nos mesmos cenários: o alvo é a MELHOR delas.
+        var medidas = {};
+        var vers = ['manual', 'otimizado', 'aprimorado'].filter(versaoExiste);
+        for (var iv = 0; iv < vers.length; iv++) {
+          var hwV = hwDaVersao(vers[iv], hwMan);
+          var codV = codigoDaVersao(vers[iv]);
+          medidas[vers[iv]] = {
+            v: vers[iv],
+            nome: NOME_VER[vers[iv]],
+            codigo: codV,
+            hw: hwV,
+            av: await avaliarCodigoDetalhado(codV, hwV, env, epsRun, optsAval(hwV))
+          };
+          checar();
+        }
+        var melhorExist = null;
+        vers.forEach(function (vv) {
+          var m = medidas[vv];
+          if (m.av.ok && (!melhorExist || m.av.score > melhorExist.av.score)) melhorExist = m;
+        });
+        var fonteVer = versaoEmFoco();
+        var fonte = medidas[fonteVer] || medidas.manual;
+        var alvo = melhorExist ? melhorExist.av.score : null;
+        var alvoNome = melhorExist ? melhorExist.nome : '';
+        if (!state.manualAvaliado && medidas.manual.av.ok) {
+          state.baseScore = medidas.manual.av.score;
+          state.causas.base = Object.assign({}, medidas.manual.av.causas);
+          state.manualAvaliado = true;
+        }
+
+        state.faseIa = 'ia';
+        renderVersoes();
+        var rodadas = [];
+        var melhor = null;
+        var ultima = null;
+        var pendente = null; // tentativa que não pôde ser testada (não compilou / fora do orçamento)
+        var trilhaAlvo = melhorExist
+          ? { pts: melhorExist.av.trilha, cor: COR_CAMPEAO, fraco: true, eventos: melhorExist.av.eventos, rotulo: melhorExist.nome.toUpperCase() }
+          : null;
+        mostrarTrilhas(ctl, [trilhaAlvo, (fonte !== melhorExist && fonte.av.ok)
+          ? { pts: fonte.av.trilha, cor: '#94A3B8', fraco: true, eventos: [], rotulo: fonte.nome.toUpperCase() }
+          : null]);
+        var atualizarLista = function (fim) { ctl.rodadas(rodadas, alvo, alvoNome, maxRodadas, melhor, fim); };
+        ctl.mostrarRodadas(true);
+        atualizarLista(false);
 
         var userExtraGoal = ui.promptExtra ? ui.promptExtra.value.trim() : '';
-        var retryHint = '';
-        var final = null;
-        var decisao = '';
-        var ctl = null;
-        var wasPaused = Boolean(sim.paused);
+        var pLabel = provInfo.label;
+        var pModel = provInfo.model;
+        var metaTxt = alvo !== null ? ('superar ' + alvo + ' pts (' + alvoNome + ', a melhor versão atual, nos mesmos cenários)') : 'rodar sem erros e chegar o mais longe possível';
+        var sinalDaRodada = function () {
+          if (typeof AbortController === 'undefined') return thisAbort.signal;
+          var c = new AbortController();
+          var repassa = function () { c.abort(); };
+          if (thisAbort.signal.aborted) c.abort();
+          else if (thisAbort.signal.addEventListener) thisAbort.signal.addEventListener('abort', repassa);
+          ctl.aoEncerrar = repassa; // "Seguir com a melhor": encerra só a consulta desta rodada
+          return c.signal;
+        };
 
-        try {
-        for (var attempt = 0; attempt < 2; attempt++) {
-          if (ctl) {
-            ctl.mostrarCronometro(false);
-            ctl.titulo('Tentativa 2/2');
-            ctl.etapa('Pedindo à IA uma nova versão com os erros medidos...');
-          }
-          var res = await refineCodeWithGemini({
-            apiKey: key,
-            model: selModel,
-            code: sourceToImprove,
-            preset: env.preset,
-            hwCfg: hwStats.hwCfg,
-            freedom: frApi,
-            baseScore: state.baseScore,
-            bestScore: state.bestScore,
-            causas: state.causas.base,
-            compileError: baseCompile.ok ? '' : baseCompile.error,
-            serialSample: bench && bench.baseAgent ? bench.baseAgent.serialSamples : [],
-            rewardSummary: summarizeRewardCfg(state.rewardCfg),
-            pistaAleatoria: Boolean(env.aleatoria),
-            infinito: Boolean(env.infinito),
-            extraGoal: [userExtraGoal, retryHint].filter(Boolean).join('\n'),
-            timeoutMs: 45000,
-            signal: thisAbort.signal,
-            onProgress: function (msg) {
-              stageMsg = (attempt > 0 ? '[Tentativa 2] ' : '') + msg;
-              refreshProgress();
+        for (var r = 1; r <= maxRodadas; r++) {
+          checar();
+          if (ctl.encerrar) break;
+          // 2) O que a IA melhora nesta rodada e o que ela fica sabendo do resultado anterior.
+          var base;
+          var feedback;
+          var titulo;
+          var instr;
+          var compileErr = '';
+          if (pendente) {
+            base = pendente;
+            if (pendente.motivo === 'não compila') {
+              compileErr = pendente.erro;
+              feedback = 'NÃO COMPILA no simulador: ' + pendente.erro;
+              titulo = 'RODADA ' + r + ' de ' + maxRodadas + ' · SUA RESPOSTA ANTERIOR (R' + pendente.n + ')';
+              instr = 'SOMENTE CORREÇÃO DE COMPILAÇÃO: o CÓDIGO ATUAL abaixo é a sua resposta anterior (R' + pendente.n + ') e não compilou. Mantenha exatamente a mesma estratégia, lógica, pinos e valores; corrija apenas o que impede a compilação.';
+            } else {
+              feedback = 'ORÇAMENTO DE SENSORES VIOLADO: ' + pendente.erro + '.';
+              titulo = 'RODADA ' + r + ' de ' + maxRodadas + ' · SUA RESPOSTA ANTERIOR (R' + pendente.n + ') NÃO PÔDE SER TESTADA';
+              instr = 'CORREÇÃO DE SENSORES: o CÓDIGO ATUAL abaixo é a sua resposta anterior (R' + pendente.n + '). Ajuste a quantidade e os tipos de sensores ao orçamento (o código deve ler só os sensores listados em "sensores") e mantenha o resto da estratégia.';
             }
-          });
+          } else if (melhor) {
+            base = melhor;
+            feedback = textoFeedback(melhor.av, { alvo: alvo, alvoNome: alvoNome });
+            titulo = 'RODADA ' + r + ' de ' + maxRodadas + ' · RESULTADO DO SEU MELHOR CÓDIGO ATÉ AGORA (R' + melhor.n + ') NO SIMULADOR';
+            instr = 'RODADA ' + r + ' de ' + maxRodadas + ': o CÓDIGO ATUAL abaixo é o SEU melhor código até agora (R' + melhor.n + ', ' + melhor.av.score + ' pts' +
+              (melhor.avCru && melhor.avCru !== melhor.av ? (', já com os números otimizados pelo simulador: ' + melhor.avCru.score + ' → ' + melhor.av.score + ' pts') : '') + '). ' +
+              'Ele foi testado no simulador e o resultado está acima: use a linha do tempo (o que cada sensor leu e o que os motores fizeram em cada erro) para corrigir a CAUSA dos erros. Meta: ' + metaTxt + '.' +
+              ((ultima && ultima !== melhor)
+                ? (' Sua última tentativa (R' + ultima.n + ') ' + (ultima.av
+                  ? ('fez ' + ultima.av.score + ' pts, pior que a melhor (' + resumoAval(ultima.av) + '): não repita aquela mudança.')
+                  : ('falhou (' + ultima.motivo + ').')))
+                : '');
+          } else {
+            base = fonte;
+            compileErr = fonte.av.ok ? '' : fonte.av.erro;
+            feedback = textoFeedback(fonte.av, { alvo: alvo, alvoNome: alvoNome });
+            titulo = 'DIAGNÓSTICO DO CÓDIGO ATUAL (' + fonte.nome + ') NO SIMULADOR';
+            instr = 'RODADA 1 de ' + maxRodadas + ': sua resposta será testada no simulador logo em seguida, nos mesmos cenários, e você receberá a linha do tempo dos erros dela para corrigir (até ' + maxRodadas + ' tentativas). Meta: ' + metaTxt + '.';
+          }
 
-          if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
-
-          stageMsg = (attempt > 0 ? '[Tentativa 2] ' : '') + 'Avaliando código na arena...';
+          etapa('R' + r + ' · ' + provInfo.label + (pendente
+            ? (' corrigindo R' + pendente.n + ' (' + pendente.motivo + ')...')
+            : (melhor
+              ? (' melhorando R' + melhor.n + ' (' + melhor.av.score + ' pts · ' + resumoAval(melhor.av) + ')...')
+              : (' escrevendo a partir do ' + fonte.nome + '...'))), true);
+          stageMsg = prefixo + 'Rodada ' + r + '/' + maxRodadas + ' · consultando ' + provInfo.label + '...';
           refreshProgress();
-
-          var evalHwCfg = {
-            driveId: (frApi.drive && res.tracao_id && DRIVE_CHOICES.some(function (d) { return d.id === res.tracao_id; }))
-              ? res.tracao_id
-              : hwStats.hwCfg.driveId,
-            sensors: hwStats.hwCfg.sensors
-          };
-          if (frApi.addSensors && global.RoboStormTranspiler.detectMetadata) {
-            var metaNew = global.RoboStormTranspiler.detectMetadata(res.codigo_ino);
-            if (metaNew && Array.isArray(metaNew.detectedSensors) && metaNew.detectedSensors.length) {
-              evalHwCfg.sensors = metaNew.detectedSensors.map(function (s, idx) {
-                var existing = (hwStats.hwCfg.sensors || []).find(function (e) { return e.pin === s.pin; });
-                if (existing) return existing;
-                var span = 32;
-                var t = metaNew.detectedSensors.length <= 1 ? 0 : (idx / (metaNew.detectedSensors.length - 1)) - 0.5;
-                return { typeId: s.typeId, pin: s.pin, mode: s.mode, fwd: 22, lat: Math.round(t * span * 10) / 10, angleDeg: 0 };
-              });
-            }
-          }
-          var evalAxle = axleFwdForDrive(evalHwCfg.driveId);
-
-          var gemParams = extractTunableParams(res.codigo_ino);
-          var gemVec = {};
-          gemParams.forEach(function (p) { gemVec[p.name] = p.initial; });
-          var pLabelA = res._providerLabel || provInfo.label;
-
-          // Painel visível sobre a arena (simulação normal fica pausada enquanto isso).
-          if (!ctl) {
-            ctl = abrirPainelAval(thisAbort.signal);
-            sim.setPaused(true);
-          }
-          ctl.titulo('Avaliação na arena · tentativa ' + (attempt + 1) + '/2');
-          ctl.nomes(campeao.nome, 'IA · ' + pLabelA);
-
-          var compIa = global.RoboStormTranspiler.transpileArduino(res.codigo_ino);
-          var av = null;
-          if (compIa.ok) {
-            ctl.etapa('');
-            av = await avaliarCampeaoVsIa({
-              env: env,
-              campeao: campeao,
-              codigoIa: res.codigo_ino,
-              hwIa: evalHwCfg,
-              speedPx: hwStats.speedPx,
-              axleFwd: evalAxle,
-              ctl: ctl,
-              cancelado: isCancelled
+          atualizarLista(false);
+          var res;
+          try {
+            res = await refineCodeWithGemini({
+              apiKey: key,
+              model: selModel,
+              code: base.codigo,
+              preset: env.preset,
+              hwCfg: base.hw,
+              freedom: frApi,
+              orcamento: orc,
+              pinosLivres: pinosLivresTexto(base.hw.sensors, cp),
+              compileError: compileErr,
+              feedback: feedback,
+              tituloFeedback: titulo,
+              instrucaoRodada: instr,
+              rewardSummary: summarizeRewardCfg(state.rewardCfg),
+              pistaAleatoria: Boolean(env.aleatoria),
+              infinito: Boolean(env.infinito),
+              extraGoal: userExtraGoal,
+              timeoutMs: 60000,
+              signal: sinalDaRodada(),
+              onProgress: function (msg) {
+                stageMsg = prefixo + 'Rodada ' + r + '/' + maxRodadas + ' · ' + msg;
+                refreshProgress();
+              }
             });
-            ctl.etapa('Nota = média de ' + av.cenarios + ' cenários: ' + av.nomesCenarios.join(' · ') + '.');
-            // Re-medição justa: vale o placar medido agora, não o de uma rodada de sorte.
-            if (temCampeaoIa) state.bestScore = av.campScore;
-            else state.baseScore = av.campScore;
-          } else {
-            ctl.mostrarCronometro(false);
-            ctl.etapa('');
+          } catch (eReq) {
+            checar();
+            if (ctl.encerrar) break;
+            var msgE = eReq && eReq.message ? eReq.message : String(eReq);
+            var invalida = (eReq instanceof SyntaxError) || /codigo_ino|vazia|cortada/i.test(msgE);
+            if (!melhor && !invalida) throw eReq;
+            ultima = { n: r, motivo: invalida ? 'resposta inválida' : 'falha na consulta', erro: msgE, av: null };
+            ultima.desc = ultima.motivo + ': ' + msgE;
+            rodadas.push(ultima);
+            atualizarLista(false);
+            if (invalida) continue;
+            break;
+          } finally {
+            ctl.aoEncerrar = null;
+            tEtapa = 0;
           }
-          if (isCancelled()) throw new Error('Consulta cancelada pelo usuário.');
+          checar();
+          if (res._providerLabel) pLabel = res._providerLabel;
+          if (res._modelUsed) pModel = res._modelUsed;
 
-          var venceu = Boolean(av) && av.iaScore >= av.campScore;
-          var quemPerde = temCampeaoIa ? 'o campeão' : 'o seu código';
-          var placarTxt = av
-            ? ('IA ' + av.iaScore + ' pts × ' + (temCampeaoIa ? 'campeão ' : 'seu código ') + av.campScore + ' pts.' +
-              ' Erros da IA: ' + sumErrs(av.iaCausas) + ' · ' + (temCampeaoIa ? 'campeão' : 'seu código') + ': ' + sumErrs(av.campCausas) + '.')
-            : ('Erro de compilação: ' + compIa.error);
-          var cfgDec;
-          if (venceu) {
-            cfgDec = {
-              tom: 'ok', titulo: '✓ A IA venceu', msg: placarTxt,
-              ok: 'Aplicar o código da IA no ' + targetLabel() + ' e torná-lo o novo campeão.',
-              cancelar: 'Descartar o código da IA e manter ' + quemPerde + '.'
-            };
-          } else if (attempt === 0) {
-            cfgDec = {
-              tom: av ? 'ruim' : 'erro', titulo: av ? '✗ A IA perdeu' : '✗ O código da IA não compila', msg: placarTxt,
-              ok: 'Pedir uma nova versão à IA, enviando os erros medidos (tentativa 2/2).',
-              cancelar: 'Parar aqui e manter ' + quemPerde + '.'
-            };
+          // 3) Hardware que a IA pediu (sensores/posições/rodas) e teste imediato nos mesmos cenários.
+          var hwInfo = montarHwDaIa(res, base.hw, frApi, orc, cp);
+          var hwR = hwInfo.hw;
+          if (frApi.drive && res.tracao_id && DRIVE_CHOICES.some(function (d) { return d.id === res.tracao_id; })) hwR.driveId = res.tracao_id;
+          var rd = { n: r, codigo: res.codigo_ino, hw: hwR, res: res, av: null, motivo: '', erro: '' };
+          if (hwInfo.violacoes.length) {
+            rd.motivo = 'fora do orçamento';
+            rd.erro = hwInfo.violacoes.join('; ');
           } else {
-            cfgDec = {
-              tom: av ? 'ruim' : 'erro', titulo: av ? '✗ A IA perdeu de novo' : '✗ O código da IA não compila', msg: placarTxt,
-              ok: 'Descartar o código da IA e manter ' + quemPerde + '.',
-              cancelar: av ? ('Aplicar o código da IA mesmo assim no ' + targetLabel() + '.') : 'Fechar sem aplicar nada.'
-            };
+            etapa('R' + r + ' · testando no simulador...');
+            var avR = await avaliarCodigoDetalhado(res.codigo_ino, hwR, env, epsRun, optsAval(hwR));
+            checar();
+            if (avR.ok) {
+              rd.av = avR;
+              rd.avCru = avR;
+              // Comparação justa já na rodada: o alvo é uma versão otimizada, então a rodada também recebe
+              // algumas gerações só de números antes de ser medida contra ele.
+              var pr = await polirCodigoIa(res.codigo_ino, hwR, GENS_POLIR_RODADA, 'R' + r);
+              checar();
+              if (pr.polido) {
+                var avP = await avaliarCodigoDetalhado(pr.code, pr.hw, env, epsRun, optsAval(pr.hw));
+                checar();
+                if (avP.ok && avP.score >= avR.score) {
+                  rd.codigo = pr.code;
+                  rd.hw = pr.hw;
+                  rd.av = avP;
+                  rd.gensPol = pr.gensOtim || 0;
+                }
+              }
+            } else { rd.motivo = 'não compila'; rd.erro = avR.erro; }
           }
+          rd.sens = resumoSensores(sensoresDoRobo(), rd.hw.sensors);
+          rd.desc = rd.av
+            ? ((rd.gensPol ? ('crua ' + rd.avCru.score + ' → otim. · ') : '') + resumoAval(rd.av) + (rd.sens.mudou ? ' · ' + rd.sens.txt : ''))
+            : (rd.motivo + (rd.erro ? ': ' + rd.erro : ''));
+          rodadas.push(rd);
+          ultima = rd;
+          pendente = rd.av ? null : rd;
+          if (rd.av && (!melhor || rd.av.score > melhor.av.score)) melhor = rd;
+          atualizarLista(false);
+          if (rd.av) {
+            mostrarTrilhas(ctl, [trilhaAlvo, { pts: rd.av.trilha, cor: COR_IA, fraco: false, eventos: rd.av.eventos, rotulo: 'IA R' + r }]);
+            etapa('R' + r + ': ' + (rd.gensPol ? (rd.avCru.score + ' → ' + rd.av.score) : rd.av.score) + ' pts · ' + resumoAval(rd.av) +
+              (alvo !== null ? (rd.av.score >= alvo ? ' · superou o alvo' : ' · alvo ' + alvo + ' pts') : ''));
+          } else {
+            etapa('R' + r + ': ' + rd.motivo + (r < maxRodadas ? ' · pedindo a correção...' : ''));
+          }
+          if (melhor && alvo !== null && melhor.av.score >= alvo) break;
+        }
+        ctl.aoEncerrar = null;
+        atualizarLista(true);
+        var trajeto = rodadas.map(function (x) { return 'R' + x.n + ' ' + (x.av ? x.av.score + ' pts' : '✗ ' + x.motivo); }).join(' → ');
+
+        if (!melhor) {
+          resultado.motivo = 'a IA não gerou um código que rode no simulador';
+          state.diagText = '<span style="color:#FBBF24">Nenhum código da IA rodou no simulador (' + escHtml(trajeto || 'sem rodadas') + '). Nada foi alterado.</span>';
+          updateApiStatus('A IA não gerou um código válido. Nada foi alterado no robô.', true);
+          return resultado;
+        }
+
+        // 4) IA cria, otimização fecha: a melhor rodada completa as gerações só de números antes da disputa.
+        var gensJa = melhor.gensPol || 0;
+        var tmpVer = await polirCodigoIa(melhor.codigo, melhor.hw, Math.max(1, GENS_POLIR - gensJa), 'Melhor código (R' + melhor.n + ')');
+        checar();
+        if (!tmpVer.polido) throw new Error('A otimização do código da IA não terminou.');
+        tmpVer.label = pLabel;
+        tmpVer.model = pModel;
+        tmpVer.gensOtim = (tmpVer.gensOtim || 0) + gensJa;
+        state.faseIa = 'final';
+        renderVersoes();
+
+        // 5) Comparação final na arena, nos mesmos cenários: IA (já otimizada) × a MELHOR versão atual.
+        var camp = melhorExist || fonte;
+        ctl.mostrarRodadas(false);
+        ctl.modo('barra');
+        ctl.titulo(prefixo + 'Comparação final');
+        ctl.nomes(camp.nome + ' (melhor atual)', 'IA R' + melhor.n + ' + otimização');
+        ctl.setVel(4);
+        etapa('');
+        stageMsg = prefixo + 'Comparando com o ' + camp.nome + ' na arena...';
+        refreshProgress();
+        var avF = await avaliarCampeaoVsIa({
+          env: env,
+          eps: epsRun,
+          baseSensorCount: baseCount,
+          campeao: { codigo: camp.codigo, hw: camp.hw, rotulo: camp.nome.toUpperCase() },
+          codigoIa: tmpVer.code,
+          hwIa: tmpVer.hw,
+          speedPx: hwStats.speedPx,
+          axleFwd: axleFwdForDrive(tmpVer.hw.driveId),
+          ctl: ctl,
+          cancelado: isCancelled,
+          pular: auto
+        });
+        checar();
+
+        var venceu = avF.iaScore >= avF.campScore;
+        var tabela = vers.map(function (vv) {
+          var m = medidas[vv];
+          var pts = m.av.ok ? (m === camp ? avF.campScore : m.av.score) : null;
+          return {
+            nome: m.nome + (vv === fonteVer ? ' · partida' : ''),
+            info: m.av.ok ? resumoAval(m.av) : 'não compila',
+            pts: pts === null ? '✗' : (pts + ' pts'),
+            s: pts === null ? -Infinity : pts
+          };
+        });
+        tabela.push({
+          nome: 'IA · ' + pLabel,
+          cls: 'ia',
+          info: 'R' + melhor.n + ' + ' + tmpVer.gensOtim + ' ger. · ' + errosTexto(avF.iaCausas).replace(/^erros: /, ''),
+          pts: avF.iaScore + ' pts',
+          s: avF.iaScore
+        });
+        var topS = Math.max.apply(null, tabela.map(function (l) { return l.s; }));
+        tabela.forEach(function (l) { if (l.s === topS) l.cls = (l.cls ? l.cls + ' ' : '') + 'top'; });
+        var trajetoCurto = rodadas.map(function (x) { return 'R' + x.n + ' ' + (x.av ? x.av.score : '✗'); }).join(' → ');
+        var placarTxt = 'Mesmos ' + avF.cenarios + ' cenários de ' + fmtSeg(AVAL_TICKS * AVAL_DT) + ' s para todos. Rodadas da IA: ' + trajetoCurto + '.';
+        var placarTip = 'Cenários: ' + avF.nomesCenarios.join(' · ') + ' · Rodadas: ' + trajeto;
+        var cfgDec = venceu
+          ? {
+            tom: 'ok', titulo: '✓ A IA superou a melhor versão (' + camp.nome + ')', msg: placarTxt, msgTip: placarTip, tabela: tabela,
+            ok: 'Aplicar o código da IA no ' + targetLabel() + ' e guardá-lo como Aprimorado.',
+            cancelar: 'Descartar o código da IA.'
+          }
+          : {
+            tom: 'ruim', titulo: '✗ A IA não superou o ' + camp.nome, msg: placarTxt, msgTip: placarTip, tabela: tabela,
+            ok: 'Descartar o código da IA e manter as versões atuais.',
+            cancelar: 'Aplicar o código da IA mesmo assim no ' + targetLabel() + '.'
+          };
+        var aplicar;
+        if (auto) {
+          aplicar = venceu;
+        } else {
           stageMsg = 'Aguardando sua decisão no painel da arena...';
           refreshProgress();
           var okClicado = await ctl.decidir(cfgDec);
-
-          final = { res: res, evalHwCfg: evalHwCfg, gemParams: gemParams, gemVec: gemVec, av: av, compila: compIa.ok };
-          if (venceu) decisao = okClicado ? 'aplicar' : 'manter';
-          else if (attempt === 0) decisao = okClicado ? '' : 'manter';
-          else decisao = (okClicado || !av) ? 'manter' : 'aplicar';
-          if (decisao) break;
-
-          var cErr = av ? av.iaCausas : {};
-          retryHint = av
-            ? ('CORREÇÃO OBRIGATÓRIA: sua resposta anterior pontuou ' + av.iaScore +
-              ' pts (pior que o campeão atual, ' + av.campScore + ' pts, na mesma arena e largada). Erros: borda=' + (cErr.borda || 0) +
-              ', linha=' + (cErr.linha || 0) + ', colisao=' + (cErr.colisao || 0) + ', travado=' + (cErr.travado || 0) +
-              ', codigo=' + (cErr.codigo || 0) + '. Verifique polaridade IR (PRETO > 500, BRANCO < 500) e direção (vE > vD = direita) e gere um código melhor.')
-            : ('CORREÇÃO OBRIGATÓRIA: sua resposta anterior não compilou (' + compIa.error + '). Gere um código Arduino válido.');
-          stageMsg = 'Refazendo consulta...';
-          refreshProgress();
+          aplicar = venceu ? okClicado : !okClicado;
         }
-        } finally {
-          if (ctl) {
-            ctl.fechar();
-            // Só devolve a arena se nenhum outro modo (enxame, duelo) já a assumiu.
-            var aindaMinha = !state.liveMode && !state.duelActive &&
-              (!sim.overlayRenderer || sim.overlayRenderer === ctl.overlay);
-            if (aindaMinha) {
-              sim.setOverlayRenderer(null);
-              sim.setPaused(wasPaused);
-            }
-          }
-        }
+        resultado.arena = avF.iaScore;
+        resultado.campScore = avF.campScore;
 
-        var resFinal = final.res;
-        var evalHwFinal = final.evalHwCfg;
-        var avFinal = final.av;
-        var pLabel = resFinal._providerLabel || provInfo.label;
-        var pModel = resFinal._modelUsed || provInfo.model;
-
-        if (decisao !== 'aplicar') {
-          var motivo = avFinal
-            ? (avFinal.iaScore + ' pts × ' + avFinal.campScore + ' pts do ' + (temCampeaoIa ? 'campeão' : 'seu código'))
-            : 'não compilou';
-          state.diagText = '<span style="color:#FBBF24">Código ' + escHtml(pLabel) + ' descartado (' + escHtml(motivo) + '). ' +
-            (temCampeaoIa ? 'Campeão mantido.' : 'Seu código continua no robô.') + '</span>';
+        if (!aplicar) {
+          resultado.motivo = 'a IA (' + avF.iaScore + ' pts) não superou o ' + camp.nome + ' (' + avF.campScore + ' pts)';
+          state.diagText = '<span style="color:#FBBF24">Código ' + escHtml(pLabel) + ' descartado: IA ' + avF.iaScore + ' pts × ' + escHtml(camp.nome) + ' ' + avF.campScore +
+            ' pts nos mesmos cenários. Rodadas: ' + escHtml(trajeto) + '.</span>';
           updateApiStatus('Código ' + pLabel + ' descartado. Nada foi alterado no robô.', false);
-          renderUI();
-          return;
+          return resultado;
         }
 
-        state.bestAiCode = resFinal.codigo_ino;
-        state.championHw = { code: resFinal.codigo_ino, hw: evalHwFinal };
-        state.bestGenome = null;
-        if (frApi.drive && evalHwFinal.driveId) state.bestDriveId = evalHwFinal.driveId;
-        if (frApi.addSensors) state.apiAddedSensors = true;
-        if (final.compila) {
-          state.evolveCode = resFinal.codigo_ino;
-          state.params = final.gemParams;
-          state.eliteVec = final.gemVec;
-        }
-        state.bestScore = avFinal ? avFinal.iaScore : 0;
-        state.stagnantGens = 0;
-        state.causas.ia = avFinal ? avFinal.iaCausas : { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 1 };
-        if (avFinal && !temCampeaoIa) state.causas.base = avFinal.campCausas;
-        state.bestOrigin = pLabel + ' (' + pModel + ')' + (avFinal && avFinal.iaScore < avFinal.campScore ? ' · aplicado manualmente' : '');
-        state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore, gemini: true });
-        state.generation++;
-
-        var sensorSyncInfo = (frApi.addSensors && evalHwFinal.sensors && evalHwFinal.sensors.length)
-          ? ('<div>Sensores ativos: <code>' + evalHwFinal.sensors.map(function (s) { return s.pin + '(' + s.typeId + ')'; }).join(', ') + '</code></div>')
+        state.apiVer = {
+          code: tmpVer.code,
+          hw: tmpVer.hw,
+          score: tmpVer.score,
+          causas: tmpVer.causas,
+          label: pLabel,
+          model: pModel,
+          params: tmpVer.params,
+          vec: tmpVer.vec,
+          drive: tmpVer.drive,
+          addSensors: tmpVer.addSensors,
+          polido: true,
+          gensOtim: tmpVer.gensOtim,
+          arena: avF.iaScore,
+          vs: { nome: camp.nome, pts: avF.campScore },
+          forcado: !venceu,
+          rodadas: trajeto
+        };
+        state.selVer = 'aprimorado';
+        resultado.aceito = true;
+        var rsF = resumoSensores(sensoresDoRobo(), tmpVer.hw.sensors);
+        var melhorias = Array.isArray(melhor.res.melhorias) ? melhor.res.melhorias : [];
+        var melHtml = melhorias.length
+          ? ('<ul style="margin:4px 0 0 16px;padding:0">' + melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
           : '';
-        var melHtml = Array.isArray(resFinal.melhorias) && resFinal.melhorias.length
-          ? ('<ul style="margin:4px 0 0 16px;padding:0">' + resFinal.melhorias.map(function (m) { return '<li>' + escHtml(m) + '</li>'; }).join('') + '</ul>')
-          : '';
-        state.diagText = '<b>' + escHtml(pLabel) + ' IA (' + state.baseScore + ' → ' + state.bestScore + ' pts) → ' + targetLabel() + ':</b> ' + escHtml(resFinal.diagnostico || 'Código aperfeiçoado.') + sensorSyncInfo + melHtml;
-        applyBestCodeToTargetRobot(true);
-        updateApiStatus('Código ' + pLabel + ' aplicado no ' + targetLabel() + ' (' + state.bestScore + ' pts)!', false);
-        renderUI();
+        state.diagText = '<b>Aprimorado (' + escHtml(pLabel) + ' R' + melhor.n + ' + ' + tmpVer.gensOtim + ' gerações de otimização) · ' + avF.iaScore + ' pts × ' +
+          escHtml(camp.nome) + ' ' + avF.campScore + ' pts nos mesmos cenários · partiu do ' + NOME_VER[fonteVer] + ' → ' + targetLabel() + ':</b> ' +
+          escHtml(melhor.res.diagnostico || 'Código aprimorado.') +
+          '<div>Rodadas (a IA testou o próprio código): ' + escHtml(trajeto) + '</div>' +
+          (rsF.mudou ? '<div>Sensores: <code>' + escHtml(rsF.txt) + '</code> · ' + escHtml(rsF.lista) + '</div>' : '') + melHtml;
+        applyVersionToTarget('aprimorado', true);
+        updateApiStatus('Aprimorado (' + pLabel + ') aplicado no ' + targetLabel() + ' · ' + avF.iaScore + ' pts na arena', false);
       } catch (err) {
-        updateApiStatus(err && err.message ? err.message : String(err), true);
+        resultado.motivo = err && err.message ? err.message : String(err);
+        updateApiStatus(resultado.motivo, true);
       } finally {
         clearInterval(progressTimer);
+        if (ctl) {
+          ctl.fechar();
+          // Só devolve a arena se nenhum outro modo (enxame, duelo) já a assumiu.
+          var aindaMinha = !state.liveMode && !state.duelActive &&
+            (!sim.overlayRenderer || sim.overlayRenderer === ctl.overlay);
+          if (aindaMinha) {
+            if (sim.setFocoCamera) sim.setFocoCamera(null);
+            sim.setOverlayRenderer(null);
+            sim.setPaused(wasPaused);
+          }
+        }
         if (activeAiAbort === thisAbort) activeAiAbort = null;
+        state.faseIa = '';
         if (ui.btnGemini) ui.btnGemini.innerHTML = origBtnHtml;
+        renderUI();
       }
+      return resultado;
     }
 
-    function applyBestCodeToTargetRobot(autoSelectTarget) {
-      syncSourceCodeIfNeeded();
-      var aiCode = state.bestAiCode || state.baseCodeSnapshot;
-      if (!aiCode) return;
-      var fr = getFreedom();
-      var usePos = !state.apiAddedSensors && (fr.sensorPos || fr.addSensors) && Array.isArray(state.bestSensors) && state.bestSensors.length > 0;
-      var useDrive = fr.drive && state.bestDriveId;
+    // Sensores para o simulador, casados por pino com os do robô (mantém uid/ajustes de cada um).
+    function mesclarSensores(lista, origem) {
+      return (lista || []).map(function (sx) {
+        var orig = (origem || []).filter(function (o) { return o.pin === sx.pin; })[0] || {};
+        return Object.assign({}, orig, {
+          typeId: sx.typeId || orig.typeId || 'tcrt5000',
+          pin: sx.pin || orig.pin,
+          mode: sx.mode || orig.mode || 'analog',
+          fwd: sx.fwd,
+          lat: sx.lat,
+          angleDeg: sx.angleDeg || 0
+        });
+      });
+    }
 
-      if (state.targetRobot === 0) {
-        state.lastAppliedR1Code = aiCode;
-        var hw0 = sim.getHardwareConfig(0);
+    // Hardware do Manual (o do Robô 1 enquanto ele roda o seu código): para voltar a ele depois de aplicar outra versão.
+    function hwDoManual() {
+      var atual = sim.getHardwareConfig(0);
+      return state.hwManual || { driveId: atual.driveId, sensors: atual.sensors || [] };
+    }
+
+    // Aplica código + hardware (sensores/rodas) num robô; no Robô 2 sempre define os sensores da versão.
+    function aplicarCodigoHw(alvo, code, hwV, autoSelectTarget) {
+      var hw1 = sim.getHardwareConfig(0);
+      var base = alvo === 0 ? hw1 : (sim.isSecondRobotEnabled() ? sim.getHardwareConfig(1) : hw1);
+      var sensV = (hwV && Array.isArray(hwV.sensors)) ? hwV.sensors : (hw1.sensors || []);
+      var driveV = (hwV && hwV.driveId) || hw1.driveId;
+      var mudouS = resumoSensores(base.sensors || [], sensV).mudou || (base.sensors || []).length !== sensV.length;
+      if (alvo === 0) {
         var patch0 = {};
-        if (useDrive) {
-          patch0.driveId = state.bestDriveId;
-          patch0.driveCustomized = true;
-        }
-        if (usePos) {
-          patch0.sensors = state.bestSensors.map(function (s, idx) {
-            var orig = (hw0.sensors && hw0.sensors[idx]) || {};
-            return Object.assign({}, orig, {
-              typeId: s.typeId || orig.typeId || 'tcrt5000',
-              pin: s.pin || orig.pin,
-              mode: s.mode || orig.mode || 'analog',
-              fwd: s.fwd,
-              lat: s.lat,
-              angleDeg: s.angleDeg || 0
-            });
-          });
-          patch0.sensorsCustomized = true;
-        } else if (state.apiAddedSensors) {
-          patch0.sensorsCustomized = false;
-        }
-        sim.applyCodeToRobot(0, aiCode);
+        if (driveV && driveV !== hw1.driveId) { patch0.driveId = driveV; patch0.driveCustomized = true; }
+        if (mudouS) { patch0.sensors = mesclarSensores(sensV, hw1.sensors); patch0.sensorsCustomized = true; }
+        sim.applyCodeToRobot(0, code);
         if (Object.keys(patch0).length) sim.setHardwareConfig(patch0, 0, true);
         if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
         return;
       }
-      var hw1 = sim.getHardwareConfig(0);
       var hw2 = {
-        driveId: useDrive ? state.bestDriveId : hw1.driveId,
-        driveCustomized: Boolean(useDrive || hw1.driveCustomized),
+        driveId: driveV,
+        driveCustomized: Boolean(driveV !== hw1.driveId || hw1.driveCustomized),
         motorId: hw1.motorId,
         batteryId: hw1.batteryId,
-        sensorsCustomized: Boolean(usePos)
+        sensors: mesclarSensores(sensV, hw1.sensors),
+        sensorsCustomized: resumoSensores(hw1.sensors || [], sensV).mudou || (hw1.sensors || []).length !== sensV.length
       };
-      if (usePos) {
-        hw2.sensors = state.bestSensors.map(function (s, idx) {
-          var orig = (hw1.sensors && hw1.sensors[idx]) || {};
-          return Object.assign({}, orig, {
-            typeId: s.typeId || orig.typeId || 'tcrt5000',
-            pin: s.pin || orig.pin,
-            mode: s.mode || orig.mode || 'analog',
-            fwd: s.fwd,
-            lat: s.lat,
-            angleDeg: s.angleDeg || 0
-          });
-        });
-      }
       if (!sim.isSecondRobotEnabled()) {
-        sim.setSecondRobotEnabled(true, aiCode, hw2);
-        if (usePos) {
-          sim.setHardwareConfig(hw2, 1, true);
-          sim.applyCodeToRobot(1, aiCode);
-        }
+        sim.setSecondRobotEnabled(true, code, hw2);
+        sim.setHardwareConfig(hw2, 1, true);
+        sim.applyCodeToRobot(1, code);
       } else {
         sim.setHardwareConfig(hw2, 1, true);
-        sim.applyCodeToRobot(1, aiCode);
+        sim.applyCodeToRobot(1, code);
       }
       if (autoSelectTarget && sim.selectRobot) sim.selectRobot(1);
       if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
     }
 
-    function loadAiIntoRobot2() {
+    function applyBestCodeToTargetRobot(autoSelectTarget) {
+      syncSourceCodeIfNeeded();
+      var alvo = state.targetRobot === 0 ? 0 : 1;
+      state.robotVer[alvo] = 'otimizado';
+      var aiCode = state.bestAiCode || state.baseCodeSnapshot;
+      if (!aiCode) return;
+      if (alvo === 0) state.lastAppliedR1Code = aiCode;
+      aplicarCodigoHw(alvo, aiCode, hwDoOtimizado(hwDoManual()), autoSelectTarget);
+    }
+
+    function loadAiIntoRobot2(ver) {
       var prev = state.targetRobot;
       state.targetRobot = 1;
-      applyBestCodeToTargetRobot();
+      applyVersionToTarget(ver || versaoEmFoco());
       state.targetRobot = prev;
+    }
+
+    // ---------- Versões: Manual · Otimizado · Aprimorado ----------
+    function temOtimizado() { return state.trainedGens > 0 && Boolean(state.bestAiCode); }
+    function versaoExiste(v) {
+      return v === 'manual' || (v === 'otimizado' && temOtimizado()) || (v === 'aprimorado' && Boolean(state.apiVer && state.apiVer.polido));
+    }
+    function versaoEmFoco() { return versaoExiste(state.selVer) ? state.selVer : 'manual'; }
+    function versaoDuelo() {
+      var v = versaoEmFoco();
+      if (v !== 'manual') return v;
+      if (temOtimizado()) return 'otimizado';
+      return state.apiVer ? 'aprimorado' : 'otimizado';
+    }
+    function codigoDaVersao(v) {
+      if (v === 'aprimorado' && state.apiVer) return state.apiVer.code;
+      if (v === 'otimizado' && temOtimizado()) return state.bestAiCode;
+      return state.baseCodeSnapshot;
+    }
+    function textoPartida(acao) {
+      var v = versaoEmFoco();
+      if (v === 'otimizado') return acao + ' · continua a partir do Otimizado';
+      if (v === 'aprimorado') return acao + ' · começa do Aprimorado e ajusta só os números do código da IA' + (temOtimizado() ? ' (substitui o Otimizado atual)' : '');
+      return acao + ' · começa do ' + NOME_VER[v] + (temOtimizado() ? ' (substitui o Otimizado atual)' : '');
+    }
+
+    // Otimizar a partir do Manual ou do Aprimorado começa uma linhagem nova; do Otimizado, continua.
+    function prepararLinhagem(vForcada) {
+      var v = vForcada || versaoEmFoco();
+      if (v === 'otimizado') return;
+      var src = codigoDaVersao(v);
+      state.generation = 1;
+      state.stagnantGens = 0;
+      state.infHorizonTicks = 2000;
+      state.bestScore = 0;
+      state.bestGenome = null;
+      state.elitePool = null;
+      state.completed = false;
+      state.maxWpReached = 0;
+      state.wpTotal = 0;
+      state.bestSensors = null;
+      state.bestDriveId = null;
+      state.apiAddedSensors = false;
+      state.championHw = null;
+      state.history = [];
+      state.causas.ia = { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 };
+      state.evolveCode = src;
+      if (v === 'aprimorado' && state.apiVer && state.apiVer.params) {
+        state.params = state.apiVer.params;
+        state.eliteVec = Object.assign({}, state.apiVer.vec);
+      } else {
+        state.params = extractTunableParams(src);
+        var vec0 = {};
+        state.params.forEach(function (p) { vec0[p.name] = p.initial; });
+        state.eliteVec = vec0;
+      }
+      state.otimHw = null;
+      if (v === 'aprimorado' && state.apiVer) {
+        if (state.apiVer.drive) state.bestDriveId = state.apiVer.hw.driveId;
+        if (state.apiVer.addSensors) state.apiAddedSensors = true;
+        state.championHw = { code: src, hw: state.apiVer.hw };
+        if (state.apiVer.hw) state.otimHw = { driveId: state.apiVer.hw.driveId, sensors: cloneSensorSpecs(state.apiVer.hw.sensors || []) };
+      }
+      state.bestAiCode = src;
+      state.trainFrom = v;
+      state.trainedGens = 0;
+      state.bestOrigin = v === 'aprimorado' ? 'Aprimorado + Otimização' : 'Otimização';
+      state.selVer = 'otimizado';
+    }
+
+    // IA cria, otimização fecha: o código aceito da IA passa por N gerações só de números.
+    var CAMPOS_LINHAGEM = ['generation', 'stagnantGens', 'infHorizonTicks', 'bestScore', 'bestGenome', 'elitePool', 'completed',
+      'maxWpReached', 'wpTotal', 'bestSensors', 'bestDriveId', 'apiAddedSensors', 'championHw', 'evolveCode', 'params',
+      'eliteVec', 'bestAiCode', 'trainFrom', 'trainedGens', 'bestOrigin', 'diagText', 'otimHw'];
+    async function polirAprimorado(gens, onGen, cancelado) {
+      if (!state.apiVer) return false;
+      var snap = {};
+      CAMPOS_LINHAGEM.forEach(function (k) { snap[k] = state[k]; });
+      snap.history = state.history.slice();
+      snap.causasIa = Object.assign({}, state.causas.ia);
+      snap.causasBase = Object.assign({}, state.causas.base);
+      snap.baseScore = state.baseScore;
+      snap.manualAvaliado = state.manualAvaliado;
+      var feitas = 0;
+      try {
+        prepararLinhagem('aprimorado');
+        for (var g = 0; g < gens; g++) {
+          if (cancelado && cancelado()) break;
+          await runOneGeneration(false, true);
+          feitas++;
+          if (onGen) onGen(feitas, gens);
+          await new Promise(function (r) { setTimeout(r, 0); });
+        }
+        if (feitas > 0 && state.bestAiCode) {
+          state.apiVer.code = state.bestAiCode;
+          state.apiVer.score = state.bestScore;
+          state.apiVer.causas = Object.assign({}, state.causas.ia);
+          state.apiVer.params = state.params;
+          state.apiVer.vec = Object.assign({}, state.eliteVec || {});
+          if (state.otimHw) {
+            var roboS = sensoresDoRobo();
+            var roboD = (state.hwManual && state.hwManual.driveId) || (sim.getRobotState && sim.getRobotState(0) && sim.getRobotState(0).hwConfig || {}).driveId;
+            state.apiVer.hw = { driveId: state.otimHw.driveId, sensors: cloneSensorSpecs(state.otimHw.sensors) };
+            state.apiVer.addSensors = resumoSensores(roboS, state.apiVer.hw.sensors).mudou || contarSensores(roboS).total !== state.apiVer.hw.sensors.length;
+            state.apiVer.drive = Boolean(roboD && state.apiVer.hw.driveId && state.apiVer.hw.driveId !== roboD);
+          }
+          state.apiVer.polido = true;
+          state.apiVer.gensOtim = feitas;
+        }
+      } finally {
+        CAMPOS_LINHAGEM.forEach(function (k) { state[k] = snap[k]; });
+        state.history = snap.history;
+        state.causas.ia = snap.causasIa;
+        state.causas.base = snap.causasBase;
+        state.baseScore = snap.baseScore;
+        state.manualAvaliado = snap.manualAvaliado;
+        state.selVer = (state.apiVer && state.apiVer.polido) ? 'aprimorado' : state.selVer;
+      }
+      return feitas > 0;
+    }
+
+    function pontosDaVersao(v) {
+      if (v === 'aprimorado' && state.apiVer && state.apiVer.polido) return state.apiVer.score;
+      if (v === 'otimizado' && temOtimizado()) return state.bestScore;
+      return state.baseScore;
+    }
+
+    var CICLOS_MAX = 3;
+    async function runCiclo() {
+      if (state.cicloAtivo) {
+        state.cicloCancel = true;
+        if (activeAiAbort) activeAiAbort.abort();
+        renderUI();
+        return;
+      }
+      var key = ui.apiKeyInput ? cleanApiKey(ui.apiKeyInput.value) : '';
+      if (!key) {
+        updateApiStatus('Cole sua chave de API acima para usar o ciclo IA + otimização.', true);
+        if (ui.apiKeyInput) ui.apiKeyInput.focus();
+        return;
+      }
+      state.cicloAtivo = true;
+      state.cicloCancel = false;
+      var inicio = versaoEmFoco();
+      var feitos = 0;
+      var arena = [];
+      var motivo = 'limite de ' + CICLOS_MAX + ' ciclos';
+      renderUI();
+      try {
+        for (var c = 1; c <= CICLOS_MAX; c++) {
+          state.cicloAtual = c;
+          renderUI();
+          // Cada volta: a IA testa o próprio código em rodadas; só é aceita se vencer a MELHOR versão nos mesmos cenários.
+          var r = await runGeminiImprovement({ auto: true, rotulo: 'Ciclo ' + c + '/' + CICLOS_MAX });
+          if (state.cicloCancel) { motivo = 'interrompido por você'; break; }
+          if (!r || !r.aceito) { motivo = (r && r.motivo) ? r.motivo : 'a IA não superou a melhor versão'; break; }
+          feitos++;
+          arena.push(r.arena);
+          state.selVer = 'aprimorado';
+        }
+      } finally {
+        state.cicloAtivo = false;
+        state.cicloAtual = 0;
+        var resumo = '<b>Ciclo IA + otimização encerrado (' + escHtml(motivo) + ').</b> ' +
+          (feitos ? (feitos + ' volta(s) aceita(s) · arena ' + arena.join(' → ') + ' pts · Aprimorado ' + pontosDaVersao('aprimorado') + ' pts no treino (partiu do ' + NOME_VER[inicio] + ').') : 'Nenhuma volta aceita; nada mudou.');
+        state.diagText = resumo + (state.diagText ? '<div style="margin-top:4px">' + state.diagText + '</div>' : '');
+        if (motivo !== 'interrompido por você' || feitos) {
+          updateApiStatus(feitos
+            ? ('Ciclo: ' + feitos + ' volta(s) aceita(s) · arena ' + arena.join(' → ') + ' pts · Aprimorado no ' + targetLabel())
+            : 'Ciclo: nenhuma volta aceita · nada mudou', false);
+        }
+        renderUI();
+      }
+    }
+
+    function applyVersionToTarget(ver, autoSelectTarget) {
+      ver = versaoExiste(ver) ? ver : 'manual';
+      if (ver === 'otimizado') return applyBestCodeToTargetRobot(autoSelectTarget);
+      var alvo = state.targetRobot === 0 ? 0 : 1;
+      state.robotVer[alvo] = ver;
+      syncSourceCodeIfNeeded();
+      var code = codigoDaVersao(ver);
+      if (!code) return;
+      var hwV = (ver === 'aprimorado' && state.apiVer && state.apiVer.hw) ? state.apiVer.hw : hwDoManual();
+      if (alvo === 0) state.lastAppliedR1Code = ver === 'manual' ? '' : code;
+      aplicarCodigoHw(alvo, code, hwV, autoSelectTarget);
+    }
+
+    function verR(i) {
+      if (i === 0) return versaoExiste(state.robotVer[0]) ? state.robotVer[0] : 'manual';
+      return (sim.isSecondRobotEnabled && sim.isSecondRobotEnabled() && versaoExiste(state.robotVer[1])) ? state.robotVer[1] : versaoDuelo();
+    }
+    function checarCompilacao(code) {
+      if (state.compCache.code === code) return state.compCache;
+      var r = { code: code, ok: true, error: '' };
+      try {
+        var c = global.RoboStormTranspiler.transpileArduino(code || '');
+        r.ok = Boolean(c && c.ok);
+        r.error = (c && c.error) || '';
+      } catch (e) { r.ok = false; r.error = String(e && e.message || e); }
+      state.compCache = r;
+      return r;
+    }
+    function renderFluxoExtra(foco, temChave) {
+      var nome = NOME_VER[foco];
+      if (ui.compInfo) {
+        var cc = checarCompilacao(codigoDaVersao(foco));
+        var noC = ui.compInfo.closest('.ai-no');
+        if (noC) { noC.classList.toggle('ok', cc.ok); noC.classList.toggle('erro', !cc.ok); }
+        var txtComp = cc.ok ? ('✓ ' + nome + ' compila') : ('✗ ' + nome + ' com erro');
+        if (ui.compInfo.textContent !== txtComp) ui.compInfo.textContent = txtComp;
+        ui.compInfo.setAttribute('data-tip', cc.ok ? (nome + ' compila sem erros') : (nome + ': ' + cc.error));
+        if (ui.btnCorrigir) {
+          ui.btnCorrigir.hidden = cc.ok;
+          ui.btnCorrigir.disabled = !temChave || Boolean(activeAiAbort);
+          var tipCo = temChave ? ('Corrigir só a compilação do ' + nome + ' com IA') : 'Corrigir compilação · requer chave de API';
+          if (ui.btnCorrigir.getAttribute('data-tip') !== tipCo) ui.btnCorrigir.setAttribute('data-tip', tipCo);
+        }
+      }
+      var r2on = Boolean(sim.isSecondRobotEnabled && sim.isSecondRobotEnabled());
+      var v1 = versaoExiste(state.robotVer[0]) ? state.robotVer[0] : 'manual';
+      var v2 = (r2on && versaoExiste(state.robotVer[1])) ? state.robotVer[1] : null;
+      if (ui.apInfo) {
+        var txtAp = 'R1: ' + NOME_VER[v1] + ' · R2: ' + (v2 ? NOME_VER[v2] : '—');
+        if (ui.apInfo.textContent !== txtAp) ui.apInfo.textContent = txtAp;
+        ui.apInfo.setAttribute('data-tip', txtAp);
+      }
+      [[ui.apR1, 'Robô 1'], [ui.apR2, 'Robô 2'], [ui.apAmbos, 'os dois robôs']].forEach(function (pr) {
+        if (!pr[0]) return;
+        var t = 'Aplicar o ' + nome + ' n' + (pr[1] === 'os dois robôs' ? 'os dois robôs' : 'o ' + pr[1]);
+        if (pr[0].getAttribute('data-tip') !== t) pr[0].setAttribute('data-tip', t);
+      });
+      if (ui.apR1) ui.apR1.classList.toggle('ativo', v1 === foco);
+      if (ui.apR2) ui.apR2.classList.toggle('ativo', v2 === foco);
+      if (ui.apAmbos) ui.apAmbos.classList.toggle('ativo', v1 === foco && v2 === foco);
+      if (ui.duelInfo) {
+        var d1 = state.duelActive ? state.duelVers[0] : verR(0);
+        var d2 = state.duelActive ? state.duelVers[1] : verR(1);
+        var igual = d1 === d2;
+        var txtD = igual ? ('R1 e R2: ' + NOME_VER[d1] + ' (iguais)') : ('R1 ' + NOME_VER[d1] + ' × R2 ' + NOME_VER[d2]);
+        if (ui.duelInfo.textContent !== txtD) ui.duelInfo.textContent = txtD;
+        ui.duelInfo.style.color = igual ? '#FBBF24' : '';
+        ui.duelInfo.setAttribute('data-tip', igual
+          ? ('Os dois robôs estão com o ' + NOME_VER[d1] + ': escolha outra versão e aplique em R1 ou R2 para comparar')
+          : ('Competição: ' + txtD));
+      }
+    }
+
+    async function corrigirCompilacao() {
+      var foco = versaoEmFoco();
+      var code = codigoDaVersao(foco);
+      var cc = checarCompilacao(code);
+      if (cc.ok) return;
+      var key = ui.apiKeyInput ? cleanApiKey(ui.apiKeyInput.value) : '';
+      if (!key) { updateApiStatus('Cole a chave de API para corrigir a compilação.', true); return; }
+      if (activeAiAbort) return;
+      activeAiAbort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort: function () { this.signal.aborted = true; } };
+      var meu = activeAiAbort;
+      state.corrigindo = true;
+      updateApiStatus('Corrigindo a compilação do ' + NOME_VER[foco] + '...', false);
+      renderUI();
+      try {
+        var env = buildEnv();
+        var hwStats = getActiveRobotDriveSpeed();
+        var res = await refineCodeWithGemini({
+          apiKey: key, model: 'auto', code: code, preset: env.preset, hwCfg: hwStats.hwCfg,
+          freedom: { params: false, logic: false, sensorPos: false, addSensors: false, drive: false },
+          baseScore: state.baseScore, bestScore: state.bestScore, causas: state.causas.base,
+          compileError: cc.error,
+          extraGoal: 'SOMENTE CORREÇÃO DE COMPILAÇÃO: mantenha exatamente a mesma estratégia, lógica, pinos e valores; corrija apenas o que impede a compilação.',
+          timeoutMs: 45000, signal: meu.signal
+        });
+        var fixed = res && res.codigo_ino;
+        if (!fixed || !checarCompilacao(fixed).ok) throw new Error('A IA não conseguiu corrigir a compilação. Revise o código manualmente.');
+        if (foco === 'manual') {
+          state.lastAppliedR1Code = '';
+          sim.applyCodeToRobot(0, fixed);
+          if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
+          syncSourceCodeIfNeeded();
+        } else if (foco === 'otimizado') {
+          state.bestAiCode = fixed;
+        } else if (state.apiVer) {
+          state.apiVer.code = fixed;
+        }
+        state.diagText = '<b>Compilação corrigida (' + NOME_VER[foco] + ').</b> A lógica foi mantida; só o que impedia compilar foi ajustado.';
+        updateApiStatus('', false);
+        updateApiStatus();
+      } catch (err) {
+        updateApiStatus(err && err.message ? err.message : String(err), true);
+      } finally {
+        if (activeAiAbort === meu) activeAiAbort = null;
+        state.corrigindo = false;
+        renderUI();
+      }
+    }
+
+    // Passos 5–7 nunca dependem da IA: se uma consulta/ciclo estiver aberta, ela é encerrada.
+    function liberarDaIa() {
+      if (state.cicloAtivo) state.cicloCancel = true;
+      if (activeAiAbort) activeAiAbort.abort();
+    }
+
+    function aplicarEm(robos) {
+      liberarDaIa();
+      stopLiveSwarm();
+      var foco = versaoEmFoco();
+      var prev = state.targetRobot;
+      robos.forEach(function (ri) {
+        state.targetRobot = ri;
+        applyVersionToTarget(foco, ri === robos[robos.length - 1]);
+      });
+      state.targetRobot = robos.indexOf(1) >= 0 ? 1 : (robos.length ? robos[0] : prev);
+      state.diagText = '<b>' + NOME_VER[foco] + ' aplicado ' + (robos.length > 1 ? 'nos dois robôs' : ('no Robô ' + (robos[0] + 1))) + '.</b>';
+      renderUI();
+    }
+
+    function renderVersoes() {
+      if (!ui.vers) return;
+      var temChave = Boolean(ui.apiKeyInput && cleanApiKey(ui.apiKeyInput.value));
+      var foco = versaoEmFoco();
+      var dados = {
+        manual: state.manualAvaliado
+          ? [state.baseScore + ' pts', sumErrs(state.causas.base) + ' erros · seu código']
+          : ['— pts', 'seu código · não avaliado'],
+        otimizado: temOtimizado()
+          ? [state.bestScore + ' pts', sumErrs(state.causas.ia) + ' erros · Gen ' + state.trainedGens]
+          : ['— pts', 'ainda não otimizado'],
+        aprimorado: (state.apiVer && state.apiVer.polido)
+          ? [state.apiVer.score + ' pts', state.apiVer.vs
+            ? ('arena ' + state.apiVer.arena + ' × ' + state.apiVer.vs.pts + ' ' + ({ Manual: 'Man.', Otimizado: 'Otim.', Aprimorado: 'Apr.' }[state.apiVer.vs.nome] || state.apiVer.vs.nome))
+            : (sumErrs(state.apiVer.causas) + ' erros · ' + state.apiVer.label + ' + otim.')]
+          : state.apiVer
+          ? ['— pts', 'aguardando otimização']
+          : ['— pts', temChave ? 'ainda não aprimorado' : 'requer chave de API']
+      };
+      var sensRef = sensoresDoRobo();
+      var rsVer = {
+        otimizado: (temOtimizado() && state.otimHw) ? resumoSensores(sensRef, state.otimHw.sensors) : null,
+        aprimorado: (state.apiVer && state.apiVer.hw) ? resumoSensores(sensRef, state.apiVer.hw.sensors) : null
+      };
+      ui.vers.forEach(function (b) {
+        var v = b.getAttribute('data-ver');
+        var d = dados[v];
+        if (!d) return;
+        var pts = b.querySelector('.ai-ver-pts');
+        var inf = b.querySelector('.ai-ver-info');
+        if (pts && pts.textContent !== d[0]) pts.textContent = d[0];
+        if (inf && inf.textContent !== d[1]) inf.textContent = d[1];
+        var existe = versaoExiste(v);
+        var rsv = rsVer[v] || null;
+        var temSens = Boolean(existe && rsv && rsv.mudou);
+        var sensEl = b.querySelector('.ai-ver-sens');
+        if (sensEl) {
+          sensEl.hidden = !temSens;
+          if (temSens && sensEl.textContent !== rsv.txt) sensEl.textContent = rsv.txt;
+        }
+        b.disabled = !existe;
+        b.classList.toggle('sel', v === foco);
+        b.classList.toggle('sem-chave', v === 'aprimorado' && !state.apiVer && !temChave);
+        b.setAttribute('aria-checked', String(v === foco));
+        var tip = !existe
+          ? (v === 'otimizado' ? 'Otimizado · rode Otimizar, +1 Ger. ou Turbo para criar' : (temChave ? 'Aprimorado · clique em Aprimorar com IA para criar' : 'Aprimorado · informe uma chave de API para usar'))
+          : (NOME_VER[v] + ' · ' + d[0] + ' · ' + d[1] + (temSens ? (' · sensores ' + rsv.txt + ': ' + rsv.lista) : '') +
+            ((v === 'aprimorado' && state.apiVer && state.apiVer.vs) ? (' · comparação final nos mesmos cenários: IA ' + state.apiVer.arena + ' × ' + state.apiVer.vs.nome + ' ' + state.apiVer.vs.pts + ' pts') : '') +
+            (v === foco ? ' · em uso' : ' · clique para usar'));
+        if (b.getAttribute('data-tip') !== tip) b.setAttribute('data-tip', tip);
+      });
+      if (ui.btnGemini && !activeAiAbort) {
+        var tipG = 'Aprimorar com IA · parte do ' + NOME_VER[foco] + ' · a IA testa cada versão no simulador (até ' + RODADAS_IA + ' rodadas) e só fica se vencer a melhor versão';
+        if (ui.btnGemini.getAttribute('data-tip') !== tipG) ui.btnGemini.setAttribute('data-tip', tipG);
+      }
+      if (ui.btnGen1) {
+        var tg = textoPartida('+1 geração');
+        if (ui.btnGen1.getAttribute('data-tip') !== tg) ui.btnGen1.setAttribute('data-tip', tg);
+      }
+      if (ui.btnSaveVer) ui.btnSaveVer.disabled = foco === 'manual';
+      renderFluxoExtra(foco, temChave);
+      renderEtapas(foco);
+      if (ui.btnCiclo) {
+        var txtC = state.cicloAtivo ? ('⏹ Parar ciclo ' + (state.cicloAtual || 1) + '/' + CICLOS_MAX) : '⟳ Ciclo IA + otimização';
+        if (ui.btnCiclo.textContent !== txtC) ui.btnCiclo.textContent = txtC;
+        ui.btnCiclo.classList.toggle('ativo', Boolean(state.cicloAtivo));
+        var tipC = state.cicloAtivo
+          ? ('Parar o ciclo (rodada ' + (state.cicloAtual || 1) + ' de ' + CICLOS_MAX + ')')
+          : (temChave
+            ? ('Ciclo IA + otimização · parte do ' + NOME_VER[foco] + ': a IA testa o próprio código (até ' + RODADAS_IA_CICLO + ' rodadas), ' + GENS_POLIR + ' gerações otimizam e só fica se vencer a melhor versão; repete até ' + CICLOS_MAX + 'x')
+            : 'Ciclo IA + otimização · requer chave de API');
+        if (ui.btnCiclo.getAttribute('data-tip') !== tipC) ui.btnCiclo.setAttribute('data-tip', tipC);
+        ui.btnCiclo.disabled = !temChave && !state.cicloAtivo;
+      }
+    }
+
+    // Borda verde na etapa concluída; verde piscando na etapa em andamento.
+    function renderEtapas(foco) {
+      var fluxo = document.getElementById('aiVersoes');
+      if (!fluxo) return;
+      var r2on = Boolean(sim.isSecondRobotEnabled && sim.isSecondRobotEnabled());
+      var iaRodando = Boolean(activeAiAbort) && !state.corrigindo;
+      var aplicado = (r2on && state.robotVer[1] === foco) || (foco !== 'manual' && state.robotVer[0] === foco);
+      var etapas = {
+        n1: { feito: state.manualAvaliado, and: false },
+        n2: { feito: temOtimizado(), and: Boolean(state.liveMode || state.turboAtivo) },
+        n3: { feito: Boolean(state.apiVer && state.apiVer.polido), and: iaRodando && (state.faseIa === 'ia' || !state.faseIa) },
+        n4: { feito: Boolean(state.apiVer && state.apiVer.polido), and: iaRodando && (state.faseIa === 'polir' || state.faseIa === 'final') },
+        n5: { feito: checarCompilacao(codigoDaVersao(foco)).ok, and: Boolean(state.corrigindo) },
+        n6: { feito: aplicado, and: false },
+        n7: { feito: Boolean(state.duelStats && state.duelStats.winner !== undefined && !state.duelActive), and: Boolean(state.duelActive) }
+      };
+      Array.prototype.forEach.call(fluxo.querySelectorAll('.ai-no'), function (no) {
+        var area = (no.getAttribute('style') || '').match(/grid-area:\s*(n\d)/);
+        var e = area && etapas[area[1]];
+        if (!e) return;
+        no.classList.toggle('andamento', Boolean(e.and));
+        no.classList.toggle('feito', Boolean(e.feito) && !e.and);
+      });
     }
 
     function drawDuelOverlay(ctx) {
@@ -4036,18 +5521,18 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#38BDF8';
-      ctx.fillText('R1 MEU CÓD: ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', vp.x + 26, 30);
+      ctx.fillText('R1 ' + NOME_VER[state.duelVers[0]].toUpperCase() + ': ' + Math.round(st.r1.pts) + 'pts (' + st.r1.errs + ' err)', vp.x + 26, 30);
 
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f8fafc';
       var midTxt = state.duelActive
         ? ('⚔ ' + state.duelRemainSec.toFixed(1) + 's')
-        : (st.winner === 0 ? 'EMPATE!' : (st.winner === 1 ? '🏆 VENCEU: MEU CÓD!' : '🏆 VENCEU: IA!'));
+        : (st.winner === 0 ? 'EMPATE!' : (st.winner === 1 ? ('🏆 VENCEU R1: ' + NOME_VER[state.duelVers[0]].toUpperCase() + '!') : ('🏆 VENCEU R2: ' + NOME_VER[state.duelVer].toUpperCase() + '!')));
       ctx.fillText(midTxt, vp.x + vp.w / 2, 30);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FB923C';
-      ctx.fillText('R2 IA: ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', vp.x + vp.w - 26, 30);
+      ctx.fillText('R2 ' + NOME_VER[state.duelVer] + ': ' + Math.round(st.r2.pts) + 'pts (' + st.r2.errs + ' err)', vp.x + vp.w - 26, 30);
     }
 
     function stopDuel() {
@@ -4057,12 +5542,25 @@
     }
 
     function startDuel() {
+      if (state.cicloAtivo) state.cicloCancel = true;
       if (activeAiAbort) activeAiAbort.abort();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
-      var codeR1 = state.baseCodeSnapshot;
-      var codeR2 = state.bestAiCode || applyParamsToCode(codeR1, state.params, state.eliteVec || state.baseVec, 'IA RoboStorm');
-      loadAiIntoRobot2();
+      var ver1 = versaoExiste(state.robotVer[0]) ? state.robotVer[0] : 'manual';
+      var ver2 = (sim.isSecondRobotEnabled() && versaoExiste(state.robotVer[1])) ? state.robotVer[1] : versaoDuelo();
+      state.duelVers = [ver1, ver2];
+      state.duelVer = ver2;
+      var codeR1 = codigoDaVersao(ver1);
+      var codeR2 = versaoExiste(ver2)
+        ? codigoDaVersao(ver2)
+        : (state.bestAiCode || applyParamsToCode(codeR1, state.params, state.eliteVec || state.baseVec, 'Otimizado RoboStorm'));
+      if (ver1 !== 'manual') {
+        var prevT = state.targetRobot;
+        state.targetRobot = 0;
+        applyVersionToTarget(ver1);
+        state.targetRobot = prevT;
+      }
+      loadAiIntoRobot2(ver2);
       sim.placeRobotsForDuel(codeR1, codeR2);
 
       var info = sim.getArenaInfo();
@@ -4156,7 +5654,7 @@
           var p1 = Math.round(state.duelStats.r1.pts);
           var p2 = Math.round(state.duelStats.r2.pts);
           state.duelStats.winner = p1 === p2 ? 0 : (p1 > p2 ? 1 : 2);
-          state.diagText = '<b>Fim do Duelo (25s):</b> Seu Código <b>' + p1 + ' pts</b> (' + state.duelStats.r1.errs + ' erros) vs IA <b>' + p2 + ' pts</b> (' + state.duelStats.r2.errs + ' erros).';
+          state.diagText = '<b>Fim do Duelo (25s):</b> R1 ' + NOME_VER[state.duelVers[0]] + ' <b>' + p1 + ' pts</b> (' + state.duelStats.r1.errs + ' erros) × R2 ' + NOME_VER[state.duelVer] + ' <b>' + p2 + ' pts</b> (' + state.duelStats.r2.errs + ' erros).';
           sim._drawFrame();
           renderUI();
           return;
@@ -4192,11 +5690,16 @@
       state.baseDriveId = null;
       state.bestAiCode = '';
       state.championHw = null;
-      state.bestOrigin = 'Evolutivo';
+      state.otimHw = null;
+      state.bestOrigin = 'Otimização';
+      state.selVer = 'manual';
+      state.apiVer = null;
+      state.trainedGens = 0;
+      state.manualAvaliado = false;
       state.history = [];
       state.duelStats = null;
       state.causas = { base: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 }, ia: { borda: 0, linha: 0, colisao: 0, travado: 0, codigo: 0 } };
-      state.diagText = 'Treino reiniciado. Escolha o robô alvo e clique em <b>⚡ Turbo +5</b> ou <b>▶ Treinar</b>.';
+      state.diagText = '';
       syncSourceCodeIfNeeded();
       renderUI();
     }
@@ -4218,7 +5721,7 @@
       if (state.targetRobot === 1 && !sim.isSecondRobotEnabled()) {
         loadAiIntoRobot2();
       }
-      state.diagText = '<b>Alvo selecionado: ' + targetLabel() + '.</b> Todos os treinos em enxame e melhorias por IA serão aplicados nele.';
+      state.diagText = '';
       renderUI();
     }
 
@@ -4235,6 +5738,26 @@
             return;
           }
         }
+        renderUI();
+      });
+    });
+    [ui.orcIrMin, ui.orcIrMax, ui.orcUsMin, ui.orcUsMax].forEach(function (inp) {
+      if (!inp) return;
+      inp.addEventListener('change', function () {
+        var o = normalizarOrcamento({
+          irMin: ui.orcIrMin && ui.orcIrMin.value, irMax: ui.orcIrMax && ui.orcIrMax.value,
+          usMin: ui.orcUsMin && ui.orcUsMin.value, usMax: ui.orcUsMax && ui.orcUsMax.value
+        });
+        // Mexeu no mínimo acima do máximo (ou o contrário): o outro acompanha.
+        if (inp === ui.orcIrMin && o.irMin > Number(ui.orcIrMax.value)) o.irMax = o.irMin;
+        if (inp === ui.orcIrMax && o.irMax < Number(ui.orcIrMin.value)) o.irMin = o.irMax;
+        if (inp === ui.orcUsMin && o.usMin > Number(ui.orcUsMax.value)) o.usMax = o.usMin;
+        if (inp === ui.orcUsMax && o.usMax < Number(ui.orcUsMin.value)) o.usMin = o.usMax;
+        state.orcamento = normalizarOrcamento(o);
+        saveOrcamento(state.orcamento);
+        [[ui.orcIrMin, state.orcamento.irMin], [ui.orcIrMax, state.orcamento.irMax], [ui.orcUsMin, state.orcamento.usMin], [ui.orcUsMax, state.orcamento.usMax]].forEach(function (pr) {
+          if (pr[0]) pr[0].value = String(pr[1]);
+        });
         renderUI();
       });
     });
@@ -4280,13 +5803,27 @@
       applyLiveSpeed(this.value);
     });
     if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
-    if (ui.btnGemini) ui.btnGemini.addEventListener('click', runGeminiImprovement);
+    if (ui.btnGemini) ui.btnGemini.addEventListener('click', function () { if (!state.cicloAtivo) runGeminiImprovement(); });
+    if (ui.btnCiclo) ui.btnCiclo.addEventListener('click', runCiclo);
+    if (ui.btnCorrigir) ui.btnCorrigir.addEventListener('click', corrigirCompilacao);
+    if (ui.apR1) ui.apR1.addEventListener('click', function () { aplicarEm([0]); });
+    if (ui.apR2) ui.apR2.addEventListener('click', function () { aplicarEm([1]); });
+    if (ui.apAmbos) ui.apAmbos.addEventListener('click', function () { aplicarEm([0, 1]); });
+    ui.vers.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-ver');
+        if (!versaoExiste(v)) return;
+        state.selVer = v;
+        renderUI();
+      });
+    });
     if (ui.btnLoadR2) ui.btnLoadR2.addEventListener('click', function () {
       stopLiveSwarm();
-      applyBestCodeToTargetRobot(true);
+      var verAplic = versaoEmFoco();
+      applyVersionToTarget(verAplic, true);
       state.diagText = state.targetRobot === 0
-        ? '<b>IA aplicada no Robô 1!</b> Teste agora o robô principal na arena ou edite o código.'
-        : '<b>IA aplicada no Robô 2!</b> Agora você vê os dois robôs juntos na arena e pode alternar entre "Robô 1" e "Robô 2" na barra superior.';
+        ? '<b>' + NOME_VER[verAplic] + ' aplicado no Robô 1.</b> Teste agora o robô principal na arena ou edite o código.'
+        : '<b>' + NOME_VER[verAplic] + ' aplicado no Robô 2.</b> Os dois robôs aparecem juntos na arena; alterne entre "Robô 1" e "Robô 2" na barra superior.';
       renderUI();
     });
     if (ui.btnDuel) ui.btnDuel.addEventListener('click', function () {
@@ -4294,11 +5831,15 @@
       else startDuel();
     });
     if (ui.btnSaveVer) ui.btnSaveVer.addEventListener('click', function () {
+      liberarDaIa();
       syncSourceCodeIfNeeded();
-      var codeToSave = state.bestAiCode || state.baseCodeSnapshot;
-      if (hooks.createNewVersionFromAI) {
-        hooks.createNewVersionFromAI(codeToSave, state.bestOrigin + ' · ' + state.bestScore + ' pts');
-      }
+      var verS = versaoEmFoco();
+      if (verS === 'manual') return;
+      var codeToSave = codigoDaVersao(verS);
+      var notaS = verS === 'aprimorado'
+        ? ('Aprimorado com IA · ' + state.apiVer.label + ' · ' + state.apiVer.score + ' pts')
+        : ('Otimizado · ' + state.bestOrigin + ' · ' + state.bestScore + ' pts');
+      if (hooks.createNewVersionFromAI) hooks.createNewVersionFromAI(codeToSave, notaS);
     });
 
     (function setupRewardControls() {
@@ -4399,7 +5940,18 @@
       novoAgente: novoAgente,
       prepararAgentes: prepararAgentes,
       passoKernel: passoKernel,
-      lerSensorKernel: lerSensorKernel
+      lerSensorKernel: lerSensorKernel,
+      buildVirtualAgents: buildVirtualAgents,
+      ensureSensorSetForHybrid: ensureSensorSetForHybrid,
+      ajustarOrcamento: ajustarOrcamento,
+      mutarQuantidade: mutarQuantidade,
+      contarSensores: contarSensores,
+      resumoSensores: resumoSensores,
+      normalizarOrcamento: normalizarOrcamento,
+      ctxPinos: ctxPinos,
+      avaliarCodigoDetalhado: avaliarCodigoDetalhado,
+      textoFeedback: textoFeedback,
+      montarHwDaIa: montarHwDaIa
     }
   };
 })(window);
