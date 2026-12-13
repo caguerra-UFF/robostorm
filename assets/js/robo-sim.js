@@ -833,6 +833,24 @@
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 36;
       ctx.strokeRect(18, 18, ARENA_W - 36, ARENA_H - 36);
+      // Gols (boca de 160 px no meio de cada lado) e grandes áreas: Azul defende a esquerda, Laranja a direita.
+      var gy0 = ARENA_H / 2 - 80;
+      ctx.fillStyle = '#1D4ED8';
+      ctx.fillRect(0, gy0, 36, 160);
+      ctx.fillStyle = '#C2410C';
+      ctx.fillRect(ARENA_W - 36, gy0, 36, 160);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1;
+      for (var gl = 6; gl < 36; gl += 7) {
+        ctx.beginPath(); ctx.moveTo(gl, gy0); ctx.lineTo(gl, gy0 + 160); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ARENA_W - gl, gy0); ctx.lineTo(ARENA_W - gl, gy0 + 160); ctx.stroke();
+      }
+      ctx.strokeStyle = '#2a3345';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(36, ARENA_H / 2 - 120, 90, 240);
+      ctx.strokeRect(ARENA_W - 126, ARENA_H / 2 - 120, 90, 240);
+      ctx.fillStyle = '#2a3345';
+      ctx.beginPath(); ctx.arc(ARENA_W / 2, ARENA_H / 2, 5, 0, Math.PI * 2); ctx.fill();
     }
 
     ctx.restore();
@@ -871,8 +889,9 @@
       if (roboIdx === 1) return { x: 110, y: 350, theta: 0 };
       return { x: 110, y: 245, theta: 0 };
     }
-    if (roboIdx === 1) return { x: 580, y: 268, theta: Math.PI - 0.32 };
-    return { x: twoRobots ? 320 : 390, y: 310, theta: -0.32 };
+    // Futebol: saída de cada time no seu meio-campo, de frente para a bola no centro.
+    if (roboIdx === 1) return { x: 600, y: 294, theta: Math.PI };
+    return { x: 300, y: 294, theta: 0 };
   }
 
   function initialObstaclesForPreset(preset, twoRobots) {
@@ -1457,9 +1476,10 @@
 
   // Ambiente de treino de uma pista sorteada (fora da tela): piso, distância, largada, waypoints.
   var cacheAmbientes = [];
-  function ambientePista(preset, seed, twoRobots) {
+  function ambientePista(preset, seed, twoRobots, extras) {
     if (typeof document === 'undefined') return null;
-    var chave = preset + '|' + seed + '|' + (twoRobots ? 2 : 1);
+    var exNorm = normInfExtras(extras);
+    var chave = preset + '|' + seed + '|' + (twoRobots ? 2 : 1) + '|' + infExtrasKey(exNorm);
     for (var i = 0; i < cacheAmbientes.length; i++) {
       if (cacheAmbientes[i].chave === chave) return cacheAmbientes[i].amb;
     }
@@ -1471,9 +1491,12 @@
     ctx.save();
     lay.desenhar(ctx);
     ctx.restore();
-    var pix = ctx.getImageData(0, 0, ARENA_W, ARENA_H).data;
     var obs = lay.obstaculos(Boolean(twoRobots));
+    var des = aplicarDesafiosFixos(ctx, preset, seed, exNorm, [lay.pose(0, Boolean(twoRobots)), lay.pose(1, Boolean(twoRobots))], obs);
+    obs = obs.concat(des.obstaculos);
+    var pix = ctx.getImageData(0, 0, ARENA_W, ARENA_H).data;
     var amb = {
+      efeitoPiso: des.zonas.length ? function (x, y) { return efeitoZonasPiso(des.zonas, x, y); } : null,
       layout: lay,
       obstacles: obs,
       waypoints: lay.waypoints,
@@ -1490,6 +1513,317 @@
     cacheAmbientes.push({ chave: chave, amb: amb });
     if (cacheAmbientes.length > 12) cacheAmbientes.shift();
     return amb;
+  }
+
+  // ==================== 2b'. DESAFIOS EM PISTAS FIXAS / SORTEADAS ====================
+  // Os mesmos "Desafios" da pista infinita, encaixados no traçado já desenhado da arena:
+  // acha trechos retos da linha (pixels escuros), sorteia pontos e desenha/insere o desafio ali.
+  // Tudo vai para o piso (canvas) ou vira obstáculo/zona: sensores e treino enxergam igual.
+  var DESAFIOS_SO_LINHA = ['loop', 'ramif', 'curva90', 'falha', 'cruzamento', 'invertida', 'verde', 'sombra'];
+  function desafiosAplicaveis(preset) {
+    var obstArena = preset === 'labirinto' || preset === 'slalom';
+    return INF_EXTRA_KEYS.filter(function (k) { return !(obstArena && DESAFIOS_SO_LINHA.indexOf(k) !== -1); });
+  }
+
+  function aplicarDesafiosFixos(ctx, preset, seed, extras, poses, obstBase) {
+    var res = { obstaculos: [], zonas: [], resumo: '' };
+    if (!extras || !infinitoSuportado(preset)) return res;
+    var aplic = desafiosAplicaveis(preset);
+    var ativos = aplic.filter(function (k) { return extras[k]; });
+    if (!ativos.length) return res;
+    var obstArena = preset === 'labirinto' || preset === 'slalom';
+    var rng = rngPista((seed || 1) * 7 + 13);
+    var img = ctx.getImageData(0, 0, ARENA_W, ARENA_H).data;
+    function lumAt(x, y) {
+      var ix = clamp(Math.round(x), 0, ARENA_W - 1), iy = clamp(Math.round(y), 0, ARENA_H - 1);
+      var o = (iy * ARENA_W + ix) * 4;
+      return (0.299 * img[o] + 0.587 * img[o + 1] + 0.114 * img[o + 2]) / 255;
+    }
+    function corAt(x, y) {
+      var ix = clamp(Math.round(x), 0, ARENA_W - 1), iy = clamp(Math.round(y), 0, ARENA_H - 1);
+      var o = (iy * ARENA_W + ix) * 4;
+      return 'rgb(' + img[o] + ',' + img[o + 1] + ',' + img[o + 2] + ')';
+    }
+    var obsTodos = (obstBase || []).slice();
+    function livreDeObst(x, y, folga) {
+      for (var i = 0; i < obsTodos.length; i++) {
+        var o = obsTodos[i];
+        if (Math.abs(x - o.x) <= o.w / 2 + folga && Math.abs(y - o.y) <= o.h / 2 + folga) return false;
+      }
+      return true;
+    }
+    var largadas = (poses || []).filter(Boolean);
+    function longeDaLargada(x, y) {
+      return largadas.every(function (p) { return Math.hypot(x - p.x, y - p.y) > 105; });
+    }
+
+    // Candidatos: trechos de linha retos (linha) ou pontos livres do piso escuro (arenas de obstáculos).
+    var cand = [];
+    if (!obstArena) {
+      for (var gy = 40; gy < ARENA_H - 40; gy += 7) {
+        for (var gx = 40; gx < ARENA_W - 40; gx += 7) {
+          if (lumAt(gx, gy) > 0.32) continue;
+          var n = 0, tot = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+          for (var dy = -18; dy <= 18; dy += 3) {
+            for (var dx = -18; dx <= 18; dx += 3) {
+              if (dx * dx + dy * dy > 324) continue;
+              tot++;
+              if (lumAt(gx + dx, gy + dy) < 0.32) { n++; sx += dx; sy += dy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+            }
+          }
+          if (n < 6 || n / tot > 0.5) continue; // pouco traço ou mancha grande (zona de resgate)
+          var mx = sx / n, my = sy / n;
+          var cxx = sxx / n - mx * mx, cyy = syy / n - my * my, cxy = sxy / n - mx * my;
+          var tr = cxx + cyy, det = cxx * cyy - cxy * cxy;
+          var disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+          var l1 = tr / 2 + disc, l2 = tr / 2 - disc;
+          if (l1 < 40 || l1 < l2 * 6) continue; // não é reta (curva fechada, canto, cruzamento)
+          var ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+          var px = gx + mx, py = gy + my;
+          if (!longeDaLargada(px, py) || !livreDeObst(px, py, 30)) continue;
+          cand.push({ x: px, y: py, tx: Math.cos(ang), ty: Math.sin(ang) });
+        }
+      }
+    } else {
+      for (var oy = 80; oy < ARENA_H - 80; oy += 20) {
+        for (var ox = 90; ox < ARENA_W - 90; ox += 20) {
+          if (lumAt(ox, oy) > 0.45 || !longeDaLargada(ox, oy) || !livreDeObst(ox, oy, 46)) continue;
+          cand.push({ x: ox, y: oy, tx: 1, ty: 0 });
+        }
+      }
+    }
+    for (var si = cand.length - 1; si > 0; si--) {
+      var sj = Math.floor(rng() * (si + 1));
+      var tmp = cand[si]; cand[si] = cand[sj]; cand[sj] = tmp;
+    }
+    var escolhidos = [];
+    function pegarPonto(lado) {
+      for (var i = 0; i < cand.length; i++) {
+        var c = cand[i];
+        if (escolhidos.some(function (e) { return Math.hypot(c.x - e.x, c.y - e.y) < 125; })) continue;
+        if (lado) {
+          var ok = lado(c);
+          if (!ok) continue;
+          c.lado = ok;
+        }
+        escolhidos.push(c);
+        return c;
+      }
+      return null;
+    }
+    // Lado (±1) da normal com piso livre até h px (para desvios, laços e ramificações).
+    function ladoLivre(h, meia) {
+      return function (c) {
+        var nx = -c.ty, ny = c.tx;
+        var lados = rng() < 0.5 ? [1, -1] : [-1, 1];
+        for (var li = 0; li < 2; li++) {
+          var s = lados[li], bom = true;
+          for (var a = -meia; a <= meia && bom; a += 8) {
+            for (var b = 16; b <= h && bom; b += 8) {
+              var qx = c.x + c.tx * a + nx * b * s, qy = c.y + c.ty * a + ny * b * s;
+              if (qx < 30 || qy < 30 || qx > ARENA_W - 30 || qy > ARENA_H - 30 || lumAt(qx, qy) < 0.5 || !livreDeObst(qx, qy, 12)) bom = false;
+            }
+          }
+          if (bom) return s;
+        }
+        return 0;
+      };
+    }
+    var corLinha = COR_LINHA;
+    function traco(pts, larg) {
+      ctx.save();
+      ctx.strokeStyle = corLinha;
+      ctx.lineWidth = larg || 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function retanguloGirado(c, comp, larg, cor) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(Math.atan2(c.ty, c.tx));
+      ctx.fillStyle = cor;
+      ctx.fillRect(-comp / 2, -larg / 2, comp, larg);
+      ctx.restore();
+    }
+    function P(c, a, b) { return { x: c.x + c.tx * a - c.ty * b, y: c.y + c.ty * a + c.tx * b }; }
+    function parede(x, y, horiz, comp, rotulo) {
+      var o = horiz ? { x: Math.round(x), y: Math.round(y), w: comp, h: 14 } : { x: Math.round(x), y: Math.round(y), w: 14, h: comp };
+      // recorta no campo (não invade a faixa da borda)
+      var x0 = Math.max(36, o.x - o.w / 2), x1 = Math.min(ARENA_W - 36, o.x + o.w / 2);
+      var y0 = Math.max(36, o.y - o.h / 2), y1 = Math.min(ARENA_H - 36, o.y + o.h / 2);
+      if (x1 - x0 < 10 || y1 - y0 < 10) return;
+      o.x = Math.round((x0 + x1) / 2); o.y = Math.round((y0 + y1) / 2); o.w = Math.round(x1 - x0); o.h = Math.round(y1 - y0);
+      o.movable = false;
+      o.label = rotulo || 'Parede';
+      res.obstaculos.push(o);
+      obsTodos.push(o);
+    }
+    function bloco(x, y, tam, rotulo) {
+      var o = { x: Math.round(x), y: Math.round(y), w: tam, h: tam, movable: false, label: rotulo || 'Obs' };
+      res.obstaculos.push(o);
+      obsTodos.push(o);
+    }
+    var contagem = {};
+    var qtdCada = ativos.length <= 2 ? 2 : 1;
+    var ordem = [];
+    for (var q = 0; q < qtdCada; q++) ordem = ordem.concat(ativos);
+    if (extras.prioridade && ativos.indexOf(extras.prioridade) !== -1 && qtdCada === 1) ordem.unshift(extras.prioridade);
+    ordem.forEach(function (k) {
+      var c, s, piso;
+      if (k === 'obst') {
+        c = pegarPonto();
+        if (!c) return;
+        if (obstArena) bloco(c.x, c.y, rng() < 0.5 ? 34 : 30, rng() < 0.5 ? 'Cone' : 'Obs');
+        else bloco(c.x, c.y, 30, 'Obs');
+      } else if (k === 'falha') {
+        c = pegarPonto();
+        if (!c) return;
+        piso = corAt(P(c, 0, 26).x, P(c, 0, 26).y);
+        retanguloGirado(c, 30 + rng() * 18, 22, piso);
+      } else if (k === 'sombra') {
+        c = pegarPonto();
+        if (!c) return;
+        var sp = P(c, 0, (rng() < 0.5 ? -1 : 1) * 12);
+        ctx.save();
+        var gr = ctx.createRadialGradient(sp.x, sp.y, 4, sp.x, sp.y, 38);
+        gr.addColorStop(0, 'rgba(70, 80, 96, 0.55)');
+        gr.addColorStop(1, 'rgba(70, 80, 96, 0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (k === 'invertida') {
+        c = pegarPonto();
+        if (!c) return;
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(Math.atan2(c.ty, c.tx));
+        ctx.globalCompositeOperation = 'difference';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-60, -36, 120, 72);
+        ctx.restore();
+      } else if (k === 'cruzamento') {
+        c = pegarPonto(ladoLivre(55, 8));
+        if (!c) return;
+        traco([P(c, 0, -58), P(c, 0, 58)]);
+      } else if (k === 'verde') {
+        c = pegarPonto(ladoLivre(70, 8));
+        if (!c) return;
+        s = c.lado;
+        traco([P(c, 0, 0), P(c, 0, 64 * s)]);
+        retanguloGirado({ x: P(c, -24, 16 * s).x, y: P(c, -24, 16 * s).y, tx: c.tx, ty: c.ty }, 16, 16, '#16A34A');
+      } else if (k === 'curva90') {
+        c = pegarPonto(ladoLivre(66, 44));
+        if (!c) return;
+        s = c.lado;
+        piso = corAt(P(c, 0, -30 * s).x, P(c, 0, -30 * s).y);
+        retanguloGirado(c, 64, 22, piso);
+        ctx.save();
+        ctx.lineCap = 'square';
+        ctx.lineJoin = 'miter';
+        ctx.strokeStyle = corLinha;
+        ctx.lineWidth = 10;
+        var a0 = P(c, -36, 0), a1 = P(c, -36, 58 * s), a2 = P(c, 36, 58 * s), a3 = P(c, 36, 0);
+        ctx.beginPath();
+        ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.lineTo(a3.x, a3.y);
+        ctx.stroke();
+        ctx.restore();
+      } else if (k === 'loop') {
+        c = pegarPonto(ladoLivre(84, 40));
+        if (!c) return;
+        s = c.lado;
+        var ctr = P(c, 0, 38 * s);
+        ctx.save();
+        ctx.strokeStyle = corLinha;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(ctr.x, ctr.y, 38, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (k === 'ramif') {
+        c = pegarPonto(ladoLivre(46, 56));
+        if (!c) return;
+        s = c.lado;
+        traco([P(c, -56, 0), P(c, -24, 36 * s), P(c, 24, 36 * s), P(c, 56, 0)]);
+      } else if (k === 'beco') {
+        if (obstArena) {
+          c = pegarPonto();
+          if (!c) return;
+          parede(c.x + 40, c.y, false, 96, 'Beco');
+          parede(c.x, c.y - 48, true, 80, 'Beco');
+          parede(c.x, c.y + 48, true, 80, 'Beco');
+        } else {
+          c = pegarPonto(ladoLivre(86, 8));
+          if (!c) return;
+          s = c.lado;
+          var fim = P(c, 30, 72 * s);
+          traco([P(c, 0, 0), fim]);
+          bloco(fim.x, fim.y, 22, 'Fim');
+        }
+      } else if (k === 'labirinto') {
+        c = pegarPonto();
+        if (!c) return;
+        if (obstArena) {
+          var vert = rng() < 0.6;
+          parede(c.x, c.y, !vert, 130, 'Parede');
+        } else {
+          var horizL = Math.abs(c.tx) >= Math.abs(c.ty);
+          var e1 = P(c, 0, 40), e2 = P(c, 0, -40);
+          parede(e1.x, e1.y, horizL, 92, 'Parede');
+          parede(e2.x, e2.y, horizL, 92, 'Parede');
+        }
+      } else if (k === 'gargalo') {
+        c = pegarPonto();
+        if (!c) return;
+        if (obstArena) {
+          parede(c.x, c.y - 70, false, 84, 'Parede');
+          parede(c.x, c.y + 70, false, 84, 'Parede');
+        } else {
+          var horizG = Math.abs(c.tx) >= Math.abs(c.ty);
+          var g1 = P(c, -34, 42), g2 = P(c, -34, -42), g3 = P(c, 30, 33), g4 = P(c, 30, -33);
+          parede(g1.x, g1.y, horizG, 56, 'Parede');
+          parede(g2.x, g2.y, horizG, 56, 'Parede');
+          parede(g3.x, g3.y, horizG, 52, 'Parede');
+          parede(g4.x, g4.y, horizG, 52, 'Parede');
+        }
+      } else if (k === 'rampa') {
+        c = pegarPonto();
+        if (!c) return;
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(Math.atan2(c.ty, c.tx));
+        for (var fx = -36; fx < 36; fx += 12) {
+          ctx.fillStyle = (fx / 12) % 2 === 0 ? 'rgba(245, 158, 11, 0.22)' : 'rgba(148, 163, 184, 0.18)';
+          ctx.fillRect(fx, -34, 12, 68);
+        }
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-36, -34, 72, 68);
+        ctx.restore();
+        res.zonas.push({ x: c.x, y: c.y, r: 38, multVel: 0.62, desvioOmega: (rng() < 0.5 ? -1 : 1) * 0.22 });
+      } else {
+        return;
+      }
+      contagem[k] = (contagem[k] || 0) + 1;
+    });
+    var nomes = { loop: 'laço', obst: 'obstáculo', ramif: 'bifurcação', labirinto: 'paredes', curva90: 'desvio 90°', falha: 'falha', cruzamento: 'cruzamento', invertida: 'invertida', verde: 'verde', rampa: 'rampa', beco: 'beco', gargalo: 'gargalo', sombra: 'sombra' };
+    res.resumo = Object.keys(contagem).map(function (k) { return contagem[k] + ' ' + nomes[k]; }).join(' · ');
+    res.qtd = Object.keys(contagem).reduce(function (a, k) { return a + contagem[k]; }, 0);
+    return res;
+  }
+
+  function efeitoZonasPiso(zonas, x, y) {
+    for (var i = 0; i < zonas.length; i++) {
+      var z = zonas[i];
+      if (Math.hypot(x - z.x, y - z.y) <= z.r) return { multVel: z.multVel, desvioOmega: z.desvioOmega };
+    }
+    return { multVel: 1, desvioOmega: 0 };
   }
 
   // ==================== 2c. PISTA INFINITA (modo paisagem) ====================
@@ -2709,12 +3043,26 @@
     this.arenaPixels = null;
     this.arenaDirty = true;
 
-    this.preset = 'futebol';
+    this.preset = 'segue-linha';
     this.modoPista = 'fixa';
     this.pistaAleatoria = false;
     this.pista = null; // pista sorteada (gerarPista) quando a pista aleatória está ligada
     this.mundo = null; // mundo infinito (criarMundoInfinito) no modo paisagem infinito
     this.infExtras = {};
+    this.seedDesafios = novaSementePista(); // posição dos desafios na pista fixa
+    this.desafiosFixos = null;
+    this.jogoCfg = { porTime: 2, nivelFutebol: 'medio', nivelSumo: 'medio' };
+    try {
+      var jcRaw = JSON.parse(localStorage.getItem('robostorm_jogo_cfg_v1') || 'null');
+      if (jcRaw && typeof jcRaw === 'object') {
+        if (jcRaw.porTime >= 1 && jcRaw.porTime <= 3) this.jogoCfg.porTime = Math.round(jcRaw.porTime);
+        if (/^(facil|medio|dificil|mestre)$/.test(jcRaw.nivelFutebol || '')) this.jogoCfg.nivelFutebol = jcRaw.nivelFutebol;
+        if (/^(off|facil|medio|dificil|mestre)$/.test(jcRaw.nivelSumo || '')) this.jogoCfg.nivelSumo = jcRaw.nivelSumo;
+      }
+    } catch (e) {}
+    this.jogo = null;   // partida de futebol/sumô (placar, tempo)
+    this.npcs = [];     // carrinhos do simulador (times do futebol, rival do sumô)
+    this.bola = null;
     this.camX = 0;
     this.viewW = ARENA_W;
     this.focoCamX = null;
@@ -2751,7 +3099,7 @@
     this._bindPointer();
     if (this.xrayCanvas) this._bindXrayPointer();
     this._bindResize();
-    this.resetArena('futebol');
+    this.resetArena('segue-linha');
   }
 
   RoboStormSimulator.prototype._atualizarViewW = function () {
@@ -2965,8 +3313,11 @@
   RoboStormSimulator.prototype._raycastDistanceCm = function (r, startX, startY, rayTheta, maxCm) {
     var other = this.robots[r.idx === 0 ? 1 : 0];
     var outroAtivo = other && other.enabled;
-    var extraHit = outroAtivo ? function (rx, ry) {
-      return Math.hypot(rx - other.x, ry - other.y) <= 19;
+    var self = this;
+    var comJogo = Boolean(this.jogo && (this.npcs.length || this.bola) && this.robots[r.idx] === r);
+    var extraHit = (outroAtivo || comJogo) ? function (rx, ry) {
+      if (outroAtivo && Math.hypot(rx - other.x, ry - other.y) <= 19) return true;
+      return comJogo && self._jogoAcerta(rx, ry, 0);
     } : null;
     if (this.mundo) return this.mundo.raycast(startX, startY, rayTheta, maxCm, extraHit);
     return raycastObstaculos(startX, startY, rayTheta, maxCm, this.obstacles, extraHit);
@@ -2980,7 +3331,14 @@
 
   RoboStormSimulator.prototype._obstaculosIniciais = function (two) {
     if (this.mundo) return this.mundo.obstaculosEntre(0, (this.viewW || ARENA_W) + 400);
-    return this.pista ? this.pista.obstaculos(Boolean(two)) : initialObstaclesForPreset(this.preset, Boolean(two));
+    var base = this.pista ? this.pista.obstaculos(Boolean(two)) : initialObstaclesForPreset(this.preset, Boolean(two));
+    if (this._sumoRivalAtivo && this._sumoRivalAtivo()) {
+      base = base.filter(function (o) { return o.label !== 'Rival'; }); // o rival agora é um carrinho de verdade
+    }
+    if (this.desafiosFixos) {
+      base = base.concat(this.desafiosFixos.obstaculos.map(function (o) { return Object.assign({}, o); }));
+    }
+    return base;
   };
 
   RoboStormSimulator.prototype._regerarPista = function (seed) {
@@ -3006,8 +3364,10 @@
     if (this.modoPista === 'infinita') {
       this._regerarPista(seed);
       this._atualizarViewW();
-      this.resetArena();
+    } else if (seed) {
+      this.seedDesafios = seed;
     }
+    this.resetArena();
     return this.getInfExtras();
   };
 
@@ -3025,7 +3385,7 @@
   };
 
   RoboStormSimulator.prototype.sortearMixInfinito = function () {
-    var pool = INF_EXTRA_KEYS.slice();
+    var pool = this.modoPista === 'infinita' ? INF_EXTRA_KEYS.slice() : desafiosAplicaveis(this.preset);
     if (this.preset === 'labirinto' || this.preset === 'slalom') {
       pool = pool.filter(function (k) {
         return k !== 'falha' && k !== 'cruzamento' && k !== 'verde' && k !== 'sombra';
@@ -3074,7 +3434,13 @@
 
   // Sorteia outra pista (mesma arena). Funciona em aleatória e infinita.
   RoboStormSimulator.prototype.novaPista = function (seed) {
-    if (this.modoPista === 'fixa') return null;
+    if (this.modoPista === 'fixa') {
+      // Pista fixa com desafios: sorteia outra posição para eles.
+      if (!this.desafiosFixos) return null;
+      this.seedDesafios = seed || novaSementePista();
+      this.resetArena();
+      return this.seedDesafios;
+    }
     this._regerarPista(seed);
     this._atualizarViewW();
     this.resetArena();
@@ -3086,6 +3452,17 @@
     if (this.mundo) return { seed: this.mundo.seed, resumo: 'paisagem infinita (' + this.mundo.tipo + ')', modo: 'infinita' };
     if (this.pista) return { seed: this.pista.seed, resumo: this.pista.resumo || '', modo: 'aleatoria' };
     return null;
+  };
+
+  // Desafios encaixados na pista fixa/sorteada (null se nenhum).
+  RoboStormSimulator.prototype.getDesafiosInfo = function () {
+    if (this.mundo || !this.desafiosFixos) return null;
+    return { seed: this.pista ? this.pista.seed : this.seedDesafios, resumo: this.desafiosFixos.resumo, qtd: this.desafiosFixos.qtd };
+  };
+
+  RoboStormSimulator.prototype.desafiosSuportados = function (preset) {
+    var p = preset || this.preset;
+    return infinitoSuportado(p) ? desafiosAplicaveis(p) : [];
   };
 
   RoboStormSimulator.prototype.setFocoCamera = function (x) {
@@ -3107,7 +3484,8 @@
       obstaculos: this.obstacles,
       limites: this.mundo ? LIM_MUNDO : null,
       toqueExtra: function (x, y) {
-        return Boolean(other && other.enabled && Math.hypot(x - other.x, y - other.y) <= 22);
+        if (other && other.enabled && Math.hypot(x - other.x, y - other.y) <= 22) return true;
+        return Boolean(self.jogo && self._jogoAcerta(x, y, 3));
       }
     });
     s.lastAnalog = out.analog;
@@ -3236,14 +3614,20 @@
       modoPista: this.modoPista || 'fixa',
       aleatoria: Boolean(this.pista || this.mundo),
       infinito: Boolean(this.mundo),
-      infExtras: this.mundo ? this.getInfExtras() : null,
+      infExtras: (this.mundo || this.desafiosFixos || this.pista) ? this.getInfExtras() : null,
+      efeitoPiso: (!this.mundo && this.desafiosFixos && this.desafiosFixos.zonas.length)
+        ? (function (z) { return function (x, y) { return efeitoZonasPiso(z, x, y); }; })(this.desafiosFixos.zonas.slice())
+        : null,
       limites: this.mundo ? LIM_MUNDO_ROBO : null,
       seed: this.mundo ? this.mundo.seed : (this.pista ? this.pista.seed : null),
       waypoints: this.mundo ? null : (this.pista ? this.pista.waypoints : undefined),
       goal: this.mundo ? null : (this.pista ? this.pista.goal : null),
       obstacles: this.obstacles.map(function (o) {
         return { x: o.x, y: o.y, w: o.w, h: o.h, label: o.label };
-      }),
+      }).concat(this.npcs.filter(function (n) { return n.time === 'rival'; }).map(function (n) {
+        // treino: o rival entra como bloco empurrável na posição de saída
+        return { x: Math.round(n.pose0.x), y: Math.round(n.pose0.y), w: 40, h: 40, label: 'Rival' };
+      })),
       initialPose: function (roboIdx, twoRobots) {
         return self._poseInicial(roboIdx, twoRobots);
       }
@@ -3285,6 +3669,7 @@
     r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = []; r2.usedMah = 0;
     r2.inf = {}; r2.morto = null;
     this.camX = 0;
+    this._montarJogo();
 
     if (typeof codeR1 === 'string') this.applyCodeToRobot(0, codeR1);
     else this.applyCodeToRobot(0, r1.code || '');
@@ -3329,6 +3714,7 @@
         this.robot = this.robots[0];
       }
       this.obstacles = this._obstaculosIniciais(false);
+      this._montarJogo();
       this._emitSelectedRobotUI();
       this._drawFrame();
       return;
@@ -3346,6 +3732,7 @@
     var p1 = this._poseInicial(1, true);
     this.robots[0].x = p0.x; this.robots[0].y = p0.y; this.robots[0].theta = p0.theta; this.robots[0].trail = [];
     r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = [];
+    this._montarJogo();
 
     var codeToRun = typeof initialCode === 'string' && initialCode.trim() ? initialCode : (this.robots[0].code || '');
     r2.sensorsCustomized = false;
@@ -3575,6 +3962,21 @@
 
   // ==================== X-RAY POINTER ====================
 
+  // Antes × depois no Raio-X: sensores de referência (ex.: os do Manual) desenhados tracejados sob os atuais.
+  RoboStormSimulator.prototype.setXrayComparacao = function (idx, sensors, rotulo) {
+    this.xrayComparacao = this.xrayComparacao || {};
+    if (!Array.isArray(sensors)) delete this.xrayComparacao[idx];
+    else this.xrayComparacao[idx] = { rotulo: rotulo || 'antes', sensors: sensors.map(function (x) { return Object.assign({}, x); }) };
+    this._drawXray();
+  };
+
+  // Prévia ao vivo (treino): mostra o campeão atual (depois) sobre os sensores de referência (antes).
+  RoboStormSimulator.prototype.setXrayPrevia = function (cfg) {
+    var cl = function (l) { return (l || []).map(function (x) { return Object.assign({}, x); }); };
+    this.xrayPrevia = cfg ? { antes: cl(cfg.antes), depois: cl(cfg.depois), rotulo: cfg.rotulo || 'antes', titulo: cfg.titulo || '' } : null;
+    this._drawXray();
+  };
+
   RoboStormSimulator.prototype._xrayToPoint = function (fwd, lat) {
     return {
       x: XRAY_CX + lat * XRAY_SCALE,
@@ -3724,14 +4126,19 @@
     this._atualizarViewW();
     this.camX = 0;
     this.focoCamX = null;
+    var two = this.robots[1].enabled;
+    this.desafiosFixos = null;
     if (!this.mundo) {
       this.arenaCtx.save();
       if (this.pista) this.pista.desenhar(this.arenaCtx);
       else drawArenaPreset(this.arenaCtx, this.preset);
       this.arenaCtx.restore();
+      var baseObs = this.pista ? this.pista.obstaculos(Boolean(two)) : initialObstaclesForPreset(this.preset, Boolean(two));
+      var des = aplicarDesafiosFixos(this.arenaCtx, this.preset, this.pista ? this.pista.seed : this.seedDesafios, this.infExtras,
+        [this._poseInicial(0, two), this._poseInicial(1, two)], baseObs);
+      if (des.qtd) this.desafiosFixos = des;
       this.arenaDirty = true;
     }
-    var two = this.robots[1].enabled;
     this.obstacles = this._obstaculosIniciais(two);
     this.resetRobot();
   };
@@ -3758,6 +4165,7 @@
       this._refreshAllRobotSensors(r);
     }
     this.obstacles = this._obstaculosIniciais(two);
+    this._montarJogo();
     for (var vi = 0; vi < reviveIdx.length; vi++) {
       var ri = reviveIdx[vi];
       this.applyCodeToRobot(ri, this.robots[ri].code);
@@ -4366,6 +4774,10 @@
       var efPiso = this.mundo.efeitoPiso(r.x, r.y);
       v *= efPiso.multVel;
       omega += efPiso.desvioOmega;
+    } else if (this.desafiosFixos && this.desafiosFixos.zonas.length) {
+      var efFix = efeitoZonasPiso(this.desafiosFixos.zonas, r.x, r.y);
+      v *= efFix.multVel;
+      omega += efFix.desvioOmega;
     }
 
     var isDragged = this.dragTarget && this.dragTarget.kind === 'robot' && this.dragTarget.roboIdx === r.idx;
@@ -4488,6 +4900,8 @@
       }
     }
 
+    if (this.jogo) this._stepJogo(dtSim);
+
     for (var ri = 0; ri < this.robots.length; ri++) {
       var rb = this.robots[ri];
       if (!rb.enabled) continue;
@@ -4555,6 +4969,595 @@
     }
 
     this.rafId = requestAnimationFrame(function (ts) { self._tick(ts); });
+  };
+
+  // ==================== JOGO: FUTEBOL (bola, times, gols) e SUMÔ (rival pré-treinado) ====================
+  // Carrinhos do simulador (NPCs) completam os times e fazem o rival do sumô. Eles se movem só
+  // enquanto há código rodando (a partida começa no ▶) e são vistos pelos sensores dos robôs.
+  var NIVEIS_RIVAL = {
+    facil: { nome: 'Fácil', vel: 0.5, atq: 0.62, alcanceCm: 80, reacaoMs: 420, push: 1.6, ganho: 1.3, erro: 0.35, flanco: 0 },
+    medio: { nome: 'Médio', vel: 0.6, atq: 0.78, alcanceCm: 110, reacaoMs: 260, push: 1.9, ganho: 1.9, erro: 0.15, flanco: 0 },
+    dificil: { nome: 'Difícil', vel: 0.72, atq: 0.95, alcanceCm: 140, reacaoMs: 110, push: 3.6, ganho: 2.5, erro: 0.05, flanco: 0.14 },
+    mestre: { nome: 'Mestre', vel: 0.8, atq: 1.0, alcanceCm: 165, reacaoMs: 45, push: 5.0, ganho: 3.1, erro: 0, flanco: 0.12 }
+  };
+  var SUMO_CX = ARENA_W / 2, SUMO_CY = ARENA_H / 2, SUMO_FORA = 248;
+  var GOL_Y0 = ARENA_H / 2 - 80, GOL_Y1 = ARENA_H / 2 + 80, BOLA_R = 11, CAMPO_BORDA = 36;
+  // Sensores do rival (coordenadas locais, mesmas convenções dos robôs: fwd/lat em px).
+  var SENSORES_RIVAL = [
+    { id: 'usE', tipo: 'us', fwd: 20, lat: -8, ang: -0.21 },
+    { id: 'usD', tipo: 'us', fwd: 20, lat: 8, ang: 0.21 },
+    { id: 'irE', tipo: 'ir', fwd: 18, lat: -14 },
+    { id: 'irD', tipo: 'ir', fwd: 18, lat: 14 },
+    { id: 'irT', tipo: 'ir', fwd: -18, lat: 0 }
+  ];
+
+  function angNorm(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function criarNpc(id, time, papel, pose, nivel, tag) {
+    var cores = { azul: '#38BDF8', laranja: '#FB923C', rival: '#EF4444' };
+    return {
+      id: id, time: time, papel: papel, nivel: nivel, tag: tag,
+      cor: cores[time] || '#94a3b8',
+      x: pose.x, y: pose.y, theta: pose.theta, pose0: Object.assign({}, pose),
+      l: 0, r: 0, vx: 0, vy: 0,
+      speedPx: time === 'rival' ? 165 : 150,
+      est: { modo: 'busca', prox: 0, ate: 0, dir: Math.random() < 0.5 ? 1 : -1 },
+      leituras: {}
+    };
+  }
+
+  RoboStormSimulator.prototype.getJogoConfig = function () {
+    return Object.assign({}, this.jogoCfg);
+  };
+
+  RoboStormSimulator.prototype.setJogoConfig = function (cfg) {
+    cfg = cfg || {};
+    if (cfg.porTime) this.jogoCfg.porTime = clamp(Math.round(Number(cfg.porTime)) || 2, 1, 3);
+    if (cfg.nivelFutebol && NIVEIS_RIVAL[cfg.nivelFutebol]) this.jogoCfg.nivelFutebol = cfg.nivelFutebol;
+    if (cfg.nivelSumo && (cfg.nivelSumo === 'off' || NIVEIS_RIVAL[cfg.nivelSumo])) this.jogoCfg.nivelSumo = cfg.nivelSumo;
+    try { localStorage.setItem('robostorm_jogo_cfg_v1', JSON.stringify(this.jogoCfg)); } catch (e) {}
+    this.resetArena();
+    return this.getJogoConfig();
+  };
+
+  RoboStormSimulator.prototype.getPlacar = function () {
+    if (!this.jogo) return null;
+    return { tipo: this.jogo.tipo, a: this.jogo.placar[0], b: this.jogo.placar[1], tempoS: Math.round(this.jogo.t) };
+  };
+
+  RoboStormSimulator.prototype.resetPlacar = function () {
+    this.resetRobot();
+  };
+
+  RoboStormSimulator.prototype._sumoRivalAtivo = function () {
+    return this.preset === 'sumo' && !this.mundo && !this.robots[1].enabled && this.jogoCfg.nivelSumo !== 'off';
+  };
+
+  // Monta a partida da arena atual (placar zerado, todos na posição de saída).
+  RoboStormSimulator.prototype._montarJogo = function () {
+    this.jogo = null;
+    this.npcs = [];
+    this.bola = null;
+    if (this.mundo) return;
+    var two = this.robots[1].enabled;
+    if (this.preset === 'futebol') {
+      var nv = this.jogoCfg.nivelFutebol;
+      var n = this.jogoCfg.porTime;
+      var azul = [], laranja = [];
+      // Azul: R1 + companheiros; Laranja: R2 (se ligado) + carrinhos do simulador.
+      if (n >= 2) azul.push(['goleiro', { x: 62, y: SUMO_CY, theta: 0 }]);
+      if (n >= 3) azul.push(['apoio', { x: 200, y: SUMO_CY - 120, theta: 0 }]);
+      var nl = two ? n - 1 : n;
+      var papeisL = two ? ['goleiro', 'apoio'] : ['atacante', 'goleiro', 'apoio'];
+      var posesL = {
+        atacante: { x: 600, y: SUMO_CY, theta: Math.PI },
+        goleiro: { x: ARENA_W - 62, y: SUMO_CY, theta: Math.PI },
+        apoio: { x: ARENA_W - 200, y: SUMO_CY + 120, theta: Math.PI }
+      };
+      for (var i = 0; i < nl; i++) laranja.push([papeisL[i], posesL[papeisL[i]]]);
+      var self = this;
+      azul.forEach(function (p, k) { self.npcs.push(criarNpc('A' + (k + 2), 'azul', p[0], p[1], nv, (p[0] === 'goleiro' ? 'GK' : 'A' + (k + 2)))); });
+      laranja.forEach(function (p, k) { self.npcs.push(criarNpc('L' + (k + 1), 'laranja', p[0], p[1], nv, (p[0] === 'goleiro' ? 'GK' : 'L' + (k + 1)))); });
+      this.bola = { x: SUMO_CX, y: SUMO_CY, vx: 0, vy: 0, r: BOLA_R };
+      this.jogo = { tipo: 'futebol', placar: [0, 0], t: 0, msg: '', msgAte: 0, pausaAte: 0, nomes: ['AZUL', 'LARANJA'] };
+    } else if (this.preset === 'sumo') {
+      var rivalOn = this._sumoRivalAtivo();
+      if (rivalOn) {
+        var pr = this._poseInicial(1, true);
+        this.npcs.push(criarNpc('RV', 'rival', 'sumo', pr, this.jogoCfg.nivelSumo, 'RIVAL'));
+      }
+      if (rivalOn || two) {
+        this.jogo = { tipo: 'sumo', placar: [0, 0], t: 0, msg: '', msgAte: 0, pausaAte: 0, nomes: ['R1', rivalOn ? 'RIVAL' : 'R2'] };
+      }
+    }
+    if (this.jogo) this._prevPos = null;
+  };
+
+  // Volta todos à posição de saída sem parar o código dos robôs.
+  RoboStormSimulator.prototype._recolocarJogo = function () {
+    var two = this.robots[1].enabled;
+    for (var i = 0; i < this.robots.length; i++) {
+      var r = this.robots[i];
+      if (!r.enabled) continue;
+      var p = this._poseInicial(i, two);
+      r.x = p.x; r.y = p.y; r.theta = p.theta;
+      r.trail = [];
+    }
+    this.npcs.forEach(function (n) {
+      n.x = n.pose0.x; n.y = n.pose0.y; n.theta = n.pose0.theta;
+      n.l = n.r = n.vx = n.vy = 0;
+      n.est = { modo: 'busca', prox: 0, ate: 0, dir: Math.random() < 0.5 ? 1 : -1 };
+    });
+    if (this.bola) { this.bola.x = SUMO_CX; this.bola.y = SUMO_CY; this.bola.vx = this.bola.vy = 0; }
+    if (this.jogo) this.jogo.bolaRef = null;
+    this._prevPos = null;
+  };
+
+  // Algo do jogo (carrinho do simulador ou bola) neste ponto? Usado por raios e toque.
+  RoboStormSimulator.prototype._jogoAcerta = function (x, y, raioExtra, ignorar) {
+    var ex = raioExtra || 0;
+    for (var i = 0; i < this.npcs.length; i++) {
+      var n = this.npcs[i];
+      if (n === ignorar) continue;
+      if (Math.hypot(x - n.x, y - n.y) <= 19 + ex) return true;
+    }
+    if (this.bola && Math.hypot(x - this.bola.x, y - this.bola.y) <= this.bola.r + ex) return true;
+    return false;
+  };
+
+  // Raio do sensor de um carrinho do simulador: robôs, outros carrinhos e obstáculos (paredes da sala não contam).
+  RoboStormSimulator.prototype._raioNpc = function (npc, x, y, th, maxPx) {
+    var cos = Math.cos(th), sin = Math.sin(th);
+    for (var d = 4; d <= maxPx; d += 4) {
+      var rx = x + cos * d, ry = y + sin * d;
+      if (rx <= 4 || rx >= ARENA_W - 4 || ry <= 4 || ry >= ARENA_H - 4) return Infinity; // fora da arena: nada a atacar
+      for (var i = 0; i < this.robots.length; i++) {
+        var rb = this.robots[i];
+        if (rb.enabled && Math.hypot(rx - rb.x, ry - rb.y) <= 19) return d;
+      }
+      if (this._jogoAcerta(rx, ry, 0, npc)) return d;
+      for (var k = 0; k < this.obstacles.length; k++) {
+        var ob = this.obstacles[k];
+        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) return d;
+      }
+    }
+    return Infinity;
+  };
+
+  function npcDirigir(n, tx, ty, vel, ganho, re) {
+    var ang = Math.atan2(ty - n.y, tx - n.x);
+    var err = angNorm(ang - n.theta);
+    var deRe = re && Math.abs(err) > 1.9;
+    if (deRe) err = angNorm(err - Math.PI);
+    var dist = Math.hypot(tx - n.x, ty - n.y);
+    var spd = vel * Math.min(1, dist / 36);
+    var giro = clamp(err * ganho * 0.5, -1, 1);
+    var frente = spd * Math.max(0, Math.cos(err));
+    var l = clamp(frente + giro * 0.75, -1, 1);
+    var r = clamp(frente - giro * 0.75, -1, 1);
+    if (deRe) { n.l = -r; n.r = -l; } else { n.l = l; n.r = r; }
+  }
+
+  RoboStormSimulator.prototype._iaFutebol = function (n, dt) {
+    var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
+    var b = this.bola;
+    var ataqueDir = n.time === 'azul' ? 1 : -1;
+    var golX = ataqueDir > 0 ? ARENA_W - 6 : 6;
+    var meuGolX = ataqueDir > 0 ? 6 : ARENA_W - 6;
+    // Quem do time está mais perto da bola (inclui os robôs programados do mesmo time).
+    var maisPerto = true;
+    var dMe = Math.hypot(b.x - n.x, b.y - n.y);
+    var self = this;
+    this.npcs.forEach(function (o) {
+      if (o !== n && o.time === n.time && o.papel !== 'goleiro' && Math.hypot(b.x - o.x, b.y - o.y) < dMe - 8) maisPerto = false;
+    });
+    var rTime = n.time === 'azul' ? this.robots[0] : (this.robots[1].enabled ? this.robots[1] : null);
+    if (rTime && Math.hypot(b.x - rTime.x, b.y - rTime.y) < dMe - 8) maisPerto = false;
+    var papel = n.papel;
+    if (papel === 'apoio' && maisPerto) papel = 'atacante';
+    if (papel === 'goleiro') {
+      var casaX = meuGolX + ataqueDir * 56;
+      var perigo = Math.abs(b.x - meuGolX) < 150 && (b.x - casaX) * ataqueDir > -6;
+      if (perigo && dMe < 110) {
+        papel = 'atacante';
+      } else {
+        var alvoY = clamp(b.y + (Math.random() - 0.5) * lv.erro * 60, GOL_Y0 + 10, GOL_Y1 - 10);
+        npcDirigir(n, casaX, alvoY, lv.vel, lv.ganho, true);
+        return;
+      }
+    }
+    if (papel === 'apoio') {
+      var ax = clamp(b.x - ataqueDir * 120, 60, ARENA_W - 60);
+      var ay = b.y < SUMO_CY ? SUMO_CY + 95 : SUMO_CY - 95;
+      npcDirigir(n, ax, ay, lv.vel * 0.85, lv.ganho, false);
+      return;
+    }
+    // Atacante: posiciona atrás da bola na linha do gol e empurra.
+    var gx = golX - b.x, gy = SUMO_CY + (n.est.mira || 0) - b.y;
+    var gl = Math.hypot(gx, gy) || 1;
+    gx /= gl; gy /= gl;
+    var atrasX = b.x - gx * (b.r + 26), atrasY = b.y - gy * (b.r + 26);
+    var tbx = b.x - n.x, tby = b.y - n.y;
+    var tbl = Math.hypot(tbx, tby) || 1;
+    var alinhado = (tbx / tbl) * gx + (tby / tbl) * gy;
+    if ((Math.hypot(atrasX - n.x, atrasY - n.y) < 24 || (alinhado > 0.82 && tbl < 70))) {
+      npcDirigir(n, b.x + gx * 40, b.y + gy * 40, lv.atq, lv.ganho, false);
+    } else {
+      var naFrente = ((n.x - b.x) * gx + (n.y - b.y) * gy) > -8;
+      if (naFrente && tbl < 90) {
+        var lado = ((n.x - b.x) * -gy + (n.y - b.y) * gx) >= 0 ? 1 : -1;
+        npcDirigir(n, atrasX + -gy * lado * 46, atrasY + gx * lado * 46, lv.vel, lv.ganho, false);
+      } else {
+        npcDirigir(n, atrasX, atrasY, lv.vel, lv.ganho, false);
+      }
+    }
+    if (Math.random() < dt * 0.6) n.est.mira = (Math.random() - 0.5) * (1 - lv.erro) * 110 * (lv.erro > 0.2 ? 0.3 : 1);
+  };
+
+  // Rival do sumô: estratégia "busca → ataque → ré na borda → giro", com os próprios sensores.
+  RoboStormSimulator.prototype._iaSumo = function (n, tMs) {
+    var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
+    var cos = Math.cos(n.theta), sin = Math.sin(n.theta);
+    var lt = n.leituras;
+    for (var i = 0; i < SENSORES_RIVAL.length; i++) {
+      var s = SENSORES_RIVAL[i];
+      var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
+      if (s.tipo === 'ir') lt[s.id] = this._sampleFloorLuminance(sx, sy) > 0.6;
+      else lt[s.id] = this._raioNpc(n, sx, sy, n.theta + s.ang, lv.alcanceCm / 0.45);
+    }
+    var e = n.est;
+    // Memória curta entre decisões (como um robô que lê os sensores no loop e decide a cada X ms).
+    var mem = e.mem || (e.mem = { usE: Infinity, usD: Infinity, irE: false, irD: false, irT: false });
+    mem.usE = Math.min(mem.usE, lt.usE); mem.usD = Math.min(mem.usD, lt.usD);
+    mem.irE = mem.irE || lt.irE; mem.irD = mem.irD || lt.irD; mem.irT = mem.irT || lt.irT;
+    var borda = lt.irE || lt.irD;
+    // Borda tem reflexo mais rápido que a mira (metade do tempo de reação do nível).
+    if (tMs < e.prox && !(borda && e.modo !== 're' && tMs >= e.prox - lv.reacaoMs * 0.5)) return;
+    e.prox = tMs + lv.reacaoMs;
+    var alc = lv.alcanceCm / 0.45;
+    var vE = mem.usE < alc, vD = mem.usD < alc;
+    // Para-choque frontal: encostou no oponente fora do feixe dos ultrassons → sabe o lado.
+    if (!vE && !vD) {
+      var op = this.robots[0];
+      if (op && op.enabled && Math.hypot(op.x - n.x, op.y - n.y) < 42) {
+        var rumo = angNorm(Math.atan2(op.y - n.y, op.x - n.x) - n.theta);
+        if (Math.abs(rumo) < 1.3) {
+          if (rumo < 0) { vE = true; mem.usE = 10; } else { vD = true; mem.usD = 10; }
+        } else if (e.modo === 'busca') {
+          e.dir = rumo < 0 ? -1 : 1; // oponente atrás/ao lado: gira para ele
+        }
+      }
+    }
+    lt = { usE: mem.usE, usD: mem.usD, irE: mem.irE, irD: mem.irD, irT: mem.irT };
+    e.mem = null;
+    if ((lt.irE || lt.irD) && e.modo !== 're') {
+      e.modo = 're';
+      e.ate = tMs + 260;
+      e.dir = lt.irE && !lt.irD ? 1 : (lt.irD && !lt.irE ? -1 : (Math.random() < 0.5 ? 1 : -1));
+    } else if (e.modo === 're') {
+      if (tMs >= e.ate || lt.irT) { e.modo = 'giro'; e.ate = tMs + 180 + Math.random() * 200; }
+    } else if (e.modo === 'giro') {
+      if (tMs >= e.ate || vE || vD) e.modo = 'busca';
+    }
+    if (e.modo !== 're' && e.modo !== 'giro') e.modo = (vE || vD) ? 'ataque' : 'busca';
+    if (e.modo === 're') { n.l = -Math.min(1, lv.vel * 1.25); n.r = n.l; }
+    else if (e.modo === 'giro') { n.l = e.dir * 0.85; n.r = -e.dir * 0.85; }
+    else if (e.modo === 'ataque') {
+      var opC = this.robots[0];
+      var dC = opC && opC.enabled ? Math.hypot(opC.x - n.x, opC.y - n.y) : Infinity;
+      if (dC < 44 || Math.min(lt.usE, lt.usD) < 30) {
+        // encostado: o para-choque diz o lado; alinha o centro e empurra com força total
+        var rumoC = dC < 44 ? angNorm(Math.atan2(opC.y - n.y, opC.x - n.x) - n.theta) : (vE && !vD ? -0.3 : (vD && !vE ? 0.3 : 0));
+        var corr = clamp(rumoC * lv.ganho * 0.8, -0.9, 0.9);
+        n.l = clamp(lv.atq * (1 + Math.min(0, corr)) + Math.max(0, corr) * 0.2, -1, 1);
+        n.r = clamp(lv.atq * (1 - Math.max(0, corr)) - Math.min(0, corr) * 0.2, -1, 1);
+      } else if (vE && vD) {
+        var ajuste = clamp((lt.usE - lt.usD) * 0.01, -0.25, 0.25);
+        n.l = lv.atq - Math.max(0, -ajuste); n.r = lv.atq - Math.max(0, ajuste);
+        if (lv.flanco && Math.min(lt.usE, lt.usD) > 55) {
+          // níveis altos chegam em diagonal para acertar a lateral do oponente
+          if (!e.flancoDir) e.flancoDir = Math.random() < 0.5 ? 1 : -1;
+          if (e.flancoDir > 0) n.r = lv.atq * (1 - lv.flanco); else n.l = lv.atq * (1 - lv.flanco);
+        }
+      } else if (vE) { n.l = lv.atq * 0.45; n.r = lv.atq; e.dir = -1; }
+      else { n.l = lv.atq; n.r = lv.atq * 0.45; e.dir = 1; }
+    } else {
+      // busca: vai para o centro do dohyô (dali os ultrassons cobrem a arena) e gira devagar varrendo.
+      if (Math.hypot(n.x - SUMO_CX, n.y - SUMO_CY) > 30) {
+        npcDirigir(n, SUMO_CX, SUMO_CY, lv.vel * 0.75, lv.ganho, false);
+      } else {
+        n.l = lv.vel * (0.12 + 0.42 * e.dir);
+        n.r = lv.vel * (0.12 - 0.42 * e.dir);
+      }
+    }
+  };
+
+  function forcaEmpurrao(base, l, r) {
+    return base * (0.35 + (Math.abs(l) + Math.abs(r)) * 0.5);
+  }
+
+  RoboStormSimulator.prototype._stepJogo = function (dt) {
+    var jg = this.jogo;
+    if (!jg || this.mundo) return;
+    var self = this;
+    jg.t += dt;
+    var tMs = jg.t * 1000;
+    var rob = this.robots.filter(function (r) { return r.enabled; });
+    // Velocidade dos robôs programados (para o chute na bola).
+    var prev = this._prevPos || {};
+    rob.forEach(function (r) {
+      var p = prev[r.idx];
+      r._vx = p ? (r.x - p.x) / Math.max(dt, 1e-3) : 0;
+      r._vy = p ? (r.y - p.y) / Math.max(dt, 1e-3) : 0;
+      prev[r.idx] = { x: r.x, y: r.y };
+    });
+    this._prevPos = prev;
+    var pausado = tMs < jg.pausaAte;
+    if (jg.pausaAte && !pausado) {
+      jg.pausaAte = 0;
+      this._recolocarJogo();
+      return;
+    }
+
+    // 1. Decisão e movimento dos carrinhos do simulador
+    this.npcs.forEach(function (n) {
+      if (pausado) { n.l = n.r = 0; }
+      else if (jg.tipo === 'futebol') self._iaFutebol(n, dt);
+      else self._iaSumo(n, tMs);
+      var v = (n.l + n.r) * 0.5 * n.speedPx;
+      var om = (n.l - n.r) * n.speedPx / WHEELBASE;
+      var x0 = n.x, y0 = n.y;
+      n.theta = angNorm(n.theta + om * dt);
+      n.x = clamp(n.x + Math.cos(n.theta) * v * dt, 22, ARENA_W - 22);
+      n.y = clamp(n.y + Math.sin(n.theta) * v * dt, 22, ARENA_H - 22);
+      for (var i = 0; i < self.obstacles.length; i++) {
+        var ob = self.obstacles[i];
+        var cx = clamp(n.x, ob.x - ob.w / 2, ob.x + ob.w / 2), cy = clamp(n.y, ob.y - ob.h / 2, ob.y + ob.h / 2);
+        var dx = n.x - cx, dy = n.y - cy, d = Math.hypot(dx, dy);
+        if (d < 18 && d > 0.001) { n.x += dx / d * (18 - d); n.y += dy / d * (18 - d); }
+      }
+      n.vx = (n.x - x0) / Math.max(dt, 1e-3);
+      n.vy = (n.y - y0) / Math.max(dt, 1e-3);
+    });
+
+    // 2. Contato robô × carrinho e carrinho × carrinho (razão das forças de empurrão)
+    var corpos = rob.map(function (r) {
+      var m = MOTORS_BY_ID[r.motorId] || MOTORS_LIST[0];
+      var d = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
+      return { o: r, p: forcaEmpurrao(m.pushForce * d.pushMult, r.leftPower, r.rightPower) };
+    }).concat(this.npcs.map(function (n) {
+      var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
+      return { o: n, p: forcaEmpurrao(n.time === 'rival' ? lv.push : 1.6, n.l, n.r), npc: true };
+    }));
+    for (var a = 0; a < corpos.length; a++) {
+      for (var c = a + 1; c < corpos.length; c++) {
+        if (!corpos[a].npc && !corpos[c].npc) continue; // R1×R2 já tratado em _stepPhysics
+        var A = corpos[a].o, B = corpos[c].o;
+        var dx = A.x - B.x, dy = A.y - B.y, dist = Math.hypot(dx, dy) || 0.001;
+        if (dist >= 37) continue;
+        var ov = 37 - dist, nx = dx / dist, ny = dy / dist;
+        // Resistência depende do ângulo: empurrado de lado, o robô quase não segura (rodas não travam de lado).
+        var pA = corpos[a].p * (0.3 + 0.7 * Math.abs(Math.cos(A.theta) * nx + Math.sin(A.theta) * ny));
+        var pB = corpos[c].p * (0.3 + 0.7 * Math.abs(Math.cos(B.theta) * nx + Math.sin(B.theta) * ny));
+        var soma = pA + pB || 1;
+        var mA = ov * (pB / soma), mB = ov * (pA / soma);
+        A.x = clamp(A.x + nx * mA, 22, ARENA_W - 22); A.y = clamp(A.y + ny * mA, 22, ARENA_H - 22);
+        B.x = clamp(B.x - nx * mB, 22, ARENA_W - 22); B.y = clamp(B.y - ny * mB, 22, ARENA_H - 22);
+      }
+    }
+
+    // 3. Bola
+    if (this.bola) {
+      var bl = this.bola;
+      corpos.forEach(function (cp) {
+        var o = cp.o;
+        var dx = bl.x - o.x, dy = bl.y - o.y, d = Math.hypot(dx, dy) || 0.001;
+        var lim = 18 + bl.r;
+        if (d >= lim) return;
+        var nx = dx / d, ny = dy / d;
+        bl.x = o.x + nx * lim; bl.y = o.y + ny * lim;
+        var ovx = cp.npc ? o.vx : (o._vx || 0), ovy = cp.npc ? o.vy : (o._vy || 0);
+        var vn = ovx * nx + ovy * ny;
+        var bn = bl.vx * nx + bl.vy * ny;
+        var alvo = Math.max(0, vn) * 1.25 + 22;
+        if (bn < alvo) { bl.vx += nx * (alvo - bn); bl.vy += ny * (alvo - bn); }
+      });
+      bl.x += bl.vx * dt; bl.y += bl.vy * dt;
+      var atr = Math.exp(-0.85 * dt);
+      bl.vx *= atr; bl.vy *= atr;
+      var vmax = 420, vb = Math.hypot(bl.vx, bl.vy);
+      if (vb > vmax) { bl.vx *= vmax / vb; bl.vy *= vmax / vb; }
+      // A bola fica no campo (tabela na linha branca), exceto pela boca do gol.
+      var naBoca = bl.y > GOL_Y0 + bl.r * 0.5 && bl.y < GOL_Y1 - bl.r * 0.5;
+      var B0 = CAMPO_BORDA + bl.r;
+      if (bl.y < B0) { bl.y = B0; bl.vy = Math.abs(bl.vy) * 0.7; }
+      if (bl.y > ARENA_H - B0) { bl.y = ARENA_H - B0; bl.vy = -Math.abs(bl.vy) * 0.7; }
+      if (!naBoca) {
+        if (bl.x < B0) { bl.x = B0; bl.vx = Math.abs(bl.vx) * 0.7; }
+        if (bl.x > ARENA_W - B0) { bl.x = ARENA_W - B0; bl.vx = -Math.abs(bl.vx) * 0.7; }
+      } else {
+        if (bl.x < bl.r + 2) { bl.x = bl.r + 2; bl.vx = Math.abs(bl.vx) * 0.4; }
+        if (bl.x > ARENA_W - bl.r - 2) { bl.x = ARENA_W - bl.r - 2; bl.vx = -Math.abs(bl.vx) * 0.4; }
+      }
+      for (var oi = 0; oi < this.obstacles.length; oi++) {
+        var ob2 = this.obstacles[oi];
+        var qx = clamp(bl.x, ob2.x - ob2.w / 2, ob2.x + ob2.w / 2), qy = clamp(bl.y, ob2.y - ob2.h / 2, ob2.y + ob2.h / 2);
+        var ddx = bl.x - qx, ddy = bl.y - qy, dd = Math.hypot(ddx, ddy);
+        if (dd < bl.r && dd > 0.001) {
+          var nnx = ddx / dd, nny = ddy / dd;
+          bl.x = qx + nnx * bl.r; bl.y = qy + nny * bl.r;
+          var vnn = bl.vx * nnx + bl.vy * nny;
+          if (vnn < 0) { bl.vx -= 1.7 * vnn * nnx; bl.vy -= 1.7 * vnn * nny; }
+        }
+      }
+      // Bola presa (sem progresso por 5 s): volta ao ponto neutro livre mais próximo.
+      var ref = jg.bolaRef || (jg.bolaRef = { x: bl.x, y: bl.y, t: tMs });
+      if (Math.hypot(bl.x - ref.x, bl.y - ref.y) > 40) { ref.x = bl.x; ref.y = bl.y; ref.t = tMs; }
+      else if (!pausado && tMs - ref.t > 5000) {
+        var pontos = [[300, 180], [300, 408], [600, 180], [600, 408], [450, 294]];
+        var todos = corpos.map(function (cp) { return cp.o; });
+        pontos.sort(function (p, q) { return Math.hypot(p[0] - bl.x, p[1] - bl.y) - Math.hypot(q[0] - bl.x, q[1] - bl.y); });
+        var livre = pontos.filter(function (pt) { return todos.every(function (o) { return Math.hypot(o.x - pt[0], o.y - pt[1]) > 45; }); })[0] || pontos[4];
+        bl.x = livre[0]; bl.y = livre[1]; bl.vx = bl.vy = 0;
+        ref.x = bl.x; ref.y = bl.y; ref.t = tMs;
+        jg.msg = 'BOLA PRESA · PONTO NEUTRO';
+        jg.msgAte = tMs + 900;
+      }
+      if (!pausado && naBoca && (bl.x < CAMPO_BORDA - bl.r || bl.x > ARENA_W - CAMPO_BORDA + bl.r)) {
+        var lado = bl.x < ARENA_W / 2 ? 1 : 0; // bola no gol da esquerda = ponto do laranja
+        jg.placar[lado]++;
+        jg.msg = 'GOL DO ' + jg.nomes[lado] + '!';
+        jg.msgAte = tMs + 1500;
+        jg.pausaAte = tMs + 1500;
+        bl.vx = bl.vy = 0;
+        bl.x = clamp(bl.x, 4, ARENA_W - 4);
+      }
+    }
+
+    // 4. Sumô: quem sair do dohyô perde o round
+    if (jg.tipo === 'sumo' && !pausado) {
+      var lutador = [this.robots[0], this.npcs[0] || (this.robots[1].enabled ? this.robots[1] : null)];
+      var fora = lutador.map(function (o) { return o ? Math.hypot(o.x - SUMO_CX, o.y - SUMO_CY) > SUMO_FORA : false; });
+      if (fora[0] || fora[1]) {
+        if (fora[0] && fora[1]) jg.msg = 'EMPATE NO ROUND';
+        else {
+          var venc = fora[0] ? 1 : 0;
+          jg.placar[venc]++;
+          jg.msg = jg.nomes[venc] + ' VENCEU O ROUND';
+        }
+        jg.msgAte = tMs + 1500;
+        jg.pausaAte = tMs + 1500;
+      }
+    }
+  };
+
+  RoboStormSimulator.prototype._drawJogo = function (ctx) {
+    var jg = this.jogo;
+    if (!jg) return;
+    var self = this;
+    // Carrinhos do simulador
+    this.npcs.forEach(function (n) {
+      var cos = Math.cos(n.theta), sin = Math.sin(n.theta);
+      if (n.time === 'rival') {
+        var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
+        SENSORES_RIVAL.forEach(function (s) {
+          var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
+          if (s.tipo === 'us') {
+            var dPx = Math.min(n.leituras[s.id] || Infinity, lv.alcanceCm / 0.45);
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(n.theta + s.ang);
+            ctx.fillStyle = (n.leituras[s.id] || Infinity) < lv.alcanceCm / 0.45 ? 'rgba(239, 68, 68, 0.22)' : 'rgba(239, 68, 68, 0.08)';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(dPx, -dPx * 0.14);
+            ctx.lineTo(dPx, dPx * 0.14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+      }
+      ctx.save();
+      ctx.translate(n.x, n.y);
+      ctx.rotate(n.theta);
+      ctx.fillStyle = wheelColor(n.l);
+      ctx.fillRect(-16, -21, 13, 5.5); ctx.fillRect(3, -21, 13, 5.5);
+      ctx.fillStyle = wheelColor(n.r);
+      ctx.fillRect(-16, 15.5, 13, 5.5); ctx.fillRect(3, 15.5, 13, 5.5);
+      ctx.fillStyle = '#1a1f2b';
+      ctx.strokeStyle = n.cor;
+      ctx.lineWidth = 2;
+      ctx.fillRect(-16, -15, 34, 30);
+      ctx.strokeRect(-16, -15, 34, 30);
+      if (n.time === 'rival') { ctx.fillStyle = '#64748B'; ctx.fillRect(16, -18, 8, 36); }
+      ctx.fillStyle = n.cor;
+      ctx.beginPath();
+      ctx.moveTo(12, 0); ctx.lineTo(-2, -6.5); ctx.lineTo(-2, 6.5); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      if (n.time === 'rival') {
+        SENSORES_RIVAL.forEach(function (s) {
+          var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
+          var aceso = s.tipo === 'ir' ? n.leituras[s.id] : (n.leituras[s.id] || Infinity) < (NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio).alcanceCm / 0.45;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = aceso ? (s.tipo === 'ir' ? '#FACC15' : '#EF4444') : '#0f172a';
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = s.tipo === 'ir' ? '#FACC15' : '#EF4444';
+          ctx.stroke();
+        });
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      var rot = n.time === 'rival' ? ('RIVAL · ' + ((NIVEIS_RIVAL[n.nivel] || {}).nome || '').toUpperCase()) : n.tag;
+      ctx.fillText(rot, n.x, n.y - 27);
+    });
+    // Bola
+    if (this.bola) {
+      var b = this.bola;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath(); ctx.arc(b.x + 2, b.y + 3, b.r, 0, Math.PI * 2); ctx.fill();
+      var gr = ctx.createRadialGradient(b.x - 3, b.y - 4, 1, b.x, b.y, b.r);
+      gr.addColorStop(0, '#FFE4B5');
+      gr.addColorStop(1, '#F97316');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Placar
+    var cores = jg.tipo === 'futebol' ? ['#38BDF8', '#FB923C'] : ['#38BDF8', this.npcs.length ? '#EF4444' : '#FB923C'];
+    var min = Math.floor(jg.t / 60), seg = Math.floor(jg.t % 60);
+    var tempo = min + ':' + (seg < 10 ? '0' : '') + seg;
+    var esq = jg.nomes[0] + ' ' + jg.placar[0];
+    var dir = jg.placar[1] + ' ' + jg.nomes[1];
+    ctx.save();
+    ctx.font = '800 13px monospace';
+    var wE = ctx.measureText(esq).width, wD = ctx.measureText(dir).width;
+    var cx = ARENA_W / 2, y = 8;
+    var larg = wE + wD + 110;
+    ctx.fillStyle = 'rgba(8, 16, 28, 0.86)';
+    ctx.fillRect(cx - larg / 2, y, larg, 26);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - larg / 2, y, larg, 26);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = cores[0];
+    ctx.fillText(esq, cx - 34, y + 13);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = cores[1];
+    ctx.fillText(dir, cx + 34, y + 13);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 10px monospace';
+    ctx.fillText('×  ' + tempo, cx, y + 13);
+    if (jg.msg && jg.t * 1000 < jg.msgAte) {
+      ctx.font = '900 30px monospace';
+      var wm = ctx.measureText(jg.msg).width + 40;
+      ctx.fillStyle = 'rgba(8, 16, 28, 0.82)';
+      ctx.fillRect(cx - wm / 2, ARENA_H / 2 - 28, wm, 56);
+      ctx.fillStyle = '#FACC15';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(jg.msg, cx, ARENA_H / 2);
+    } else if (!this._anyRunning() && jg.t === 0) {
+      ctx.font = '700 11px monospace';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.fillText(jg.tipo === 'futebol' ? '▶ rode o código para começar a partida' : '▶ rode o código para começar o combate', cx, y + 40);
+    }
+    ctx.restore();
+    void self;
   };
 
   // ==================== DESENHO ARENA 2D & RAIO-X ====================
@@ -4767,9 +5770,11 @@
       ctx.restore();
     }
 
-    var both = this.robots[1].enabled;
+    if (this.jogo && !this.mundo) this._drawJogo(ctx);
+
+    var both = this.robots[1].enabled || this.npcs.length > 0;
     this._drawSingleRobotOnArena(ctx, this.robots[0], this.selectedRobotIdx === 0, both);
-    if (both) {
+    if (this.robots[1].enabled) {
       this._drawSingleRobotOnArena(ctx, this.robots[1], this.selectedRobotIdx === 1, true);
     }
 
@@ -4828,10 +5833,64 @@
     this._drawXray();
   };
 
+  // Suporte frontal exigido pelos IR de linha além da ponta do para-choque (fwd 24; 1 unidade ≈ 0,5 cm).
+  function suporteFrontalInfo(sensors) {
+    var f = 0, lo = Infinity, hi = -Infinity;
+    (sensors || []).forEach(function (x) {
+      if ((x.typeId === 'tcrt5000' || x.typeId === 'qtr1a') && (Number(x.fwd) || 0) > 24) {
+        f = Math.max(f, Number(x.fwd) || 0);
+        lo = Math.min(lo, Number(x.lat) || 0);
+        hi = Math.max(hi, Number(x.lat) || 0);
+      }
+    });
+    var cm = (f - 24) * 0.5;
+    if (cm < 0.25) return null;
+    return { fwd: f, lo: lo, hi: hi, cm: Math.round(cm * 2) / 2 };
+  }
+
+  RoboStormSimulator.prototype._drawXraySuporte = function (ctx, sensors, s) {
+    var sup = suporteFrontalInfo(sensors);
+    if (!sup) return;
+    var yBase = XRAY_CY - 24 * s;
+    var yBar = XRAY_CY - sup.fwd * s;
+    var x0 = XRAY_CX + Math.max(-24, sup.lo - 5.5) * s;
+    var x1 = XRAY_CX + Math.min(24, sup.hi + 5.5) * s;
+    if (x1 - x0 < 6 * s) { var mid = (x0 + x1) / 2; x0 = mid - 3 * s; x1 = mid + 3 * s; }
+    var hastes = [Math.max(x0 + 2 * s, XRAY_CX - 10 * s), Math.min(x1 - 2 * s, XRAY_CX + 10 * s)];
+    ctx.save();
+    ctx.strokeStyle = '#F59E0B';
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+    ctx.lineWidth = 2;
+    hastes.forEach(function (hx) {
+      ctx.beginPath(); ctx.moveTo(hx, yBase); ctx.lineTo(hx, yBar); ctx.stroke();
+    });
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(x0, yBar - 2 * s, x1 - x0, 4 * s);
+    ctx.strokeRect(x0, yBar - 2 * s, x1 - x0, 4 * s);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#FBBF24';
+    ctx.font = '700 8px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    // rótulo em duas linhas, do lado com mais espaço
+    var l1 = 'SUPORTE', l2 = '+' + String(sup.cm).replace('.', ',') + ' cm';
+    var larg = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width);
+    var tx = x0 - 3;
+    if (tx - larg < 2) { ctx.textAlign = 'left'; tx = x1 + 3; }
+    if (ctx.textAlign === 'left' && tx + larg > XRAY_W - 2) { ctx.textAlign = 'right'; tx = XRAY_W - 2; }
+    ctx.fillText(l1, tx, yBar - 5);
+    ctx.fillText(l2, tx, yBar + 5);
+    ctx.restore();
+  };
+
   RoboStormSimulator.prototype._drawXray = function () {
     if (!this.xrayCtx || !this.xrayCanvas) return;
     var ctx = this.xrayCtx;
-    var r = this.robots[this.selectedRobotIdx];
+    var rBase = this.robots[this.selectedRobotIdx];
+    var previa = this.xrayPrevia;
+    var r = rBase;
+    if (previa) { r = Object.create(rBase); r.sensors = previa.depois; }
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var targetW = Math.round(XRAY_W * dpr);
     var targetH = Math.round(XRAY_H * dpr);
@@ -4880,7 +5939,8 @@
     ctx.fillText(this.robots[1].enabled ? ('ROBÔ ' + (r.idx + 1)) : 'RAIO-X', 8, 14);
     ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
     ctx.textAlign = 'center';
-    ctx.fillText('▲ FRENTE', XRAY_CX, 14);
+    var temComp = Boolean(this.xrayPrevia || (this.xrayComparacao && this.xrayComparacao[r.idx]));
+    ctx.fillText('▲ FRENTE', XRAY_CX, temComp ? 49 : 14); // com antes × depois, a legenda ocupa o topo
     ctx.fillText('▼ TRÁS (' + footerLabel + ')', XRAY_CX, XRAY_H - 7);
 
     var s = XRAY_SCALE;
@@ -4951,6 +6011,9 @@
     ctx.fillRect(XRAY_CX - 18 * s, XRAY_CY - 24 * s, 36 * s, 6 * s);
     ctx.strokeRect(XRAY_CX - 18 * s, XRAY_CY - 24 * s, 36 * s, 6 * s);
 
+    // Suporte frontal: peça extra quando a barra de IR passa da ponta do para-choque (fwd 24)
+    this._drawXraySuporte(ctx, r.sensors, s);
+
     // Battery & MCU blocks inside chassis
     var bat = BATTERIES_BY_ID[r.batteryId] || BATTERIES_LIST[1];
     ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
@@ -4975,6 +6038,98 @@
     ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
     ctx.font = '600 8px monospace';
     ctx.fillText(r.energy.totalMa + ' mA', XRAY_CX, XRAY_CY - 1);
+
+    var comp = previa ? { sensors: previa.antes, rotulo: previa.rotulo } : (this.xrayComparacao && this.xrayComparacao[rBase.idx]);
+    var self = this;
+    var novosPinos = {};
+    if (comp) {
+      var porPinoDepois = {};
+      r.sensors.forEach(function (x) { porPinoDepois[x.pin] = x; });
+      var porPinoAntes = {};
+      var movidos = 0;
+      var removidos = 0;
+      comp.sensors.forEach(function (a) {
+        porPinoAntes[a.pin] = a;
+        var d = porPinoDepois[a.pin];
+        var pa = self._xrayToPoint(a.fwd, a.lat);
+        var mudou = !d || Math.abs((d.fwd || 0) - (a.fwd || 0)) > 0.6 || Math.abs((d.lat || 0) - (a.lat || 0)) > 0.6 ||
+          Math.abs((d.angleDeg || 0) - (a.angleDeg || 0)) > 1.5;
+        if (!mudou) return;
+        var cor = d ? '#FBBF24' : '#F87171';
+        if (d) movidos++; else removidos++;
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = cor;
+        ctx.fillStyle = 'rgba(7, 17, 30, 0.6)';
+        ctx.beginPath();
+        ctx.arc(pa.x, pa.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (d) {
+          var pd = self._xrayToPoint(d.fwd, d.lat);
+          var dx = pd.x - pa.x;
+          var dy = pd.y - pa.y;
+          var dist = Math.hypot(dx, dy);
+          if (dist > 14) {
+            var ux = dx / dist;
+            var uy = dy / dist;
+            var x1 = pa.x + ux * 12;
+            var y1 = pa.y + uy * 12;
+            var x2 = pd.x - ux * 15;
+            var y2 = pd.y - uy * 15;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - ux * 6 - uy * 3.5, y2 - uy * 6 + ux * 3.5);
+            ctx.lineTo(x2 - ux * 6 + uy * 3.5, y2 - uy * 6 - ux * 3.5);
+            ctx.closePath();
+            ctx.fillStyle = cor;
+            ctx.fill();
+          }
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(pa.x - 5, pa.y - 5); ctx.lineTo(pa.x + 5, pa.y + 5);
+          ctx.moveTo(pa.x + 5, pa.y - 5); ctx.lineTo(pa.x - 5, pa.y + 5);
+          ctx.stroke();
+        }
+        ctx.fillStyle = cor;
+        ctx.font = '700 7.5px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(a.pin, pa.x, pa.y + 12);
+        ctx.restore();
+      });
+      var novos = 0;
+      r.sensors.forEach(function (x) { if (!porPinoAntes[x.pin]) { novosPinos[x.pin] = true; novos++; } });
+      // Legenda (canto superior direito)
+      var resumo = [];
+      if (novos) resumo.push('+' + novos + ' novo' + (novos > 1 ? 's' : ''));
+      if (removidos) resumo.push('−' + removidos + ' removido' + (removidos > 1 ? 's' : ''));
+      if (movidos) resumo.push(movidos + ' movido' + (movidos > 1 ? 's' : ''));
+      var supAnt = suporteFrontalInfo(comp.sensors), supDep = suporteFrontalInfo(r.sensors);
+      var cmA = supAnt ? supAnt.cm : 0, cmD = supDep ? supDep.cm : 0;
+      if (cmA !== cmD) resumo.push(cmD ? ((cmA ? 'suporte ' : '+suporte ') + String(cmD).replace('.', ',') + 'cm') : '−suporte');
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '700 8.5px monospace';
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillText('ANTES (' + String(comp.rotulo).toUpperCase() + ') ┄ → DEPOIS', XRAY_W - 8, 14);
+      ctx.font = '600 8px monospace';
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+      ctx.fillText(comp.sensors.length + '→' + r.sensors.length + ' sensores' + (resumo.length ? ' · ' + resumo.join(' · ') : ' · sem mudança'), XRAY_W - 8, 25);
+      if (previa && previa.titulo) {
+        ctx.font = '700 8.5px monospace';
+        ctx.fillStyle = (Math.floor(Date.now() / 500) % 2) ? '#34D399' : '#6EE7B7';
+        ctx.fillText('● ' + previa.titulo, XRAY_W - 8, 37);
+      }
+      ctx.restore();
+    }
 
     if (r.sensors.length === 0) {
       ctx.fillStyle = '#94a3b8';
@@ -5118,6 +6273,15 @@
       ctx.font = '600 7px monospace';
       ctx.fillStyle = active ? '#ffffff' : '#cbd5e1';
       ctx.fillText(sSpec.curto, 0, 5.5);
+      if (novosPinos[sItem.pin]) {
+        ctx.beginPath();
+        ctx.arc(rad - 1, -rad + 1, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#34D399';
+        ctx.fill();
+        ctx.fillStyle = '#07111e';
+        ctx.font = '800 9px monospace';
+        ctx.fillText('+', rad - 1, -rad + 1.5);
+      }
       ctx.restore();
     }
 

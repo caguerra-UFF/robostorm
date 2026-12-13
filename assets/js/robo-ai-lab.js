@@ -191,9 +191,10 @@
       });
     }
     if (!global.RoboStormPista.ambiente) return env;
-    var amb = global.RoboStormPista.ambiente(env.preset, ep.pistaSemente, Boolean(env.twoRobots));
+    var amb = global.RoboStormPista.ambiente(env.preset, ep.pistaSemente, Boolean(env.twoRobots), env.infExtras);
     if (!amb) return env;
     return Object.assign({}, env, {
+      efeitoPiso: amb.efeitoPiso || null,
       obstacles: amb.obstacles,
       initialPose: amb.initialPose,
       waypoints: amb.waypoints,
@@ -269,7 +270,7 @@
         }
       }
     });
-    return cloned;
+    return encaixarNoChassi(cloned);
   }
 
   function isLinePreset(preset) {
@@ -420,12 +421,102 @@
   var ORCAMENTO_PADRAO = { irMin: 2, irMax: 5, usMin: 0, usMax: 3 };
   var IR_MAX_PINOS = 8; // A0..A7
   var US_MAX = 4;
-  var LAT_MAX_SENSOR = 26;
+  var LAT_MAX_SENSOR = 20; // largura da barra frontal de sensores
   var MOTOR_PINOS_PONTE_H = ['D5', 'D6', 'D9', 'D10'];
   var MOTOR_PINOS_AF = ['D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D11', 'D12']; // shield L293D: PWM + 74HC595
 
   function ehIR(s) { return Boolean(s) && (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'); }
   function ehDist(s) { return Boolean(s) && (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'); }
+
+  // ==================== MONTAGEM REAL NO CHASSI ====================
+  // Chassi no Raio-X: lat −15..15, fwd −16..18; para-choque frontal lat −18..18, fwd 18..24 (unidade ≈ 0,5 cm).
+  // IR de linha: na barra da frente, todos lado a lado na mesma linha. Até a ponta do para-choque (fwd 24)
+  // ficam sobre o carro; além disso (até fwd 32, ~4 cm) só com o SUPORTE FRONTAL, peça extra que aparece
+  // no Raio-X e no resumo das mudanças.
+  // Distância (ultrassom / ToF / IR de obstáculo): presos ao contorno, apontando para fora.
+  var BARRA_IR_FWD_MIN = 18;
+  var BARRA_IR_FWD_MAX = 32;
+  var PONTA_PARACHOQUE = 24;
+  var BARRA_IR_LAT = 20;
+  var BARRA_IR_GAP = 4; // ≈ 2 cm entre IR vizinhos
+  var BORDA_FRENTE = 24;
+  var BORDA_TRAS = -16;
+  var BORDA_LAT_FRENTE = 18;
+  var BORDA_LAT_TRAS = 15;
+  var BORDA_FOLGA_ANG = 30;
+
+  function r1(v) { return Math.round(v * 10) / 10; }
+
+  // Comprimento do suporte frontal (cm) que a barra de IR exige; 0 = sensores sobre o para-choque.
+  function suporteCm(list) {
+    var f = 0;
+    (list || []).forEach(function (s) { if (ehIR(s)) f = Math.max(f, Number(s.fwd) || 0); });
+    var cm = (f - PONTA_PARACHOQUE) * 0.5;
+    return cm >= 0.25 ? Math.round(cm * 2) / 2 : 0;
+  }
+
+  function encaixarDistNaBorda(s) {
+    var ang = Number(s.angleDeg) || 0;
+    while (ang > 180) ang -= 360;
+    while (ang < -180) ang += 360;
+    var f = Number(s.fwd) || 0;
+    var l = Number(s.lat) || 0;
+    if (Math.abs(ang) >= 120) {
+      // traseira, apontando para trás
+      s.fwd = BORDA_TRAS;
+      s.lat = r1(clamp(l, -BORDA_LAT_TRAS, BORDA_LAT_TRAS));
+      s.angleDeg = Math.round((ang < 0 ? -1 : 1) * clamp(Math.abs(ang), 180 - BORDA_FOLGA_ANG, 180));
+      return s;
+    }
+    // frente (fwd 24) ou laterais do para-choque (lat ±18, fwd 18..24): ponto mais perto
+    var lf = clamp(l, -BORDA_LAT_FRENTE, BORDA_LAT_FRENTE);
+    var dFrente = Math.hypot(f - BORDA_FRENTE, l - lf);
+    var lado = l < 0 ? -1 : 1;
+    var fl = clamp(f, BARRA_IR_FWD_MIN, BORDA_FRENTE);
+    var dLado = Math.hypot(f - fl, l - lado * BORDA_LAT_FRENTE);
+    var lo, hi;
+    if (dFrente <= dLado) {
+      s.fwd = BORDA_FRENTE;
+      s.lat = r1(lf);
+      lo = -BORDA_FOLGA_ANG; hi = BORDA_FOLGA_ANG;
+      if (lf >= 12) hi = 90;      // quina direita: pode virar até o lado
+      if (lf <= -12) lo = -90;    // quina esquerda
+    } else {
+      s.fwd = r1(fl);
+      s.lat = lado * BORDA_LAT_FRENTE;
+      lo = lado > 0 ? 0 : -(90 + BORDA_FOLGA_ANG);
+      hi = lado > 0 ? 90 + BORDA_FOLGA_ANG : 0;
+    }
+    s.angleDeg = Math.round(clamp(ang, lo, hi));
+    return s;
+  }
+
+  // Encaixa a lista no chassi: distância na borda; IR na barra frontal, todos na mesma linha (fwd mediano).
+  function encaixarNoChassi(list) {
+    if (!Array.isArray(list)) return list;
+    var irs = list.filter(ehIR);
+    if (irs.length) {
+      var fs = irs.map(function (s) { return clamp(Number(s.fwd) || 22, BARRA_IR_FWD_MIN, BARRA_IR_FWD_MAX); }).sort(function (a, b) { return a - b; });
+      var fBarra = r1(fs[Math.floor(fs.length / 2)]);
+      irs.forEach(function (s) {
+        s.fwd = fBarra;
+        s.lat = clamp(Number(s.lat) || 0, -BARRA_IR_LAT, BARRA_IR_LAT);
+        s.angleDeg = 0;
+      });
+      // espaço mínimo entre IR vizinhos (um componente não ocupa o lugar do outro)
+      var ord = irs.slice().sort(function (a, b) { return a.lat - b.lat; });
+      for (var k = 1; k < ord.length; k++) ord[k].lat = Math.max(ord[k].lat, ord[k - 1].lat + BARRA_IR_GAP);
+      var sobra = ord[ord.length - 1].lat - BARRA_IR_LAT;
+      if (sobra > 0) ord.forEach(function (s) { s.lat -= sobra; });
+      if (ord[0].lat < -BARRA_IR_LAT) {
+        var passo = ord.length > 1 ? (2 * BARRA_IR_LAT) / (ord.length - 1) : 0;
+        ord.forEach(function (s, k2) { s.lat = -BARRA_IR_LAT + k2 * passo; });
+      }
+      irs.forEach(function (s) { s.lat = r1(s.lat); });
+    }
+    list.forEach(function (s) { if (ehDist(s)) encaixarDistNaBorda(s); });
+    return list;
+  }
 
   function contarSensores(list) {
     var c = { ir: 0, dist: 0, outros: 0, total: 0 };
@@ -540,11 +631,12 @@
     var temD = ds.some(function (d) { return (Number(d.angleDeg) || 0) > 10; });
     var p;
     if (!temC) p = { fwd: 24, lat: 0, angleDeg: 0 };
-    else if (!temE) p = { fwd: 18, lat: -14, angleDeg: -diag };
-    else if (!temD) p = { fwd: 18, lat: 14, angleDeg: diag };
+    else if (!temE) p = { fwd: 24, lat: -16, angleDeg: -diag };
+    else if (!temD) p = { fwd: 24, lat: 16, angleDeg: diag };
     else {
       var lado = (rnd ? rnd() : 0.5) < 0.5 ? -1 : 1;
-      p = { fwd: 20, lat: lado * 10, angleDeg: lado * Math.round(20 + (rnd ? rnd() : 0.5) * 60) };
+      var angN = Math.round(20 + (rnd ? rnd() : 0.5) * 60);
+      p = { fwd: 24, lat: lado * (angN > 30 ? 16 : 10), angleDeg: lado * angN };
     }
     list.push({ typeId: 'hcsr04', pin: pin, mode: 'pulse', fwd: p.fwd, lat: p.lat, angleDeg: p.angleDeg });
     return true;
@@ -609,7 +701,7 @@
     else if (op === '-ir') removerDaFamilia(out, ehIR, Math.random);
     else if (op === '+us') adicionarDist(out, cp, preset, Math.random);
     else removerDaFamilia(out, ehDist, Math.random);
-    return out;
+    return encaixarNoChassi(out);
   }
 
   // Resumo legível da mudança de sensores (ex.: "3→5 sensores (+2 IR)").
@@ -631,6 +723,12 @@
     var txt = '';
     if (partes.length) txt = a.total + '→' + b.total + ' sensores (' + partes.join(', ') + ')';
     if (movidos) txt += (txt ? ' · ' : '') + movidos + ' movido' + (movidos > 1 ? 's' : '');
+    var supA = suporteCm(base), supB = suporteCm(novo);
+    if (supA !== supB) {
+      var tSup = !supA ? ('+ suporte frontal ' + String(supB).replace('.', ',') + ' cm')
+        : (!supB ? '− suporte frontal' : ('suporte frontal ' + String(supA).replace('.', ',') + '→' + String(supB).replace('.', ',') + ' cm'));
+      txt += (txt ? ' · ' : '') + tSup;
+    }
     return {
       mudou: Boolean(txt),
       txt: txt,
@@ -669,8 +767,8 @@
         var hasRight = distSensors.some(function (s) { return (s.angleDeg || 0) > 10; });
         var diagAng = preset === 'slalom' ? 42 : 66;
         if (!hasCenter) pushDist({ fwd: 24, lat: 0, angleDeg: 0 });
-        if (!hasLeft) pushDist({ fwd: 18, lat: -14, angleDeg: -diagAng });
-        if (!hasRight) pushDist({ fwd: 18, lat: 14, angleDeg: diagAng });
+        if (!hasLeft) pushDist({ fwd: 24, lat: -16, angleDeg: -diagAng });
+        if (!hasRight) pushDist({ fwd: 24, lat: 16, angleDeg: diagAng });
       }
     } else if ((hasObs || preset === 'sumo') && !distSensors.length) {
       pushDist({ fwd: 24, lat: 0, angleDeg: 0 });
@@ -1483,6 +1581,8 @@
       if (allowCount) eliteSensorsSpec = ajustarOrcamento(optsF.eliteSensors, orc, cp, preset); // o elite evoluído não volta ao mínimo do modelo
       else if (allowHybrid) eliteSensorsSpec = ensureSensorSetForHybrid(cloneSensorSpecs(optsF.eliteSensors), preset, false, optsF.env);
       else eliteSensorsSpec = cloneSensorSpecs(optsF.eliteSensors);
+      // o elite veio de treino (talvez de uma versão sem a regra de montagem): também vai para o chassi
+      eliteSensorsSpec = encaixarNoChassi(eliteSensorsSpec);
     }
     var baseDriveId = (hwCfg && hwCfg.driveId) || '2wd-traseira';
     var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
@@ -1831,8 +1931,9 @@
     var vR = agent.rightPower * speedPx * (1 - biasFrac);
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
-    if (env && env.infinito && env.infinito.efeitoPiso) {
-      var efPiso = env.infinito.efeitoPiso(agent.x, agent.y);
+    var efPisoFn = env && ((env.infinito && env.infinito.efeitoPiso) || env.efeitoPiso);
+    if (efPisoFn) {
+      var efPiso = efPisoFn(agent.x, agent.y);
       v *= efPiso.multVel;
       omega += efPiso.desvioOmega;
     }
@@ -2496,6 +2597,19 @@
   // Sensores do código da IA: pinos que o código lê (detectMetadata) + os que ela listou em "sensores",
   // com as posições pedidas (sempre para sensores novos; para os existentes só se Posição estiver liberada).
   // Valida o orçamento (só com "Sensores" liberado).
+  // Sensores que a IA posicionou ou criou vão para a montagem real; os intocados ficam onde estavam.
+  // IR: se algum IR mudou, a barra inteira é alinhada.
+  function encaixarMexidos(list) {
+    var algumIr = list.some(function (s) { return s._mexido && ehIR(s); });
+    var irs = list.filter(ehIR);
+    if (algumIr && irs.length) encaixarNoChassi(irs);
+    list.forEach(function (s) {
+      if (s._mexido && ehDist(s)) encaixarDistNaBorda(s);
+      delete s._mexido;
+    });
+    return list;
+  }
+
   function montarHwDaIa(res, hwBase, fr, orc, cp) {
     var base = cloneSensorSpecs((hwBase && hwBase.sensors) || []);
     var info = { violacoes: [], hw: { driveId: (hwBase && hwBase.driveId) || '2wd-traseira', sensors: base } };
@@ -2515,13 +2629,14 @@
       var a = Number(it.angulo !== undefined ? it.angulo : it.angleDeg);
       if (isFinite(f)) s.fwd = Math.round(clamp(f, 10, 32) * 10) / 10;
       if (isFinite(l)) s.lat = Math.round(clamp(l, -LAT_MAX_SENSOR, LAT_MAX_SENSOR) * 10) / 10;
-      if (ehDist(s) && isFinite(a)) s.angleDeg = Math.round(clamp(a, -80, 80));
+      if (ehDist(s) && isFinite(a)) s.angleDeg = Math.round(clamp(a, -180, 180));
+      s._mexido = true;
       return s;
     }
     var porPino = {};
     base.forEach(function (s) { porPino[s.pin] = s; });
     if (!fr.addSensors) {
-      info.hw.sensors = base.map(function (s) { return posicionar(s, pedido[s.pin], false); });
+      info.hw.sensors = encaixarMexidos(base.map(function (s) { return posicionar(s, pedido[s.pin], false); }));
       return info;
     }
     var meta = global.RoboStormTranspiler.detectMetadata ? global.RoboStormTranspiler.detectMetadata((res && res.codigo_ino) || '') : null;
@@ -2544,6 +2659,7 @@
       return posicionar(s, it, !ex);
     });
     if (!out.length) out = base; // nenhuma leitura detectável: mantém o hardware de partida
+    out = encaixarMexidos(out);
     info.hw.sensors = out;
     if (orc) {
       var c = contarSensores(out);
@@ -2706,7 +2822,7 @@
       '- Evite delay() dentro de setup() e mantenha o código .ino direto (até ~120 linhas, comentários curtos) para caber no JSON sem truncar. Declare os números ajustáveis como variáveis globais `int nome = valor;` no topo: eles serão otimizados automaticamente depois.',
       '- Pinos ativos neste robô: ' + sensorDesc + '. Tração: ' + (hw.driveId || '2wd-traseira') + '.',
       pedeSensores
-        ? '- CAMPO "sensores": liste TODOS os sensores que o código lê, com pino, tipo (tcrt5000 | hcsr04), fwd (à frente do centro do robô, 10 a 32), lat (lado: negativo = esquerda, positivo = direita, −26 a 26) e angulo (só ultrassom, em graus; positivo = para a direita). Sensores que o código não lê saem do robô.'
+        ? '- CAMPO "sensores": liste TODOS os sensores que o código lê, com pino, tipo (tcrt5000 | hcsr04), fwd (à frente do centro do robô), lat (lado: negativo = esquerda, positivo = direita) e angulo (só ultrassom, em graus; positivo = para a direita). MONTAGEM REAL: o chassi vai de fwd −16 a 18 e lat −15 a 15, com para-choque até fwd 24 e lat ±18. IR de linha ficam numa barra frontal, todos no mesmo fwd (18 a 24 = sobre o para-choque; 24 a 32 exige um SUPORTE FRONTAL, peça extra de até 4 cm que será listada) e lat −20 a 20. Ultrassom fica na borda apontando para fora: frente (fwd 24, ângulo −30 a 30, nas quinas |lat| ≥ 12 até ±90), laterais do para-choque (lat ±18, fwd 18 a 24) ou traseira (fwd −16, ângulo ±150 a 180). Posições fora disso são encaixadas no ponto válido mais perto. Sensores que o código não lê saem do robô.'
         : '',
       ctxInfo.compileError ? ('\nERRO DE COMPILAÇÃO ATUAL (corrija primeiro):\n' + ctxInfo.compileError) : '',
       ctxInfo.feedback
@@ -3212,6 +3328,8 @@
         seed: info.seed,
         waypoints: info.waypoints,
         goal: info.goal,
+        infExtras: info.infExtras || null,
+        efeitoPiso: info.efeitoPiso || null,
         rewardCfg: rwCfg,
         sampleFloor: function (x, y) { return sim.sampleFloorLuminance(x, y); },
         raycast: function (x, y, th, maxCm) { return sim.raycastDistanceCm(x, y, th, maxCm, -1); }
@@ -3583,6 +3701,7 @@
         }
         if (fr.drive && res.bestDriveId) state.bestDriveId = res.bestDriveId;
         state.otimHw = hwOtimDe(hwStats.hwCfg, fr, res.bestSensors, res.bestDriveId);
+        previaXray();
         if (isHybridMode && res.bestGenome && res.bestCode) {
           state.bestGenome = res.bestGenome;
           state.bestAiCode = res.bestCode;
@@ -3650,6 +3769,13 @@
       }
       if (isInf && sim.setFocoCamera) {
         sim.setFocoCamera((leaderCam || best).x);
+      }
+      // Raio-X ao vivo: sensores do líder do enxame × Manual (no máximo ~3 vezes por segundo).
+      var agoraPv = Date.now();
+      if (agoraPv - previaUlt > 330) {
+        previaUlt = agoraPv;
+        var lid = (isInf && leaderCam) ? leaderCam : best;
+        if (lid && lid.sensors) previaXray(lid.sensors, 'LÍDER');
       }
 
       var curPreset = info ? info.preset : '';
@@ -3984,6 +4110,7 @@
               state.bestDriveId = bestAg.driveId;
             }
             state.otimHw = hwOtimDe(hwStats.hwCfg, frStag, bestAg.sensors, bestAg.driveId);
+            previaXray();
             if (isHybridGen && bestAg.isHybrid && bestAg.genome) {
               state.bestGenome = Object.assign({}, bestAg.genome);
               var genCode = compileHybridPolicyToArduino(
@@ -5075,6 +5202,40 @@
       if (hooks.syncMultiRobotUI) hooks.syncMultiRobotUI();
     }
 
+    // Raio-X: com outra versão aplicada, mostra os sensores do Manual (antes) tracejados sob os da versão (depois).
+    // Ao vivo no treino: campeão atual (sensores) × Manual no Raio-X; some sozinho quando o treino para.
+    var previaTimer = 0;
+    function treinoRodando() { return Boolean(state.liveMode || state.turboAtivo || activeAiAbort); }
+    var previaUlt = 0;
+    function previaXray(sensores, quem) {
+      if (!sim.setXrayPrevia) return;
+      var lista = sensores || (state.otimHw && state.otimHw.sensors);
+      if (!lista) return;
+      var ia = state.trainFrom === 'aprimorado';
+      sim.setXrayPrevia({
+        antes: hwDoManual().sensors || [],
+        depois: lista,
+        rotulo: 'Manual',
+        titulo: 'AO VIVO · ' + (quem || 'CAMPEÃO') + ' · ' + (ia ? 'IA · ' : '') + 'GEN ' + Math.max(1, state.generation - (quem ? 0 : 1))
+      });
+      if (!previaTimer) {
+        previaTimer = setInterval(function () {
+          if (treinoRodando()) { if (sim._drawXray) sim._drawXray(); return; }
+          clearInterval(previaTimer);
+          previaTimer = 0;
+          sim.setXrayPrevia(null);
+        }, 600);
+      }
+    }
+
+    function marcarAntesDepois(alvo, ver) {
+      if (!sim.setXrayComparacao) return;
+      var antes = hwDoManual().sensors || [];
+      var depois = (sim.getHardwareConfig(alvo) || {}).sensors || [];
+      if (ver === 'manual' || !sensoresDiferentes(antes, depois)) sim.setXrayComparacao(alvo, null);
+      else sim.setXrayComparacao(alvo, antes, 'Manual');
+    }
+
     function applyBestCodeToTargetRobot(autoSelectTarget) {
       syncSourceCodeIfNeeded();
       var alvo = state.targetRobot === 0 ? 0 : 1;
@@ -5083,6 +5244,7 @@
       if (!aiCode) return;
       if (alvo === 0) state.lastAppliedR1Code = aiCode;
       aplicarCodigoHw(alvo, aiCode, hwDoOtimizado(hwDoManual()), autoSelectTarget);
+      marcarAntesDepois(alvo, 'otimizado');
     }
 
     function loadAiIntoRobot2(ver) {
@@ -5276,6 +5438,7 @@
       var hwV = (ver === 'aprimorado' && state.apiVer && state.apiVer.hw) ? state.apiVer.hw : hwDoManual();
       if (alvo === 0) state.lastAppliedR1Code = ver === 'manual' ? '' : code;
       aplicarCodigoHw(alvo, code, hwV, autoSelectTarget);
+      marcarAntesDepois(alvo, ver);
     }
 
     function verR(i) {
@@ -5935,6 +6098,11 @@
     extractJsonFromGeminiText: extractJsonFromGeminiText,
     // Peças do kernel expostas para testes automatizados.
     _kernel: {
+      encaixarNoChassi: encaixarNoChassi,
+      suporteCm: suporteCm,
+      resumoSensores: resumoSensores,
+      mutateSensorSpecs: mutateSensorSpecs,
+      montarHwDaIa: montarHwDaIa,
       episodiosPara: episodiosPara,
       poseDoEpisodio: poseDoEpisodio,
       novoAgente: novoAgente,
