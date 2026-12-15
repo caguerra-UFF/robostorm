@@ -16,19 +16,28 @@
   // ==================== 0. CATÁLOGOS DE HARDWARE & ENERGIA ====================
 
   var SENSORS_LIST = [
-    { id: 'tcrt5000', nome: 'IR TCRT5000 (Linha/Borda)', curto: 'IR', ma: 15, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#0EA5E9', img: 'assets/img/sensores/tcrt5000.jpg', desc: 'Seguidor de linha/borda IR · 2–15 mm' },
-    { id: 'qtr1a', nome: 'IR QTR-1A Alta Resp.', curto: 'QTR', ma: 17, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#38BDF8', img: 'assets/img/sensores/qtr1a.jpg', desc: 'IR analógico compacto de alta resposta' },
-    { id: 'hcsr04', nome: 'Ultrassom HC-SR04', curto: 'US', ma: 15, kind: 'dist', maxCm: 165, coneRad: 0.22, modes: ['pulse', 'analog', 'digital'], defaultMode: 'pulse', hasAngle: true, color: '#22D3EE', img: 'assets/img/sensores/hcsr04.jpg', desc: 'Ultrassom 2 olhos · alcance 2–165 cm' },
-    { id: 'vl53l0x', nome: 'Laser ToF VL53L0X', curto: 'ToF', ma: 19, kind: 'dist', maxCm: 200, coneRad: 0.06, modes: ['analog', 'digital', 'pulse'], defaultMode: 'analog', hasAngle: true, color: '#A855F7', img: 'assets/img/sensores/vl53l0x.jpg', desc: 'Laser Time-of-Flight · feixe fino até 200 cm' },
-    { id: 'e18d80', nome: 'IR Obstáculo E18-D80NK', curto: 'OBS', ma: 25, kind: 'prox', triggerCm: 35, coneRad: 0.10, modes: ['digital', 'analog'], defaultMode: 'digital', hasAngle: true, color: '#F59E0B', img: 'assets/img/sensores/e18d80.jpg', desc: 'Tubo IR ajustável p/ obstáculos · até 35 cm' },
-    { id: 'bumper', nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981', img: 'assets/img/sensores/bumper.jpg', desc: 'Chave mecânica com haste de contato' }
+    { id: 'tcrt5000', estoque: true, nome: 'IR TCRT5000 (Linha/Borda)', curto: 'IR', ma: 15, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#0EA5E9', img: 'assets/img/sensores/tcrt5000.jpg', desc: 'Seguidor de linha/borda IR · 2–15 mm' },
+    { id: 'qtr1a', estoque: false, nome: 'IR QTR-1A Alta Resp.', curto: 'QTR', ma: 17, kind: 'ir', modes: ['analog', 'digital'], defaultMode: 'analog', hasAngle: false, color: '#38BDF8', img: 'assets/img/sensores/qtr1a.jpg', desc: 'IR analógico compacto de alta resposta' },
+    { id: 'hcsr04', estoque: true, nome: 'Ultrassom HC-SR04', curto: 'US', ma: 15, kind: 'dist', maxCm: 400, minCm: 2, coneRad: 0.268, modes: ['pulse', 'analog', 'digital'], defaultMode: 'pulse', hasAngle: true, color: '#22D3EE', img: 'assets/img/sensores/hcsr04.jpg', desc: 'Ultrassom 2 olhos · 2–400 cm · cone 30°',
+      // feixe: cone de 30° (datasheet "measuring angle 30°", "effectual angle <15°"); eco especular (som ricocheteia em parede inclinada)
+      feixe: { raios: 11, meiaPotGraus: 10, alcanceRefCm: 360, reflexao: 'especular', ruidoCm: 0.3, ruidoRel: 0.01, semEcoUs: 38000 } },
+    { id: 'vl53l0x', estoque: false, nome: 'Laser ToF VL53L0X', curto: 'ToF', ma: 19, kind: 'dist', maxCm: 200, minCm: 3, coneRad: 0.222, modes: ['analog', 'digital', 'pulse'], defaultMode: 'analog', hasAngle: true, color: '#A855F7', img: 'assets/img/sensores/vl53l0x.jpg', desc: 'Laser Time-of-Flight · 3–200 cm · campo de visão 25°',
+      // feixe: FoV 25° (datasheet ST); luz infravermelha reflete difusa; erro ~3%
+      feixe: { raios: 9, meiaPotGraus: 8, alcanceRefCm: 200, reflexao: 'difusa', ruidoCm: 0.5, ruidoRel: 0.03, semEcoUs: 0 } },
+    { id: 'gp2y0a21', estoque: false, nome: 'IR Distância Sharp GP2Y0A21', curto: 'SHP', ma: 30, kind: 'dist', maxCm: 80, minCm: 10, coneRad: 0.09, modes: ['analog'], defaultMode: 'analog', hasAngle: true, color: '#F472B6', img: '', desc: 'IR analógico por triangulação · 10–80 cm · tensão sobe quando o alvo chega perto',
+      // datasheet Sharp: ~2,3 V a 10 cm, ~0,4 V a 80 cm, pico ~3 V perto de 7 cm e queda abaixo disso; feixe estreito
+      curva: 'sharp', feixe: { raios: 5, meiaPotGraus: 3, alcanceRefCm: 90, reflexao: 'difusa', ruidoCm: 0.5, ruidoRel: 0.02, semEcoUs: 0 } },
+    { id: 'e18d80', estoque: false, nome: 'IR Obstáculo E18-D80NK', curto: 'OBS', ma: 25, kind: 'prox', triggerCm: 35, coneRad: 0.087, modes: ['digital', 'analog'], defaultMode: 'digital', hasAngle: true, color: '#F59E0B', img: 'assets/img/sensores/e18d80.jpg', desc: 'Tubo IR ajustável p/ obstáculos · até 35 cm (alvo claro e grande)',
+      // feixe estreito com lente (±5°); dispara pela luz refletida: objeto pequeno só dispara mais perto
+      feixe: { raios: 5, meiaPotGraus: 3, alcanceRefCm: 40, reflexao: 'difusa', ruidoCm: 0, ruidoRel: 0.03 } },
+    { id: 'bumper', estoque: true, nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981', img: 'assets/img/sensores/bumper.jpg', desc: 'Chave mecânica com haste de contato' }
   ];
 
   var MOTORS_LIST = [
-    { id: 'tt200', nome: 'TT Amarelo 1:48 (200 RPM · 160mA)', speedPx: 142, pushForce: 1.0, stallMa: 160, idleMa: 15 },
-    { id: 'n20_1000', nome: 'N20 Metal (1000 RPM · 240mA)', speedPx: 215, pushForce: 0.85, stallMa: 240, idleMa: 20 },
-    { id: 'jga25_sumo', nome: 'JGA25 Alto Torque (Sumô · 650mA)', speedPx: 165, pushForce: 2.4, stallMa: 650, idleMa: 35 },
-    { id: 'coreless_pro', nome: 'Coreless Turbo (1500 RPM · 420mA)', speedPx: 255, pushForce: 1.25, stallMa: 420, idleMa: 25 }
+    { id: 'tt200', nome: 'TT Amarelo 1:48 (200 RPM · 160mA)', speedPx: 142, pushForce: 1.0, stallMa: 160, idleMa: 15, tauS: 0.10 },
+    { id: 'n20_1000', nome: 'N20 Metal (1000 RPM · 240mA)', speedPx: 215, pushForce: 0.85, stallMa: 240, idleMa: 20, tauS: 0.06 },
+    { id: 'jga25_sumo', nome: 'JGA25 Alto Torque (Sumô · 650mA)', speedPx: 165, pushForce: 2.4, stallMa: 650, idleMa: 35, tauS: 0.15 },
+    { id: 'coreless_pro', nome: 'Coreless Turbo (1500 RPM · 420mA)', speedPx: 255, pushForce: 1.25, stallMa: 420, idleMa: 25, tauS: 0.05 }
   ];
 
   var DRIVES_LIST = [
@@ -526,6 +535,204 @@
     }).filter(Boolean).join(', ');
   }
 
+  // Compilação condicional simples: guarda só o ramo ativo de #if/#ifdef/#ifndef/#elif/#else.
+  // Macros conhecidas: as do próprio código (#define) e nenhuma da placa (CONFIG_*, ESP32...).
+  function preprocessar(code) {
+    var linhas = code.split('\n');
+    var def = {};
+    var pilha = []; // { ativo, jaFoi, pai }
+    function ativoAgora() { return pilha.every(function (p) { return p.ativo; }); }
+    function avaliar(expr) {
+      var e = expr.replace(/\/\/.*$/, '').trim();
+      e = e.replace(/defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g, function (_, a, b) { return def.hasOwnProperty(a || b) ? '1' : '0'; });
+      e = e.replace(/[A-Za-z_]\w*/g, function (n) {
+        if (!def.hasOwnProperty(n)) return '0';
+        var v = String(def[n]).trim();
+        return /^-?\d+$/.test(v) ? v : (v === '' ? '1' : '1');
+      });
+      if (!/^[\d\s()!&|<>=+\-*\/%]*$/.test(e)) return true;
+      try { return Boolean(new Function('return (' + (e || '0') + ');')()); } catch (err) { return true; }
+    }
+    var out = [];
+    for (var i = 0; i < linhas.length; i++) {
+      var l = linhas[i];
+      var m = /^[ \t]*#\s*(\w+)\s*(.*)$/.exec(l);
+      if (!m) { out.push(ativoAgora() ? l : ''); continue; }
+      var dir = m[1], resto = m[2];
+      if (dir === 'ifdef' || dir === 'ifndef' || dir === 'if') {
+        var pai = ativoAgora();
+        var c = dir === 'if' ? avaliar(resto) : (def.hasOwnProperty(resto.trim().split(/\s/)[0]) === (dir === 'ifdef'));
+        pilha.push({ ativo: pai && c, jaFoi: c, pai: pai });
+        out.push('');
+      } else if (dir === 'elif') {
+        var topo = pilha[pilha.length - 1];
+        if (topo) { var c2 = !topo.jaFoi && avaliar(resto); topo.ativo = topo.pai && c2; topo.jaFoi = topo.jaFoi || c2; }
+        out.push('');
+      } else if (dir === 'else') {
+        var t2 = pilha[pilha.length - 1];
+        if (t2) { t2.ativo = t2.pai && !t2.jaFoi; t2.jaFoi = true; }
+        out.push('');
+      } else if (dir === 'endif') {
+        pilha.pop();
+        out.push('');
+      } else if (!ativoAgora()) {
+        out.push('');
+      } else if (dir === 'define') {
+        var dm = /^(\w+)(?:\s+(.*))?$/.exec(resto);
+        if (dm) def[dm[1]] = dm[2] === undefined ? '' : dm[2];
+        out.push(l);
+      } else if (dir === 'undef') {
+        delete def[resto.trim()];
+        out.push('');
+      } else if (dir === 'error' || dir === 'warning' || dir === 'line') {
+        out.push('');
+      } else {
+        out.push(l);
+      }
+    }
+    return out.join('\n');
+  }
+
+  // enum { A, B = 5, C } -> constantes; "Tipo var" de um enum vira variável comum.
+  function converterEnums(code) {
+    var tipos = [];
+    code = code.replace(/\b(typedef\s+)?enum\s+(?:class\s+)?(\w+)?\s*(?::\s*\w+\s*)?\{([^}]*)\}\s*(\w+)?\s*;/g, function (_, td, nome, itens, alias) {
+      if (nome) tipos.push(nome);
+      if (alias) tipos.push(alias);
+      var v = -1;
+      var defs = itens.split(',').map(function (it) { return it.trim(); }).filter(Boolean).map(function (it) {
+        var mm = /^(\w+)\s*(?:=\s*(.+))?$/.exec(it);
+        if (!mm) return null;
+        if (mm[2] !== undefined) { var n = Number(mm[2]); v = isFinite(n) ? n : v + 1; } else v++;
+        return mm[1] + ' = ' + (mm[2] !== undefined && !isFinite(Number(mm[2])) ? mm[2] : v);
+      }).filter(Boolean);
+      return defs.length ? 'const ' + defs.join(', ') + ';' : '';
+    });
+    tipos.forEach(function (t) {
+      code = code.replace(new RegExp('(^|[^\\w.])(?:const\\s+)?' + t + '\\s+(?=[A-Za-z_]\\w*\\s*[=;,)])', 'g'), '$1int ');
+      code = code.replace(new RegExp('(^|[\\n;{}])([ \\t]*)' + t + '(\\s+[A-Za-z_]\\w*\\s*\\()', 'g'), '$1$2int$3');
+    });
+    return code;
+  }
+
+  // ---------- Aritmética inteira do C ----------
+  // O Arduino corta as casas decimais ao guardar num int (int e = 7 / 2 -> 3; return tempo / 58 -> cm inteiro).
+  // Sem isso o simulador calcularia 3.5 e o código se comportaria diferente do robô real.
+  function paraInteiroC(v) {
+    var n = Number(v);
+    return n < 0 ? Math.ceil(n) : Math.floor(n);
+  }
+
+  var TIPOS_INT_RE = '(?:unsigned\\s+)?(?:int|long|byte|short|word|uint8_t|uint16_t|int16_t|uint32_t|int32_t|size_t)';
+  var TIPOS_FLOAT_RE = '(?:float|double)';
+
+  // Fim da expressão que começa em i: para no ';', na ',' ou no ')' de fora.
+  function fimExpressao(code, i) {
+    var prof = 0;
+    for (; i < code.length; i++) {
+      var ch = code[i];
+      if (ch === '(' || ch === '[' || ch === '{') prof++;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (prof === 0) return i; prof--; }
+      else if ((ch === ';' || ch === ',') && prof === 0) return i;
+    }
+    return i;
+  }
+
+  // Nomes declarados com um tipo (inclui "int a = 1, b = 2;" e parâmetros).
+  function nomesDoTipo(code, tipoRe) {
+    var nomes = {};
+    var re = new RegExp('(^|[^\\w.])' + tipoRe + '\\s+(?=[A-Za-z_])', 'g');
+    var m;
+    while ((m = re.exec(code)) !== null) {
+      var i = m.index + m[0].length;
+      while (true) {
+        var mm = /^\s*\**\s*([A-Za-z_]\w*)/.exec(code.slice(i, i + 80));
+        if (!mm || /^(?:int|long|float|double|unsigned|char|bool|byte|short|void|const)$/.test(mm[1])) break;
+        var depois = code.slice(i + mm[0].length).match(/^\s*(.)/);
+        if (depois && depois[1] === '(') break; // é função, não variável
+        nomes[mm[1]] = true;
+        var fim = fimExpressao(code, i + mm[0].length);
+        if (code[fim] !== ',') break;
+        // vírgula de "int a, b" (mesma declaração) ou de parâmetros "(int a, float b)": o próximo tem tipo?
+        if (new RegExp('^,\\s*' + '(?:const\\s+)?' + '(?:unsigned\\s+)?(?:void|int|float|double|bool|boolean|long|byte|char|short|String|uint8_t|uint16_t|int16_t|uint32_t|int32_t|size_t|word)\\b').test(code.slice(fim, fim + 40))) break;
+        i = fim + 1;
+      }
+    }
+    return nomes;
+  }
+
+  function aplicarInteirosC(code) {
+    // (int) x, (long)(a*b), (float) x
+    var operando = '([A-Za-z_]\\w*(?:\\s*\\[[^\\]]*\\])*(?:\\s*\\((?:[^()]|\\([^()]*\\))*\\))?|\\d+(?:\\.\\d+)?|\\((?:[^()]|\\([^()]*\\))*\\))';
+    code = code.replace(new RegExp('\\(\\s*' + TIPOS_INT_RE + '\\s*\\)\\s*' + operando, 'g'), '__hw.toInt($1)');
+    code = code.replace(new RegExp('\\(\\s*' + TIPOS_FLOAT_RE + '\\s*\\)\\s*' + operando, 'g'), 'Number($1)');
+
+    var ints = nomesDoTipo(code, TIPOS_INT_RE);
+    var floats = nomesDoTipo(code, TIPOS_FLOAT_RE);
+    var lista = Object.keys(ints).filter(function (n) { return !floats[n]; });
+
+    // funções que devolvem inteiro: "return expr;" vira "return __hw.toInt(expr);"
+    var fnIntRe = new RegExp('(^|[\\n;{}])[ \\t]*(?:static\\s+)?' + TIPOS_INT_RE + '\\s+([A-Za-z_]\\w*)\\s*\\([^)]*\\)\\s*\\{', 'g');
+    var trechos = [];
+    var m;
+    while ((m = fnIntRe.exec(code)) !== null) {
+      var ini = m.index + m[0].length;
+      var prof = 1, k = ini;
+      for (; k < code.length && prof > 0; k++) { if (code[k] === '{') prof++; else if (code[k] === '}') prof--; }
+      trechos.push([ini, k]);
+    }
+    for (var t = trechos.length - 1; t >= 0; t--) {
+      var corpo = code.slice(trechos[t][0], trechos[t][1]).replace(/\breturn\s+([^;]+);/g, 'return __hw.toInt($1);');
+      code = code.slice(0, trechos[t][0]) + corpo + code.slice(trechos[t][1]);
+    }
+
+    if (!lista.length) return code;
+    // atribuições a variáveis inteiras: x = e; x += e; v[i] = e; int x = e;
+    var re = new RegExp('(^|[^\\w.$])(' + lista.join('|') + ')((?:\\s*\\[[^\\]]*\\])*)\\s*([-+*/%]?)=(?!=)', 'g');
+    var out = '';
+    var pos = 0;
+    while ((m = re.exec(code)) !== null) {
+      var antes = code.slice(Math.max(0, m.index + m[1].length - 1), m.index + m[1].length);
+      if (/[<>!]/.test(antes)) continue;
+      var rIni = m.index + m[0].length;
+      var rFim = fimExpressao(code, rIni);
+      var rhs = code.slice(rIni, rFim);
+      if (/^\s*\{/.test(rhs) || !rhs.trim()) continue;
+      var alvo = m[2] + m[3];
+      var op = m[4];
+      var novo = op
+        ? m[1] + alvo + ' = __hw.toInt(' + alvo + ' ' + op + ' (' + rhs.trim() + '))'
+        : m[1] + alvo + ' = __hw.toInt(' + rhs.trim() + ')';
+      out += code.slice(pos, m.index) + novo;
+      pos = rFim;
+      re.lastIndex = rFim;
+    }
+    return out + code.slice(pos);
+  }
+
+  // nomes de bits dos registradores de timer (iom328p.h)
+  var BITS_AVR = {
+    CS00: 0, CS01: 1, CS02: 2, CS10: 0, CS11: 1, CS12: 2, CS20: 0, CS21: 1, CS22: 2,
+    WGM00: 0, WGM01: 1, WGM02: 3, WGM10: 0, WGM11: 1, WGM12: 3, WGM13: 4, WGM20: 0, WGM21: 1, WGM22: 3,
+    COM0A0: 6, COM0A1: 7, COM0B0: 4, COM0B1: 5, COM1A0: 6, COM1A1: 7, COM1B0: 4, COM1B1: 5,
+    COM2A0: 6, COM2A1: 7, COM2B0: 4, COM2B1: 5, TOIE0: 0, TOIE1: 0, TOIE2: 0, OCIE0A: 1, OCIE1A: 1, OCIE2A: 1
+  };
+
+  // O nome que o autor deu ao pino diz onde o sensor fica (IR_SENSOR_RIGHT, sensorEsquerdo, traseiro_dir…).
+  function ladoPeloNome(sym, off) {
+    var nm = String(sym || '');
+    if (!nm) return off;
+    var o = { fwd: off.fwd, lat: off.lat };
+    var dir = (/right|direit/i.test(nm) || /(^|_)dir(_|$|[A-Z0-9])/i.test(nm) || /[a-z]Dir([A-Z0-9_]|$)/.test(nm) || /[a-z0-9_]R$|(^|_)R(_|$)/.test(nm)) && !/esq|left/i.test(nm);
+    var esq = (/left|esquerd/i.test(nm) || /(^|_)esq(_|$|[A-Z0-9])/i.test(nm) || /[a-z]Esq([A-Z0-9_]|$)/.test(nm) || /[a-z0-9_]L$|(^|_)L(_|$)/.test(nm)) && !/direit|right/i.test(nm);
+    var cen = /(centr|center|meio|middle|mid|frente|front)/i.test(nm);
+    var tras = /(tras|traseir|back|rear)/i.test(nm);
+    var base = Math.abs(o.lat) || 12;
+    if (dir) o.lat = base; else if (esq) o.lat = -base; else if (cen) o.lat = 0;
+    if (tras) o.fwd = -Math.abs(o.fwd || 22);
+    return o;
+  }
+
   function transpileArduino(source) {
     var meta = detectMetadata(source);
     var masked = stripCommentsAndMaskStrings(source);
@@ -533,6 +740,7 @@
 
     code = code.replace(/\r\n?/g, '\n');
     code = code.replace(/^[ \t]*#\s*include[^\n]*/gm, '');
+    code = preprocessar(code);
 
     // Note: ignore #define D1..D8 ONLY when they collide with Arduino D-pin constants?
     // Wait: futebol_v2 only mentions D1=A0 inside /* block comment */, which is already stripped!
@@ -543,6 +751,19 @@
       return 'const ' + name + ' = ' + cleanVal + ';';
     });
     code = code.replace(/^[ \t]*#\s*(?:define|ifdef|ifndef|endif|if|else|elif|pragma)[^\n]*/gm, '');
+
+    // literais binários do Arduino (binary.h: B0 … B11111111) e a macro _BV(bit) do AVR
+    code = code.replace(/\bB([01]{1,8})\b/g, function (_, b) { return String(parseInt(b, 2)); });
+    code = code.replace(/\b_BV\s*\(/g, '__hw.bv(');
+    // registradores de timer do ATmega: viram campos de __hw.reg. Mudar o prescaler do Timer0 (TCCR0B)
+    // acelera ou freia millis()/delay(), exatamente como acontece no chip.
+    code = code.replace(/\b(TCCR[0-2][ABC]|OCR[0-2][AB]|TIMSK[0-2]|TCNT[0-2]|TIFR[0-2])\b/g, '__hw.reg.$1');
+
+    code = converterEnums(code);
+    // protótipos ("void ler(void);"): o JavaScript não precisa deles
+    code = code.replace(new RegExp('(^|[\\n;}])[ \\t]*(?:static\\s+)?' + C_TYPES_RE + '\\s*[*&]?\\s+[A-Za-z_]\\w*\\s*\\([^)=;{]*\\)\\s*;', 'g'), '$1');
+    code = code.replace(/\(\s*String\s*\)\s*([A-Za-z_]\w*(?:\s*\[[^\]]*\])*|\((?:[^()]|\([^()]*\))*\))/g, 'String($1)');
+    code = aplicarInteirosC(code);
 
     code = code.replace(/\bAF_DCMotor\s+([A-Za-z_]\w*)\s*\(\s*([^)]+)\s*\)\s*;/g, function (_, name, ch) {
       return 'const ' + name + ' = __hw.createAFMotor(' + ch.trim() + ', "' + name + '");';
@@ -610,11 +831,16 @@
 
     code = restoreStrings(code, masked.strings);
 
+    // nomes do Arduino que o próprio código redefine (ex.: #define FORWARD 1) ficam com a definição do código
+    var nomesHw = ['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'FORWARD', 'BACKWARD', 'BRAKE', 'RELEASE',
+      'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'LED_BUILTIN', 'PI',
+      'Serial', 'pinMode', 'digitalWrite', 'analogWrite', 'analogRead', 'digitalRead', 'pulseIn', 'tone', 'noTone',
+      'MOTOR12_64KHZ', 'MOTOR12_8KHZ', 'MOTOR12_2KHZ', 'MOTOR12_1KHZ', 'MOTOR34_64KHZ', 'MOTOR34_8KHZ', 'MOTOR34_1KHZ']
+      .concat(Object.keys(BITS_AVR)).concat([
+      'millis', 'micros', 'constrain', 'map', 'abs', 'min', 'max', 'sq', 'sqrt', 'pow', 'sin', 'cos', 'tan', 'random', 'randomSeed'])
+      .filter(function (n) { return !new RegExp('\\b(?:const|let|var|function)\\s+' + n + '\\b').test(code); });
     var runtimeHeader =
-      'const { HIGH, LOW, INPUT, OUTPUT, INPUT_PULLUP, FORWARD, BACKWARD, BRAKE, RELEASE, ' +
-      'A0, A1, A2, A3, A4, A5, A6, A7, LED_BUILTIN, PI, ' +
-      'Serial, pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, tone, noTone, ' +
-      'millis, micros, constrain, map, abs, min, max, sq, sqrt, pow, sin, cos, tan, random, randomSeed } = __hw;\n' +
+      'const { ' + nomesHw.join(', ') + ' } = __hw;\n' +
       (dPinDefs.length ? 'const ' + dPinDefs.join(', ') + ';\n' : '');
 
     var exportFooter =
@@ -672,6 +898,10 @@
   var XRAY_CX = 130;
   var XRAY_CY = 178;
   var XRAY_SCALE = 3.6;
+
+  // Futebol: cores das pontas do degradê do piso (luminância ~0,42 e ~0,06)
+  var PISO_FUTEBOL_CLARO = '#666d78';
+  var PISO_FUTEBOL_ESCURO = '#0d1118';
 
   function drawArenaPreset(ctx, preset) {
     ctx.save();
@@ -819,9 +1049,15 @@
       ctx.lineWidth = 32;
       ctx.strokeRect(16, 16, ARENA_W - 32, ARENA_H - 32);
     } else {
-      ctx.fillStyle = '#11151d';
+      // Piso em degradê: claro no gol AZUL (esquerda) e escuro no gol LARANJA (direita).
+      // O IR lê ~575 no lado claro e ~860 no escuro (borda branca ~150): o robô sabe para que lado ataca.
+      var piso = ctx.createLinearGradient(36, 0, ARENA_W - 36, 0);
+      piso.addColorStop(0, PISO_FUTEBOL_CLARO);
+      piso.addColorStop(1, PISO_FUTEBOL_ESCURO);
+      ctx.fillStyle = piso;
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-      ctx.strokeStyle = '#1b2332';
+      // linhas decorativas bem suaves: mexem pouco na leitura do IR sobre o degradê
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(ARENA_W / 2, 36);
@@ -845,11 +1081,15 @@
         ctx.beginPath(); ctx.moveTo(gl, gy0); ctx.lineTo(gl, gy0 + 160); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(ARENA_W - gl, gy0); ctx.lineTo(ARENA_W - gl, gy0 + 160); ctx.stroke();
       }
-      ctx.strokeStyle = '#2a3345';
+      // Linha do campo também na boca do gol (a bola passa; o robô vê a linha pelo IR e não entra no gol)
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(26, gy0, 10, 160);
+      ctx.fillRect(ARENA_W - 36, gy0, 10, 160);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
       ctx.lineWidth = 3;
       ctx.strokeRect(36, ARENA_H / 2 - 120, 90, 240);
       ctx.strokeRect(ARENA_W - 126, ARENA_H / 2 - 120, 90, 240);
-      ctx.fillStyle = '#2a3345';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
       ctx.beginPath(); ctx.arc(ARENA_W / 2, ARENA_H / 2, 5, 0, Math.PI * 2); ctx.fill();
     }
 
@@ -901,9 +1141,9 @@
     }
     if (preset === 'resgate') {
       return [
-        { x: 225, y: 105, w: 34, h: 34, movable: true, label: 'Obs' },
-        { x: 485, y: 475, w: 34, h: 34, movable: true, label: 'Obs' },
-        { x: 615, y: 295, w: 34, h: 34, movable: true, label: 'Obs' }
+        { x: 225, y: 105, w: 34, h: 34, movable: false, label: 'Obs' },
+        { x: 485, y: 475, w: 34, h: 34, movable: false, label: 'Obs' },
+        { x: 615, y: 295, w: 34, h: 34, movable: false, label: 'Obs' }
       ];
     }
     if (preset === 'labirinto') {
@@ -1273,7 +1513,7 @@
       if (Math.hypot(o.x - p1.x, o.y - p1.y) < 120 || Math.hypot(o.x - p2.x, o.y - p2.y) < 110) continue;
       if (wps.some(function (w) { return Math.hypot(o.x - w[0], o.y - w[1]) < 75; })) continue;
       if (obs.some(function (q) { return Math.hypot(o.x - q.x, o.y - q.y) < 150; })) continue;
-      obs.push({ x: Math.round(o.x), y: Math.round(o.y), w: 34, h: 34, movable: true, label: 'Obs' });
+      obs.push({ x: Math.round(o.x), y: Math.round(o.y), w: 34, h: 34, movable: false, label: 'Obs' });
     }
     return {
       waypoints: wps,
@@ -1339,7 +1579,7 @@
       var cj = 1 + Math.floor(rng() * (k - 1));
       var largura = paredes[cj].x - paredes[cj - 1].x - 24;
       if (largura >= 170) {
-        obs.push({ x: Math.round(centros[cj] + sortear(rng, -15, 15)), y: Math.round(meioY + (rng() < 0.5 ? -1 : 1) * sortear(rng, 70, 110)), w: 34, h: 34, movable: true, label: 'Obs' });
+        obs.push({ x: Math.round(centros[cj] + sortear(rng, -15, 15)), y: Math.round(meioY + (rng() < 0.5 ? -1 : 1) * sortear(rng, 70, 110)), w: 34, h: 34, movable: false, label: 'Obs' });
       }
     }
     var p1 = { x: centros[0], y: 485, theta: -Math.PI / 2 };
@@ -1420,7 +1660,7 @@
     var qtd = sortearInt(rng, 1, 3);
     for (var i = 0; i < qtd; i++) {
       var o = pontoLivre(100, [a, b].concat(obs), 120);
-      obs.push({ x: Math.round(o.x), y: Math.round(o.y), w: 34, h: 34, movable: true, label: 'Obs' });
+      obs.push({ x: Math.round(o.x), y: Math.round(o.y), w: 34, h: 34, movable: false, label: 'Obs' });
     }
     return {
       waypoints: null,
@@ -1452,7 +1692,32 @@
 
   // Raio de distância contra paredes da arena + lista de obstáculos (+ teste extra opcional).
   // lim (opcional): { x0, x1, y0, y1 } das paredes; sem ele, a arena 900×588. Pista infinita: x1 = Infinity.
-  function raycastObstaculos(startX, startY, rayTheta, maxCm, obstacles, extraHit, lim) {
+  // ---------- Altura (cm) ----------
+  // O simulador é visto de cima; cada sensor de distância tem uma altura e cada objeto um topo.
+  // O raio só bate no objeto se o sensor estiver ABAIXO do topo dele (paredes da sala: sempre).
+  var ALTURA_PADRAO_SENSOR = 4;   // cm: vê bola, robôs, cones e paredes (comportamento de antes)
+  var ALTURA_BOLA = 7;
+  var ALTURA_ROBO = 10;            // outro robô do aluno
+  var ALTURA_NPC_FUTEBOL = 12;
+  var ALTURA_NPC_SUMO = 6;         // robô de sumô é baixo (cunha)
+  var ALTURA_POR_ROTULO = { Parede: 25, Cone: 12, Obs: 10, Bloco: 10, Rival: 6 };
+  // mínimo físico: os transdutores do HC-SR04 têm 16 mm, o centro fica a ~2 cm do chão no mínimo
+  var ALTURA_SENSOR_MIN = 2, ALTURA_SENSOR_MAX = 20;
+  function alturaSensorCm(s) {
+    if (!s) return ALTURA_PADRAO_SENSOR;
+    if (typeof s.alturaCm === 'number' && isFinite(s.alturaCm)) return clamp(s.alturaCm, ALTURA_SENSOR_MIN, ALTURA_SENSOR_MAX);
+    if (s.altura === 'alto') return 10;
+    return ALTURA_PADRAO_SENSOR;
+  }
+  function alturaObstaculoCm(ob) {
+    if (typeof ob.alturaCm === 'number') return ob.alturaCm;
+    var a = ALTURA_POR_ROTULO[ob.label];
+    return a === undefined ? 10 : a;
+  }
+  // hCm indefinido = enxerga tudo (usado por quem não tem altura, ex.: carrinhos do simulador)
+  function passaPorCima(hCm, topoCm) { return typeof hCm === 'number' && hCm >= topoCm; }
+
+  function raycastObstaculos(startX, startY, rayTheta, maxCm, obstacles, extraHit, lim, hCm) {
     var cos = Math.cos(rayTheta);
     var sin = Math.sin(rayTheta);
     var maxDistPx = (maxCm || 165) / 0.45;
@@ -1466,9 +1731,9 @@
       var hit = false;
       for (var i = 0; i < obstacles.length; i++) {
         var ob = obstacles[i];
-        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) { hit = true; break; }
+        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5 && !passaPorCima(hCm, alturaObstaculoCm(ob))) { hit = true; break; }
       }
-      if (!hit && extraHit && extraHit(rx, ry)) hit = true;
+      if (!hit && extraHit && extraHit(rx, ry, hCm)) hit = true;
       if (hit) { hitDistPx = d; break; }
     }
     return Math.max(2, Math.round(hitDistPx * 0.45));
@@ -1508,7 +1773,7 @@
         var off = (iy * ARENA_W + ix) * 4;
         return (0.299 * pix[off] + 0.587 * pix[off + 1] + 0.114 * pix[off + 2]) / 255;
       },
-      raycast: function (x, y, th, maxCm) { return raycastObstaculos(x, y, th, maxCm, obs, null); }
+      raycast: function (x, y, th, maxCm, hCm) { return raycastObstaculos(x, y, th, maxCm, obs, null, null, hCm); }
     };
     cacheAmbientes.push({ chave: chave, amb: amb });
     if (cacheAmbientes.length > 12) cacheAmbientes.shift();
@@ -2531,9 +2796,9 @@
       var i1 = buscaPrimeiro(obstX, x1 + 40);
       return obst.slice(i0, i1);
     };
-    m.raycast = function (x, y, th, maxCm, extraHit) {
+    m.raycast = function (x, y, th, maxCm, extraHit, hCm) {
       var alcance = (maxCm || 165) / 0.45 + 20;
-      return raycastObstaculos(x, y, th, maxCm, m.obstaculosEntre(x - alcance, x + alcance), extraHit || null, LIM_MUNDO);
+      return raycastObstaculos(x, y, th, maxCm, m.obstaculosEntre(x - alcance, x + alcance), extraHit || null, LIM_MUNDO, hCm);
     };
     m.pose = function (idx, two) {
       if (linha) return idx === 1 ? { x: 58, y: ARENA_H / 2, theta: 0 } : { x: 110, y: ARENA_H / 2, theta: 0 };
@@ -2731,7 +2996,7 @@
       limites: LIM_MUNDO_ROBO,
       limitesToque: LIM_MUNDO,
       sampleFloor: m.lum,
-      raycast: function (x, y, th, maxCm) { return m.raycast(x, y, th, maxCm, null); }
+      raycast: function (x, y, th, maxCm, hCm) { return m.raycast(x, y, th, maxCm, null, hCm); }
     };
   }
 
@@ -2783,7 +3048,7 @@
       irEntries.forEach(function (d, idx) {
         var aMatch = /^A([0-7])$/.exec(d.pin);
         var savedOff = aMatch && legacyOffsets ? legacyOffsets[Number(aMatch[1])] : null;
-        var defOff = defaultLayoutOffset(idx, irEntries.length, 'linha');
+        var defOff = ladoPeloNome(d.sym, defaultLayoutOffset(idx, irEntries.length, 'linha'));
         list.push({
           uid: nextUid(),
           typeId: d.typeId,
@@ -2882,6 +3147,7 @@
       fwd: typeof s.fwd === 'number' ? clamp(s.fwd, -28, 32) : 22,
       lat: typeof s.lat === 'number' ? clamp(s.lat, -28, 28) : 0,
       angleDeg: typeof s.angleDeg === 'number' ? s.angleDeg : 0,
+      alturaCm: (spec.kind === 'dist' || spec.kind === 'prox') ? Math.round(alturaSensorCm(s)) : undefined, // cm do chão
       lastAnalog: 900,
       lastDigital: 0,
       lastCm: 120,
@@ -2980,6 +3246,69 @@
   // Usado pela arena (_evaluateSensor) e pelo kernel de treino da IA (robo-ai-lab.js),
   // para que o robô veja o mesmo mundo no treino e na arena.
   // fonte: { lum(x,y), dist(x,y,theta,maxCm), obstaculos[], toqueExtra(x,y)?, rand()?, ruido? (0..1, só treino) }
+  // ---------- Feixe dos sensores de distância (ultrassom, laser, IR de obstáculo) ----------
+  // Vários raios dentro do cone. Cada raio que acerta algo devolve um "eco" com força
+  //   peso do raio no cone (mais forte no centro) × reflexão da superfície ÷ distância²
+  // A reflexão vem da inclinação da superfície, medida pelos raios vizinhos que batem na mesma face:
+  //   som (especular): cos^8 do ângulo de incidência — parede muito inclinada manda o eco para longe;
+  //   luz (difusa): cos do ângulo.
+  // O sensor responde com o PRIMEIRO eco (somado numa janela de 3,4 cm, o comprimento do pulso)
+  // cuja força passa do limiar. Limiar = parede lisa, de frente, ocupando o cone inteiro, em alcanceRefCm.
+  // Assim um objeto pequeno (bola) só aparece mais perto, e eco fraco tem mais ruído e às vezes falha.
+  function medirFeixe(s, spec, wp, fonte, rand, maxCm) {
+    var F = spec.feixe || { raios: 1, meiaPotGraus: 5, alcanceRefCm: maxCm, reflexao: 'difusa', ruidoCm: 0, ruidoRel: 0 };
+    var n = Math.max(1, F.raios | 0);
+    var meio = Math.atan(spec.coneRad || 0.1);
+    var meiaPot = (F.meiaPotGraus || 7.5) * Math.PI / 180;
+    var hCm = alturaSensorCm(s);
+    var raios = [];
+    var somaG = 0;
+    for (var i = 0; i < n; i++) {
+      var phi = n === 1 ? 0 : -meio + (2 * meio * i) / (n - 1);
+      var g = Math.pow(2, -(phi / meiaPot) * (phi / meiaPot));
+      somaG += g;
+      var d = fonte.dist(wp.x, wp.y, wp.rayTheta + phi, maxCm, hCm);
+      raios.push({ phi: phi, g: g, d: (typeof d === 'number' && isFinite(d) && d < maxCm - 0.5) ? d : null });
+    }
+    function mesmaFace(a, b) { return a.d !== null && b && b.d !== null && Math.abs(a.d - b.d) <= Math.max(4, a.d * 0.12); }
+    var ecos = [];
+    for (var k = 0; k < n; k++) {
+      var rk = raios[k];
+      if (rk.d === null) continue;
+      var ant = raios[k - 1], prox = raios[k + 1];
+      var pa = mesmaFace(rk, ant) ? ant : rk, pb = mesmaFace(rk, prox) ? prox : rk;
+      var cosInc = 1;
+      if (pa !== pb) {
+        // tangente da superfície pelos pontos vizinhos (no referencial do sensor)
+        var tx = pb.d * Math.cos(pb.phi) - pa.d * Math.cos(pa.phi);
+        var ty = pb.d * Math.sin(pb.phi) - pa.d * Math.sin(pa.phi);
+        var tl = Math.hypot(tx, ty) || 1;
+        var ux = Math.cos(rk.phi), uy = Math.sin(rk.phi);
+        var sinInc = Math.abs(ux * tx + uy * ty) / tl;
+        cosInc = Math.sqrt(Math.max(0, 1 - sinInc * sinInc));
+      }
+      var refl = F.reflexao === 'especular' ? Math.pow(cosInc, 8) : cosInc;
+      var dm = Math.max(1, rk.d) / 100;
+      ecos.push({ d: rk.d, a: (rk.g / somaG) * refl / (dm * dm) });
+    }
+    if (!ecos.length) return { cm: null, forca: 0 };
+    ecos.sort(function (a, b) { return a.d - b.d; });
+    var ref = (F.alcanceRefCm || maxCm) / 100;
+    var limiar = 1 / (ref * ref);
+    for (var e = 0; e < ecos.length; e++) {
+      var soma = 0;
+      for (var j = e; j < ecos.length && ecos[j].d <= ecos[e].d + 3.4; j++) soma += ecos[j].a;
+      var m = soma / limiar;
+      if (m < 1) continue;
+      // eco fraco (até 1,5× o limiar) às vezes não dispara o receptor
+      if (m < 1.5 && rand() < 0.35 * (1.5 - m) / 0.5) continue;
+      var sigma = ((F.ruidoCm || 0) + (F.ruidoRel || 0) * ecos[e].d) * (1 + 1.5 * Math.max(0, 1.5 - m) / 0.5);
+      var gauss = Math.sqrt(-2 * Math.log(Math.max(1e-9, rand()))) * Math.cos(2 * Math.PI * rand());
+      return { cm: clamp(ecos[e].d + gauss * sigma, spec.minCm || 2, maxCm), forca: m };
+    }
+    return { cm: null, forca: 0 };
+  }
+
   function lerSensorModelo(s, wp, fonte) {
     var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
     var rand = fonte.rand || Math.random;
@@ -2998,17 +3327,35 @@
     }
 
     if (spec.kind === 'dist') {
-      var maxCm = spec.maxCm || 165;
-      var cm = fonte.dist(wp.x, wp.y, wp.rayTheta, maxCm);
-      if (ruido > 0) cm = Math.round(clamp(cm * (1 + (rand() * 2 - 1) * ruido), 2, maxCm));
-      return { analog: Math.round(clamp(cm * 5, 0, 1023)), digital: cm <= 30 ? 1 : 0, cm: cm, badge: cm + 'cm' };
+      var maxCm = spec.maxCm || 400;
+      var med = medirFeixe(s, spec, wp, fonte, rand, maxCm);
+      var semEco = med.cm === null;
+      var cmF = semEco ? maxCm : med.cm;
+      if (!semEco && ruido > 0) cmF = clamp(cmF * (1 + (rand() * 2 - 1) * ruido), spec.minCm || 2, maxCm);
+      var cm = Math.round(cmF);
+      var semEcoUs = (spec.feixe && spec.feixe.semEcoUs) || 0;
+      if (spec.curva === 'sharp') {
+        // saída analógica do Sharp: tensão inversa à distância (sem alvo no alcance fica perto de 0,3 V)
+        var dS = semEco ? 0 : Math.max(1, cmF);
+        var volts = semEco ? 0.3 : (dS >= 7 ? 15.98 * Math.pow(dS, -0.841) : 2.98 * dS / 7);
+        volts += (rand() - 0.5) * 0.04;
+        return { analog: Math.round(clamp(volts / 5 * 1023, 0, 1023)), digital: 0, cm: cm, semEco: semEco, pulsoUs: 0, forca: med.forca, badge: semEco ? 'livre' : cm + 'cm' };
+      }
+      return {
+        analog: Math.round(clamp(cm * 5, 0, 1023)), digital: !semEco && cm <= 30 ? 1 : 0, cm: cm, semEco: semEco,
+        // largura do pulso no pino ECHO (µs): sem eco o HC-SR04 segura o pino em HIGH ~38 ms
+        pulsoUs: semEco ? (semEcoUs || Math.round(maxCm * 58)) : Math.round(cmF * 58),
+        forca: med.forca, badge: semEco ? 'sem eco' : cm + 'cm'
+      };
     }
 
     if (spec.kind === 'prox') {
       var trig = spec.triggerCm || 35;
-      var pCm = fonte.dist(wp.x, wp.y, wp.rayTheta, trig + 15);
-      var det = pCm <= trig;
-      return { analog: det ? 1023 : 0, digital: det ? 1 : 0, cm: pCm, badge: det ? 'DETEC' : 'LIVRE' };
+      var medP = medirFeixe(s, spec, wp, fonte, rand, trig * 1.6);
+      var det = medP.cm !== null;
+      var pCm = det ? Math.round(medP.cm) : trig + 15;
+      // E18-D80NK: saída NPN com pull-up, vai a LOW (0) quando detecta o obstáculo
+      return { analog: det ? 0 : 1023, digital: det ? 0 : 1, cm: pCm, badge: det ? 'DETEC' : 'LIVRE' };
     }
 
     // 'touch' (bumper): paredes da arena, obstáculos e (na arena) o outro robô
@@ -3195,7 +3542,7 @@
           ? { x: ox, y: oy, w: 36, h: 36, movable: false, label: 'Cone' }
           : (t === 'parede'
             ? { x: ox, y: oy, w: 24, h: 120, movable: false, label: 'Parede' }
-            : { x: ox, y: oy, w: 34, h: 34, movable: true, label: 'Obs' });
+            : { x: ox, y: oy, w: 34, h: 34, movable: false, label: 'Obs' });
         self.obstacles.push(newOb);
         self._drawFrame();
         return;
@@ -3310,17 +3657,18 @@
     };
   };
 
-  RoboStormSimulator.prototype._raycastDistanceCm = function (r, startX, startY, rayTheta, maxCm) {
+  // hCm: altura do sensor (cm). Passa por cima do que for mais baixo que ela.
+  RoboStormSimulator.prototype._raycastDistanceCm = function (r, startX, startY, rayTheta, maxCm, hCm) {
     var other = this.robots[r.idx === 0 ? 1 : 0];
     var outroAtivo = other && other.enabled;
     var self = this;
     var comJogo = Boolean(this.jogo && (this.npcs.length || this.bola) && this.robots[r.idx] === r);
     var extraHit = (outroAtivo || comJogo) ? function (rx, ry) {
-      if (outroAtivo && Math.hypot(rx - other.x, ry - other.y) <= 19) return true;
-      return comJogo && self._jogoAcerta(rx, ry, 0);
+      if (outroAtivo && !passaPorCima(hCm, ALTURA_ROBO) && Math.hypot(rx - other.x, ry - other.y) <= 19) return true;
+      return comJogo && self._jogoAcerta(rx, ry, 0, null, hCm);
     } : null;
-    if (this.mundo) return this.mundo.raycast(startX, startY, rayTheta, maxCm, extraHit);
-    return raycastObstaculos(startX, startY, rayTheta, maxCm, this.obstacles, extraHit);
+    if (this.mundo) return this.mundo.raycast(startX, startY, rayTheta, maxCm, extraHit, hCm);
+    return raycastObstaculos(startX, startY, rayTheta, maxCm, this.obstacles, extraHit, null, hCm);
   };
 
   // ---------- Pista fixa × aleatória × infinita ----------
@@ -3480,7 +3828,7 @@
     var other = this.robots[r.idx === 0 ? 1 : 0];
     var out = lerSensorModelo(s, wp, {
       lum: function (x, y) { return self._sampleFloorLuminance(x, y); },
-      dist: function (x, y, th, maxCm) { return self._raycastDistanceCm(r, x, y, th, maxCm); },
+      dist: function (x, y, th, maxCm, hCm) { return self._raycastDistanceCm(r, x, y, th, maxCm, hCm); },
       obstaculos: this.obstacles,
       limites: this.mundo ? LIM_MUNDO : null,
       toqueExtra: function (x, y) {
@@ -3492,6 +3840,7 @@
     s.lastDigital = out.digital;
     s.badgeText = out.badge;
     if (spec.kind === 'dist' || spec.kind === 'prox') s.lastCm = out.cm;
+    if (spec.kind === 'dist') { s.lastPulsoUs = out.pulsoUs; s.lastSemEco = Boolean(out.semEco); }
     return s;
   };
 
@@ -3600,9 +3949,9 @@
     return this._sampleFloorLuminance(x, y);
   };
 
-  RoboStormSimulator.prototype.raycastDistanceCm = function (x, y, theta, maxCm, ignoreRoboIdx) {
+  RoboStormSimulator.prototype.raycastDistanceCm = function (x, y, theta, maxCm, ignoreRoboIdx, hCm) {
     var dummy = { idx: ignoreRoboIdx === 0 || ignoreRoboIdx === 1 ? ignoreRoboIdx : -1 };
-    return this._raycastDistanceCm(dummy, x, y, theta, maxCm);
+    return this._raycastDistanceCm(dummy, x, y, theta, maxCm, hCm);
   };
 
   RoboStormSimulator.prototype.getArenaInfo = function () {
@@ -3761,6 +4110,7 @@
       driveCustomized: r.driveCustomized,
       motorId: r.motorId,
       batteryId: r.batteryId,
+      pinosMotor: r.pinosMotor || null,
       sensorsCustomized: r.sensorsCustomized,
       sensors: r.sensors.map(function (s) {
         return {
@@ -3770,7 +4120,8 @@
           mode: s.mode,
           fwd: Math.round(s.fwd * 10) / 10,
           lat: Math.round(s.lat * 10) / 10,
-          angleDeg: s.angleDeg || 0
+          angleDeg: s.angleDeg || 0,
+          alturaCm: s.alturaCm
         };
       })
     };
@@ -3782,6 +4133,7 @@
     if (cfg.driveCustomized !== undefined) r.driveCustomized = Boolean(cfg.driveCustomized);
     if (cfg.driveId && DRIVES_BY_ID[cfg.driveId]) r.driveId = cfg.driveId;
     if (cfg.motorId && MOTORS_BY_ID[cfg.motorId]) r.motorId = cfg.motorId;
+    if (cfg.pinosMotor !== undefined) r.pinosMotor = cfg.pinosMotor && typeof cfg.pinosMotor === 'object' ? Object.assign({}, cfg.pinosMotor) : null;
     if (cfg.batteryId && BATTERIES_BY_ID[cfg.batteryId]) {
       if (r.batteryId !== cfg.batteryId) r.usedMah = 0;
       r.batteryId = cfg.batteryId;
@@ -3861,6 +4213,7 @@
           if (spec.modes.indexOf(patch.mode) !== -1) s.mode = patch.mode;
         }
         if (patch.angleDeg !== undefined) s.angleDeg = Number(patch.angleDeg) || 0;
+        if (patch.alturaCm !== undefined && (SENSORS_BY_ID[s.typeId] || {}).kind !== 'ir') s.alturaCm = Math.round(clamp(Number(patch.alturaCm) || ALTURA_PADRAO_SENSOR, ALTURA_SENSOR_MIN, ALTURA_SENSOR_MAX));
         if (typeof patch.fwd === 'number') s.fwd = clamp(patch.fwd, -28, 32);
         if (typeof patch.lat === 'number') s.lat = clamp(patch.lat, -28, 28);
         r.sensorsCustomized = true;
@@ -4003,7 +4356,39 @@
       };
     }
 
+    // Vistas Frente/Lado: sensores que caem no mesmo ponto do desenho ficam "empilhados".
+    // O escolhido (self._xrayAltSel) é o que se arrasta; cada clique sem arrastar passa para o próximo.
+    function hitTestAltura(pt) {
+      var alvos = self._xrayOrtoAlvos || [];
+      var r = self.robots[self.selectedRobotIdx];
+      var best = null, bestDist = 12;
+      alvos.forEach(function (a) {
+        var d = Math.hypot(pt.x - a.x, pt.y - a.y);
+        if (d < bestDist) { bestDist = d; best = a; }
+      });
+      if (!best) return null;
+      var pilha = alvos.filter(function (a) { return Math.hypot(a.x - best.x, a.y - best.y) <= 2; });
+      var esc = best;
+      for (var j = 0; j < pilha.length; j++) if (pilha[j].uid === self._xrayAltSel) esc = pilha[j];
+      for (var i = 0; i < r.sensors.length; i++) {
+        if (r.sensors[i].uid === esc.uid) {
+          return { s: r.sensors[i], alvo: esc, pilha: pilha, escolhido: esc.uid === self._xrayAltSel };
+        }
+      }
+      return null;
+    }
+    function infoSensor(s, dragging, pilha) {
+      var sp = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+      return { pin: s.pin, typeId: s.typeId, fwd: s.fwd, lat: s.lat, value: s.badgeText, dragging: dragging,
+        alturaCm: (sp.kind === 'dist' || sp.kind === 'prox') ? Math.round(alturaSensorCm(s)) : undefined,
+        empilhados: pilha && pilha.length > 1 ? pilha.length : 0 };
+    }
+
     function hitTestSensor(pt) {
+      if (self.xrayVista && self.xrayVista !== 'cima') {
+        var hA = hitTestAltura(pt);
+        return hA ? hA.s : null;
+      }
       var r = self.robots[self.selectedRobotIdx];
       var best = null;
       var bestDist = 17;
@@ -4021,6 +4406,19 @@
 
     xCanvas.addEventListener('pointerdown', function (ev) {
       var pt = toLogicalXray(ev);
+      if (self.xrayVista && self.xrayVista !== 'cima') {
+        var hA = hitTestAltura(pt);
+        if (!hA) return;
+        self._xrayAltDrag = { uid: hA.s.uid, y0: pt.y, h0: alturaSensorCm(hA.s), pxPorCm: hA.alvo.pxPorCm,
+          pilha: hA.pilha.map(function (a) { return a.uid; }), jaEscolhido: hA.escolhido, moveu: false };
+        self._xrayAltSel = hA.s.uid;
+        self.xrayHoverUid = hA.s.uid;
+        xCanvas.style.cursor = 'ns-resize';
+        xCanvas.setPointerCapture(ev.pointerId);
+        self.onXrayHover(infoSensor(hA.s, true, hA.pilha));
+        self._drawXray();
+        return;
+      }
       var hit = hitTestSensor(pt);
       if (!hit) return;
       self.xrayDragUid = hit.uid;
@@ -4041,6 +4439,24 @@
     xCanvas.addEventListener('pointermove', function (ev) {
       var pt = toLogicalXray(ev);
       var r = self.robots[self.selectedRobotIdx];
+      if (self._xrayAltDrag) {
+        var ad = self._xrayAltDrag;
+        var alvoS = null;
+        for (var j = 0; j < r.sensors.length; j++) if (r.sensors[j].uid === ad.uid) alvoS = r.sensors[j];
+        if (alvoS) {
+          if (Math.abs(pt.y - ad.y0) >= 3) ad.moveu = true;
+          if (!ad.moveu) return;
+          var nh = Math.round(clamp(ad.h0 - (pt.y - ad.y0) / (ad.pxPorCm || 1), ALTURA_SENSOR_MIN, ALTURA_SENSOR_MAX));
+          if (nh !== alvoS.alturaCm) {
+            alvoS.alturaCm = nh;
+            r.sensorsCustomized = true;
+            self._evaluateSensor(r, alvoS);
+            self._drawFrame();
+          }
+          self.onXrayHover(infoSensor(alvoS, true));
+        }
+        return;
+      }
       if (self.xrayDragUid !== null) {
         var loc = self._xrayFromPoint(pt.x, pt.y);
         var dragged = null;
@@ -4072,16 +4488,10 @@
       var hoverUid = hover ? hover.uid : null;
       if (hoverUid !== self.xrayHoverUid) {
         self.xrayHoverUid = hoverUid;
-        xCanvas.style.cursor = hover ? 'grab' : 'default';
+        xCanvas.style.cursor = hover ? ((self.xrayVista && self.xrayVista !== 'cima') ? 'ns-resize' : 'grab') : 'default';
         if (hover) {
-          self.onXrayHover({
-            pin: hover.pin,
-            typeId: hover.typeId,
-            fwd: hover.fwd,
-            lat: hover.lat,
-            value: hover.badgeText,
-            dragging: false
-          });
+          var hP = (self.xrayVista && self.xrayVista !== 'cima') ? hitTestAltura(pt) : null;
+          self.onXrayHover(infoSensor(hover, false, hP ? hP.pilha : null));
         } else {
           self.onXrayHover(null);
         }
@@ -4090,6 +4500,29 @@
     });
 
     function endXrayPointer(ev) {
+      if (self._xrayAltDrag) {
+        var rA = self.robots[self.selectedRobotIdx];
+        var adF = self._xrayAltDrag;
+        self._xrayAltDrag = null;
+        if (adF.moveu) {
+          self._notifyHwChanged(rA);
+          self._emitSelectedRobotUI();
+          self.onXrayHover(null);
+        } else {
+          // clique sem arrastar: num ponto com sensores empilhados, passa para o próximo
+          if (adF.pilha.length > 1 && adF.jaEscolhido) {
+            var ix = adF.pilha.indexOf(adF.uid);
+            self._xrayAltSel = adF.pilha[(ix + 1) % adF.pilha.length];
+          }
+          var sSel = null;
+          for (var q = 0; q < rA.sensors.length; q++) if (rA.sensors[q].uid === self._xrayAltSel) sSel = rA.sensors[q];
+          self.xrayHoverUid = self._xrayAltSel;
+          if (sSel) self.onXrayHover(infoSensor(sSel, false, adF.pilha.map(function (u) { return { uid: u }; })));
+        }
+        self._drawXray();
+        try { xCanvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+        return;
+      }
       if (self.xrayDragUid !== null) {
         var r = self.robots[self.selectedRobotIdx];
         self.xrayDragUid = null;
@@ -4156,6 +4589,8 @@
       r.theta = pose.theta;
       r.leftPower = 0;
       r.rightPower = 0;
+      r._vL = 0;
+      r._vR = 0;
       r.maneuver = 'PARADO';
       r.trail = [];
       var wasDead = Boolean(r.morto);
@@ -4243,6 +4678,7 @@
       var isHighlight = false;
       if (spec.kind === 'ir') isHighlight = s.lastAnalog < 500;
       else if (spec.kind === 'dist') isHighlight = s.lastCm <= 30;
+      else if (spec.kind === 'prox') isHighlight = s.lastDigital === 0;
       else isHighlight = s.lastDigital === 1;
       return {
         uid: s.uid,
@@ -4305,6 +4741,7 @@
     var prevMeta = r.meta || {};
     var compiled = transpileArduino(code);
     r.meta = compiled.meta;
+    if (r.pinosMotor && r.meta && r.meta.driver === 'Genérico') r.meta.driver = 'Ponte H (L298N)';
 
     if (!r.driveCustomized && compiled.meta && compiled.meta.detectedDriveId) {
       if (compiled.meta.detectedDriveId === '4wd') {
@@ -4369,6 +4806,8 @@
     var pinState = {};
     var afMotors = {};
     var exportedPins = {};
+    // fiação dos motores informada fora do código (robôs de outros autores com nomes próprios de pino)
+    if (r.pinosMotor) Object.keys(r.pinosMotor).forEach(function (k) { exportedPins[k] = r.pinosMotor[k]; });
     var outputOrder = [];
     var guardSteps = 0;
     var everReadAnalogPins = {};
@@ -4498,6 +4937,18 @@
       r.serialDirty = true;
     }
 
+    // Timer0: millis()/delay() do core Arduino supõem prescaler 64; outro prescaler muda o ritmo do relógio.
+    var t0 = { f: 1, t: 0, base: 0 };
+    function fatorTimer0() {
+      var cs = (Number(hw.reg.TCCR0B) || 0) & 7;
+      var pre = [0, 1, 8, 64, 256, 1024, 0, 0][cs];
+      return pre ? 64 / pre : 0;
+    }
+    function relogioT0Ms() {
+      var f = fatorTimer0();
+      if (f !== t0.f) { t0.base += (r.simClockMs - t0.t) * t0.f; t0.t = r.simClockMs; t0.f = f; }
+      return t0.base + (r.simClockMs - t0.t) * f;
+    }
     var hw = {
       HIGH: 1,
       LOW: 0,
@@ -4510,6 +4961,10 @@
       RELEASE: 4,
       A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, A6: 20, A7: 21,
       LED_BUILTIN: 13,
+      CS00: 0, CS01: 1, CS02: 2, CS10: 0, CS11: 1, CS12: 2, CS20: 0, CS21: 1, CS22: 2,
+      WGM00: 0, WGM01: 1, WGM02: 3, WGM10: 0, WGM11: 1, WGM12: 3, WGM13: 4, WGM20: 0, WGM21: 1, WGM22: 3,
+      COM0A0: 6, COM0A1: 7, COM0B0: 4, COM0B1: 5, COM1A0: 6, COM1A1: 7, COM1B0: 4, COM1B1: 5,
+      COM2A0: 6, COM2A1: 7, COM2B0: 4, COM2B1: 5, TOIE0: 0, TOIE1: 0, TOIE2: 0, OCIE0A: 1, OCIE1A: 1, OCIE2A: 1,
       PI: Math.PI,
 
       createAFMotor: function (ch, name) {
@@ -4529,7 +4984,7 @@
 
       exportPins: function (obj) {
         Object.keys(obj).forEach(function (k) {
-          if (obj[k] !== undefined) exportedPins[k] = obj[k];
+          if (obj[k] !== undefined && !(r.pinosMotor && r.pinosMotor[k] !== undefined)) exportedPins[k] = obj[k];
         });
         return exportedPins;
       },
@@ -4607,7 +5062,7 @@
       tone: function () {},
       noTone: function () {},
 
-      pulseIn: function (pin) {
+      pulseIn: function (pin, nivel, timeoutUs) {
         var label = normalizePinLabel(pin, false);
         var sensor = findSensorByPinLabel(label);
         if (!sensor) {
@@ -4618,7 +5073,10 @@
         }
         if (sensor) {
           self._evaluateSensor(r, sensor);
-          return Math.round(sensor.lastCm * 58);
+          var pulso = typeof sensor.lastPulsoUs === 'number' ? sensor.lastPulsoUs : Math.round(sensor.lastCm * 58);
+          // como no Arduino: pulso maior que o timeout (padrão 1 s) => 0
+          var lim = (typeof timeoutUs === 'number' && timeoutUs > 0) ? timeoutUs : 1000000;
+          return pulso > lim ? 0 : pulso;
         }
         var cm = self._raycastDistanceCm(r, r.x + Math.cos(r.theta) * 22, r.y + Math.sin(r.theta) * 22, r.theta, 165);
         r.lastDistanceCm = cm;
@@ -4627,7 +5085,9 @@
 
       delay: function (ms) {
         ensureAlive();
-        var waitMs = Math.max(0, Number(ms) || 0);
+        // delay() conta pelo Timer0: com prescaler diferente de 64 a espera real muda na mesma proporção
+        var fT0 = fatorTimer0();
+        var waitMs = fT0 > 0 ? Math.max(0, Number(ms) || 0) / fT0 : 1e9;
         return new Promise(function (resolve, reject) {
           r.pendingTimers.push({ targetMs: r.simClockMs + waitMs, resolve: resolve, reject: reject });
         });
@@ -4640,6 +5100,7 @@
         return hw.delay(ms);
       },
 
+      toInt: paraInteiroC,
       guard: function () {
         ensureAlive();
         guardSteps++;
@@ -4650,8 +5111,12 @@
         return Promise.resolve();
       },
 
-      millis: function () { return Math.floor(r.simClockMs); },
-      micros: function () { return Math.floor(r.simClockMs * 1000); },
+      millis: function () { return Math.floor(relogioT0Ms()); },
+      micros: function () { return Math.floor(relogioT0Ms() * 1000); },
+      // registradores do AVR (valores de fábrica do core Arduino: Timer0 com prescaler 64)
+      reg: { TCCR0A: 3, TCCR0B: 3, TCCR1A: 1, TCCR1B: 3, TCCR1C: 0, TCCR2A: 1, TCCR2B: 4, OCR0A: 0, OCR0B: 0, OCR1A: 0, OCR1B: 0, OCR2A: 0, OCR2B: 0, TIMSK0: 1, TIMSK1: 0, TIMSK2: 0, TCNT0: 0, TCNT1: 0, TCNT2: 0, TIFR0: 0, TIFR1: 0, TIFR2: 0 },
+      bv: function (b) { return 1 << (Number(b) || 0); },
+      MOTOR12_64KHZ: 1, MOTOR12_8KHZ: 2, MOTOR12_2KHZ: 3, MOTOR12_1KHZ: 4, MOTOR34_64KHZ: 1, MOTOR34_8KHZ: 2, MOTOR34_1KHZ: 4,
 
       Serial: {
         begin: function () {},
@@ -4766,8 +5231,12 @@
     var motor = MOTORS_BY_ID[r.motorId] || MOTORS_LIST[0];
     var drive = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
 
-    var vL = effL * motor.speedPx;
-    var vR = effR * motor.speedPx;
+    // inércia: motor com redução + massa do robô não muda de velocidade na hora (constante de tempo tauS)
+    var kIn = 1 - Math.exp(-dtSim / (motor.tauS || 0.1));
+    r._vL = (r._vL || 0) + (effL * motor.speedPx - (r._vL || 0)) * kIn;
+    r._vR = (r._vR || 0) + (effR * motor.speedPx - (r._vR || 0)) * kIn;
+    var vL = r._vL;
+    var vR = r._vR;
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
     if (this.mundo && this.mundo.efeitoPiso) {
@@ -4793,6 +5262,7 @@
       var xMax = this.mundo ? Infinity : (ARENA_W - 22);
       var rawX = nextAx - Math.cos(nextTheta) * axleFwd;
       var rawY = nextAy - Math.sin(nextTheta) * axleFwd;
+      var antesX = r.x, antesY = r.y, empacou = false;
       r.theta = nextTheta;
       r.x = clamp(rawX, 22, xMax);
       r.y = clamp(rawY, 22, ARENA_H - 22);
@@ -4820,6 +5290,8 @@
             ny = 0;
             overlap = minDist;
           }
+          // bloco fixo: empurrando CONTRA ele a roda patina e o robô empaca (não escorrega pela lateral)
+          if (!ob.movable && (r.x - antesX) * nx + (r.y - antesY) * ny < 0) empacou = true;
           if (ob.movable) {
             ob.x = clamp(ob.x - nx * overlap * 0.75, halfW + 22, this.mundo ? Infinity : (ARENA_W - halfW - 22));
             ob.y = clamp(ob.y - ny * overlap * 0.75, halfH + 22, ARENA_H - halfH - 22);
@@ -4831,6 +5303,7 @@
           }
         }
       }
+      if (empacou) { r.x = antesX; r.y = antesY; }
 
       if (this.mundo && r.running && !r.morto) {
         if (!r.inf) r.inf = {};
@@ -4983,13 +5456,30 @@
   var SUMO_CX = ARENA_W / 2, SUMO_CY = ARENA_H / 2, SUMO_FORA = 248;
   var GOL_Y0 = ARENA_H / 2 - 80, GOL_Y1 = ARENA_H / 2 + 80, BOLA_R = 11, CAMPO_BORDA = 36;
   // Sensores do rival (coordenadas locais, mesmas convenções dos robôs: fwd/lat em px).
+  // Os carrinhos NÃO sabem posições: decidem só pelo que os próprios sensores leem (mesmo modelo dos robôs).
   var SENSORES_RIVAL = [
-    { id: 'usE', tipo: 'us', fwd: 20, lat: -8, ang: -0.21 },
-    { id: 'usD', tipo: 'us', fwd: 20, lat: 8, ang: 0.21 },
+    { id: 'usE', tipo: 'us', fwd: 20, lat: -8, ang: -0.21, h: 4 },
+    { id: 'usD', tipo: 'us', fwd: 20, lat: 8, ang: 0.21, h: 4 },
     { id: 'irE', tipo: 'ir', fwd: 18, lat: -14 },
     { id: 'irD', tipo: 'ir', fwd: 18, lat: 14 },
-    { id: 'irT', tipo: 'ir', fwd: -18, lat: 0 }
+    { id: 'irT', tipo: 'ir', fwd: -18, lat: 0 },
+    { id: 'toqueE', tipo: 'toque', fwd: 25, lat: -11 },   // para-choques (chave fim de curso) na lâmina
+    { id: 'toqueD', tipo: 'toque', fwd: 25, lat: 11 }
   ];
+  // Futebol: igual ao robô base — 3 IR no piso (borda e degradê), ultrassom BAIXO (4 cm: bola e robôs)
+  // e ALTO (9 cm: passa por cima da bola de 7 cm, vê robôs).
+  var SENSORES_NPC_FUT = [
+    { id: 'irE', tipo: 'ir', fwd: 18, lat: -12 },
+    { id: 'irC', tipo: 'ir', fwd: 18, lat: 0 },
+    { id: 'irD', tipo: 'ir', fwd: 18, lat: 12 },
+    { id: 'baixoE', tipo: 'us', fwd: 20, lat: -8, ang: -0.14, h: 4 },
+    { id: 'baixoD', tipo: 'us', fwd: 20, lat: 8, ang: 0.14, h: 4 },
+    { id: 'altoE', tipo: 'us', fwd: 20, lat: -8, ang: -0.14, h: 9 },
+    { id: 'altoD', tipo: 'us', fwd: 20, lat: 8, ang: 0.14, h: 9 }
+  ];
+  var TIPO_SENSOR_NPC = { ir: 'tcrt5000', us: 'hcsr04', toque: 'bumper' };
+  var PISO_MEIO_FUTEBOL = 718;   // leitura do IR no meio do campo (degradê), "calibrada" como num robô real
+  var BRANCO_IR = 450;           // abaixo disso o IR está na borda branca
 
   function angNorm(a) {
     while (a > Math.PI) a -= Math.PI * 2;
@@ -5006,8 +5496,79 @@
       l: 0, r: 0, vx: 0, vy: 0,
       speedPx: time === 'rival' ? 165 : 150,
       est: { modo: 'busca', prox: 0, ate: 0, dir: Math.random() < 0.5 ? 1 : -1 },
-      leituras: {}
+      sensores: time === 'rival' ? SENSORES_RIVAL : SENSORES_NPC_FUT,
+      leituras: {}, lidos: {}
     };
+  }
+
+  // Lê os sensores de um carrinho com o mesmo modelo físico dos robôs (feixe, eco, ruído, borda).
+  RoboStormSimulator.prototype._lerSensoresNpc = function (n) {
+    var self = this;
+    var cos = Math.cos(n.theta), sin = Math.sin(n.theta);
+    var fonte = {
+      lum: function (x, y) { return self._sampleFloorLuminance(x, y); },
+      dist: function (x, y, th, maxCm, hCm) { return self._raioNpcCm(n, x, y, th, maxCm, hCm); },
+      obstaculos: this.obstacles,
+      limites: null,
+      toqueExtra: function (x, y) {
+        for (var i = 0; i < self.robots.length; i++) {
+          var rb = self.robots[i];
+          if (rb.enabled && Math.hypot(x - rb.x, y - rb.y) <= 22) return true;
+        }
+        return Boolean(self._jogoAcerta(x, y, 3, n));
+      }
+    };
+    var L = {};
+    n.sensores.forEach(function (s) {
+      var wp = { x: n.x + cos * s.fwd - sin * s.lat, y: n.y + sin * s.fwd + cos * s.lat, rayTheta: n.theta + (s.ang || 0) };
+      var o = lerSensorModelo({ typeId: TIPO_SENSOR_NPC[s.tipo], alturaCm: s.h || 4, angleDeg: 0,
+        mode: s.tipo === 'us' ? 'pulse' : (s.tipo === 'ir' ? 'analog' : 'digital') }, wp, fonte);
+      if (s.tipo === 'ir') { L[s.id] = o.analog; n.leituras[s.id] = o.analog < BRANCO_IR; }
+      else if (s.tipo === 'us') { L[s.id] = o.semEco ? 999 : o.cm; n.leituras[s.id] = o.semEco ? Infinity : o.cm / 0.45; }
+      else { L[s.id] = o.digital === 1; n.leituras[s.id] = L[s.id]; }
+    });
+    n.lidos = L;
+    return L;
+  };
+
+  // Raio de um sensor do carrinho: robôs, outros carrinhos, bola, obstáculos e paredes (com altura).
+  RoboStormSimulator.prototype._raioNpcCm = function (n, x, y, th, maxCm, hCm) {
+    var self = this;
+    return raycastObstaculos(x, y, th, maxCm, this.obstacles, function (rx, ry, h) {
+      for (var i = 0; i < self.robots.length; i++) {
+        var rb = self.robots[i];
+        if (rb.enabled && !passaPorCima(h, ALTURA_ROBO) && Math.hypot(rx - rb.x, ry - rb.y) <= 19) return true;
+      }
+      return self._jogoAcerta(rx, ry, 0, n, h);
+    }, null, hCm);
+  };
+
+  // Sequência de comandos com tempo (como mover(...); delay(...) no Arduino). Devolve true enquanto executa.
+  function npcFila(n, passos) { n.est.fila = passos.map(function (p) { return { l: p.l, r: p.r, ms: p.ms }; }); }
+  function npcRodarFila(n, tMs) {
+    var f = n.est.fila;
+    while (f && f.length) {
+      var p = f[0];
+      if (p.ate === undefined) p.ate = tMs + p.ms;
+      if (tMs < p.ate) { n.l = p.l; n.r = p.r; return true; }
+      f.shift();
+    }
+    return false;
+  }
+  // ms para girar no lugar "graus" com potência "pot" (calibração do próprio carrinho, como num robô real).
+  function npcTempoGiro(n, graus, pot) {
+    var om = (2 * pot * n.speedPx) / WHEELBASE;
+    return Math.round(((graus * Math.PI) / 180 / Math.max(0.1, om)) * 1000);
+  }
+  // Rumo pelo degradê do piso: compara a leitura filtrada com a de 350 ms antes, andando reto.
+  function npcRumo(e, reto, tMs, ataque) {
+    if (!reto) { e.tRef = 0; e.rumo = 0; return; }
+    if (!e.tRef) { e.tRef = tMs; e.pisoRef = e.piso; return; }
+    if (tMs - e.tRef >= 350) {
+      var dif = (e.piso - e.pisoRef) * ataque;
+      e.rumo = dif > 5 ? 1 : (dif < -5 ? -1 : 0);
+      e.tRef = tMs; e.pisoRef = e.piso;
+    }
   }
 
   RoboStormSimulator.prototype.getJogoConfig = function () {
@@ -5098,139 +5659,141 @@
   };
 
   // Algo do jogo (carrinho do simulador ou bola) neste ponto? Usado por raios e toque.
-  RoboStormSimulator.prototype._jogoAcerta = function (x, y, raioExtra, ignorar) {
+  RoboStormSimulator.prototype._jogoAcerta = function (x, y, raioExtra, ignorar, hCm) {
     var ex = raioExtra || 0;
     for (var i = 0; i < this.npcs.length; i++) {
       var n = this.npcs[i];
       if (n === ignorar) continue;
+      if (passaPorCima(hCm, n.papel === 'sumo' ? ALTURA_NPC_SUMO : ALTURA_NPC_FUTEBOL)) continue;
       if (Math.hypot(x - n.x, y - n.y) <= 19 + ex) return true;
     }
-    if (this.bola && Math.hypot(x - this.bola.x, y - this.bola.y) <= this.bola.r + ex) return true;
+    if (this.bola && !passaPorCima(hCm, ALTURA_BOLA) && Math.hypot(x - this.bola.x, y - this.bola.y) <= this.bola.r + ex) return true;
     return false;
   };
 
-  // Raio do sensor de um carrinho do simulador: robôs, outros carrinhos e obstáculos (paredes da sala não contam).
-  RoboStormSimulator.prototype._raioNpc = function (npc, x, y, th, maxPx) {
-    var cos = Math.cos(th), sin = Math.sin(th);
-    for (var d = 4; d <= maxPx; d += 4) {
-      var rx = x + cos * d, ry = y + sin * d;
-      if (rx <= 4 || rx >= ARENA_W - 4 || ry <= 4 || ry >= ARENA_H - 4) return Infinity; // fora da arena: nada a atacar
-      for (var i = 0; i < this.robots.length; i++) {
-        var rb = this.robots[i];
-        if (rb.enabled && Math.hypot(rx - rb.x, ry - rb.y) <= 19) return d;
-      }
-      if (this._jogoAcerta(rx, ry, 0, npc)) return d;
-      for (var k = 0; k < this.obstacles.length; k++) {
-        var ob = this.obstacles[k];
-        if (Math.abs(rx - ob.x) <= ob.w * 0.5 && Math.abs(ry - ob.y) <= ob.h * 0.5) return d;
-      }
-    }
-    return Infinity;
-  };
-
-  function npcDirigir(n, tx, ty, vel, ganho, re) {
-    var ang = Math.atan2(ty - n.y, tx - n.x);
-    var err = angNorm(ang - n.theta);
-    var deRe = re && Math.abs(err) > 1.9;
-    if (deRe) err = angNorm(err - Math.PI);
-    var dist = Math.hypot(tx - n.x, ty - n.y);
-    var spd = vel * Math.min(1, dist / 36);
-    var giro = clamp(err * ganho * 0.5, -1, 1);
-    var frente = spd * Math.max(0, Math.cos(err));
-    var l = clamp(frente + giro * 0.75, -1, 1);
-    var r = clamp(frente - giro * 0.75, -1, 1);
-    if (deRe) { n.l = -r; n.r = -l; } else { n.l = l; n.r = r; }
-  }
-
-  RoboStormSimulator.prototype._iaFutebol = function (n, dt) {
+  // Carrinho do futebol: a mesma lógica que um robô de verdade poderia rodar, só com os próprios sensores.
+  // Bola = ultrassom baixo vê algo e o alto não; ataque = lado do degradê (Azul ataca o escuro, Laranja o claro).
+  RoboStormSimulator.prototype._iaFutebol = function (n, dt, tMs) {
     var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
-    var b = this.bola;
-    var ataqueDir = n.time === 'azul' ? 1 : -1;
-    var golX = ataqueDir > 0 ? ARENA_W - 6 : 6;
-    var meuGolX = ataqueDir > 0 ? 6 : ARENA_W - 6;
-    // Quem do time está mais perto da bola (inclui os robôs programados do mesmo time).
-    var maisPerto = true;
-    var dMe = Math.hypot(b.x - n.x, b.y - n.y);
-    var self = this;
-    this.npcs.forEach(function (o) {
-      if (o !== n && o.time === n.time && o.papel !== 'goleiro' && Math.hypot(b.x - o.x, b.y - o.y) < dMe - 8) maisPerto = false;
-    });
-    var rTime = n.time === 'azul' ? this.robots[0] : (this.robots[1].enabled ? this.robots[1] : null);
-    if (rTime && Math.hypot(b.x - rTime.x, b.y - rTime.y) < dMe - 8) maisPerto = false;
-    var papel = n.papel;
-    if (papel === 'apoio' && maisPerto) papel = 'atacante';
-    if (papel === 'goleiro') {
-      var casaX = meuGolX + ataqueDir * 56;
-      var perigo = Math.abs(b.x - meuGolX) < 150 && (b.x - casaX) * ataqueDir > -6;
-      if (perigo && dMe < 110) {
-        papel = 'atacante';
-      } else {
-        var alvoY = clamp(b.y + (Math.random() - 0.5) * lv.erro * 60, GOL_Y0 + 10, GOL_Y1 - 10);
-        npcDirigir(n, casaX, alvoY, lv.vel, lv.ganho, true);
-        return;
-      }
-    }
-    if (papel === 'apoio') {
-      var ax = clamp(b.x - ataqueDir * 120, 60, ARENA_W - 60);
-      var ay = b.y < SUMO_CY ? SUMO_CY + 95 : SUMO_CY - 95;
-      npcDirigir(n, ax, ay, lv.vel * 0.85, lv.ganho, false);
+    var e = n.est;
+    if (npcRodarFila(n, tMs)) return;
+    if (tMs < (e.prox || 0)) return;                 // ainda no mesmo "loop": mantém os motores
+    e.prox = tMs + Math.round(25 + lv.reacaoMs * 0.2);
+    var L = this._lerSensoresNpc(n);
+    var ATAQUE = n.time === 'azul' ? 1 : -1;
+    var v = lv.vel, va = lv.atq;
+    var media = (L.irE + L.irC + L.irD) / 3;
+    e.piso = e.piso ? e.piso * 0.7 + media * 0.3 : media;
+    if (!e.busca0) e.busca0 = tMs;
+
+    // borda branca: ré e gira para dentro
+    if (L.irE < BRANCO_IR || L.irC < BRANCO_IR || L.irD < BRANCO_IR) {
+      var gb = (L.irD < BRANCO_IR && L.irE >= BRANCO_IR) ? -1 : 1;
+      npcFila(n, [{ l: -v, r: -v, ms: 180 }, { l: gb * v, r: -gb * v, ms: npcTempoGiro(n, 70, v) }]);
+      e.tRef = 0; e.rumo = 0; e.busca0 = tMs;
+      npcRodarFila(n, tMs);
       return;
     }
-    // Atacante: posiciona atrás da bola na linha do gol e empurra.
-    var gx = golX - b.x, gy = SUMO_CY + (n.est.mira || 0) - b.y;
-    var gl = Math.hypot(gx, gy) || 1;
-    gx /= gl; gy /= gl;
-    var atrasX = b.x - gx * (b.r + 26), atrasY = b.y - gy * (b.r + 26);
-    var tbx = b.x - n.x, tby = b.y - n.y;
-    var tbl = Math.hypot(tbx, tby) || 1;
-    var alinhado = (tbx / tbl) * gx + (tby / tbl) * gy;
-    if ((Math.hypot(atrasX - n.x, atrasY - n.y) < 24 || (alinhado > 0.82 && tbl < 70))) {
-      npcDirigir(n, b.x + gx * 40, b.y + gy * 40, lv.atq, lv.ganho, false);
-    } else {
-      var naFrente = ((n.x - b.x) * gx + (n.y - b.y) * gy) > -8;
-      if (naFrente && tbl < 90) {
-        var lado = ((n.x - b.x) * -gy + (n.y - b.y) * gx) >= 0 ? 1 : -1;
-        npcDirigir(n, atrasX + -gy * lado * 46, atrasY + gx * lado * 46, lv.vel, lv.ganho, false);
+    var bE = L.baixoE < 150 && L.altoE > L.baixoE + 8;
+    var bD = L.baixoD < 150 && L.altoD > L.baixoD + 8;
+    var bola = bE || bD;
+    var perto = Math.min(L.baixoE, L.baixoD);
+    var posicao = (e.piso - PISO_MEIO_FUTEBOL) * ATAQUE;   // < 0: no próprio campo
+    var reto = false;
+
+    function perseguir() {
+      reto = true; e.busca0 = tMs;
+      if (bE && bD) {
+        if (Math.abs(L.baixoE - L.baixoD) <= 6) { n.l = va; n.r = va; }
+        else if (L.baixoE < L.baixoD) { n.l = va * 0.55; n.r = va; }
+        else { n.l = va; n.r = va * 0.55; }
+      } else if (bE) { n.l = va * 0.5; n.r = va; e.dir = -1; }
+      else { n.l = va; n.r = va * 0.5; e.dir = 1; }
+    }
+    function gancho() {
+      var g = L.baixoE < L.baixoD ? 1 : -1;   // bola mais à esquerda: contorna pela direita
+      npcFila(n, [{ l: g * va, r: -g * va, ms: npcTempoGiro(n, 55, va) }, { l: va, r: va, ms: Math.round(65 / (va * n.speedPx) * 1000) },
+        { l: -g * va, r: g * va, ms: npcTempoGiro(n, 165, va) }]);
+      e.rumo = 0; e.tRef = 0; e.dir = -g; e.busca0 = tMs;
+      npcRodarFila(n, tMs);
+    }
+    // Patrulha: cada função tem uma faixa do campo (reconhecida pela cor do piso).
+    // Fora da faixa, anda até ela (meia-volta se o piso mostra que está indo para o lado errado);
+    // dentro, alterna uma volta inteira procurando (em passos) com um trecho andando.
+    function procurar(faixaMin, faixaMax) {
+      var fase = (tMs - e.busca0) % 4800;
+      var foraAtras = posicao < faixaMin, foraFrente = posicao > faixaMax;
+      if (foraAtras || foraFrente || fase > 3400) {
+        reto = true;
+        var errado = (foraAtras && e.rumo === -1) || (foraFrente && e.rumo === 1);
+        if (errado) {
+          npcFila(n, [{ l: v, r: -v, ms: npcTempoGiro(n, 180, v) }]);
+          e.rumo = 0; e.tRef = 0; npcRodarFila(n, tMs);
+          return;
+        }
+        n.l = v; n.r = v;
       } else {
-        npcDirigir(n, atrasX, atrasY, lv.vel, lv.ganho, false);
+        // gira em passos curtos (o ultrassom é estreito): gira um pouco, para e mede
+        npcFila(n, [{ l: e.dir * v * 0.7, r: -e.dir * v * 0.7, ms: 25 }, { l: 0, r: 0, ms: 25 }]);
+        npcRodarFila(n, tMs);
       }
     }
-    if (Math.random() < dt * 0.6) n.est.mira = (Math.random() - 0.5) * (1 - lv.erro) * 110 * (lv.erro > 0.2 ? 0.3 : 1);
+
+    if (n.papel === 'goleiro') {
+      var naArea = posicao < -95;
+      if (bola && perto < 45) {
+        if (e.rumo === -1 && perto < 30) { gancho(); return; }
+        perseguir();
+      } else if (!naArea) {
+        procurar(-1e9, -95);
+      } else {
+        // na área: varre girando em passos; se vê a bola, vira para ela e espera
+        if (bola) { n.l = bE && !bD ? -v * 0.4 : (bD && !bE ? v * 0.4 : 0); n.r = -n.l; e.busca0 = tMs; }
+        else { e.busca0 = Math.min(e.busca0, tMs - 1); procurarNaArea(); }
+      }
+    } else {
+      if (bola && e.rumo === -1 && perto < 30) { gancho(); return; }
+      if (bola) perseguir();
+      else if (Math.min(L.altoE, L.altoD) < 25) {
+        // robô colado na frente: não é a bola, desvia
+        if (L.altoE < L.altoD) { n.l = v; n.r = -v; } else { n.l = -v; n.r = v; }
+      } else if (n.papel === 'apoio') procurar(-90, 0);
+      else procurar(-20, 70);
+    }
+    npcRumo(e, reto, tMs, ATAQUE);
+
+    function procurarNaArea() {
+      npcFila(n, [{ l: e.dir * v * 0.6, r: -e.dir * v * 0.6, ms: 25 }, { l: 0, r: 0, ms: 35 }]);
+      npcRodarFila(n, tMs);
+      if (Math.random() < 0.01) e.dir = -e.dir;
+    }
   };
 
   // Rival do sumô: estratégia "busca → ataque → ré na borda → giro", com os próprios sensores.
   RoboStormSimulator.prototype._iaSumo = function (n, tMs) {
     var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
-    var cos = Math.cos(n.theta), sin = Math.sin(n.theta);
-    var lt = n.leituras;
-    for (var i = 0; i < SENSORES_RIVAL.length; i++) {
-      var s = SENSORES_RIVAL[i];
-      var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
-      if (s.tipo === 'ir') lt[s.id] = this._sampleFloorLuminance(sx, sy) > 0.6;
-      else lt[s.id] = this._raioNpc(n, sx, sy, n.theta + s.ang, lv.alcanceCm / 0.45);
-    }
+    var Ls = this._lerSensoresNpc(n);
+    var lt = {
+      usE: Ls.usE < 999 ? Ls.usE / 0.45 : Infinity, usD: Ls.usD < 999 ? Ls.usD / 0.45 : Infinity,
+      irE: Ls.irE < BRANCO_IR, irD: Ls.irD < BRANCO_IR, irT: Ls.irT < BRANCO_IR
+    };
     var e = n.est;
     // Memória curta entre decisões (como um robô que lê os sensores no loop e decide a cada X ms).
     var mem = e.mem || (e.mem = { usE: Infinity, usD: Infinity, irE: false, irD: false, irT: false });
     mem.usE = Math.min(mem.usE, lt.usE); mem.usD = Math.min(mem.usD, lt.usD);
     mem.irE = mem.irE || lt.irE; mem.irD = mem.irD || lt.irD; mem.irT = mem.irT || lt.irT;
     var borda = lt.irE || lt.irD;
-    // Borda tem reflexo mais rápido que a mira (metade do tempo de reação do nível).
-    if (tMs < e.prox && !(borda && e.modo !== 're' && tMs >= e.prox - lv.reacaoMs * 0.5)) return;
+    // Borda é reflexo: os IR são lidos a cada volta do loop (como num robô real), em qualquer nível.
+    // O tempo de reação do nível vale só para a mira (decidir atacar/girar).
+    var reflexo = (borda && e.modo !== 're') || (lt.irT && e.modo === 're');
+    if (tMs < e.prox && !reflexo) return;
     e.prox = tMs + lv.reacaoMs;
     var alc = lv.alcanceCm / 0.45;
     var vE = mem.usE < alc, vD = mem.usD < alc;
-    // Para-choque frontal: encostou no oponente fora do feixe dos ultrassons → sabe o lado.
+    // Para-choques da lâmina: encostou em algo fora do feixe dos ultrassons → a chave do lado diz onde.
     if (!vE && !vD) {
-      var op = this.robots[0];
-      if (op && op.enabled && Math.hypot(op.x - n.x, op.y - n.y) < 42) {
-        var rumo = angNorm(Math.atan2(op.y - n.y, op.x - n.x) - n.theta);
-        if (Math.abs(rumo) < 1.3) {
-          if (rumo < 0) { vE = true; mem.usE = 10; } else { vD = true; mem.usD = 10; }
-        } else if (e.modo === 'busca') {
-          e.dir = rumo < 0 ? -1 : 1; // oponente atrás/ao lado: gira para ele
-        }
-      }
+      if (Ls.toqueE) { vE = true; mem.usE = 10; }
+      if (Ls.toqueD) { vD = true; mem.usD = 10; }
     }
     lt = { usE: mem.usE, usD: mem.usD, irE: mem.irE, irD: mem.irD, irT: mem.irT };
     e.mem = null;
@@ -5247,11 +5810,12 @@
     if (e.modo === 're') { n.l = -Math.min(1, lv.vel * 1.25); n.r = n.l; }
     else if (e.modo === 'giro') { n.l = e.dir * 0.85; n.r = -e.dir * 0.85; }
     else if (e.modo === 'ataque') {
-      var opC = this.robots[0];
-      var dC = opC && opC.enabled ? Math.hypot(opC.x - n.x, opC.y - n.y) : Infinity;
-      if (dC < 44 || Math.min(lt.usE, lt.usD) < 30) {
-        // encostado: o para-choque diz o lado; alinha o centro e empurra com força total
-        var rumoC = dC < 44 ? angNorm(Math.atan2(opC.y - n.y, opC.x - n.x) - n.theta) : (vE && !vD ? -0.3 : (vD && !vE ? 0.3 : 0));
+      var encostado = Ls.toqueE || Ls.toqueD;
+      if (encostado || Math.min(lt.usE, lt.usD) < 30 / 0.45) {
+        // encostado: o para-choque (ou o ultrassom mais perto) diz o lado; alinha e empurra com força total
+        var ladoE = encostado ? (Ls.toqueE && !Ls.toqueD) : (vE && !vD);
+        var ladoD = encostado ? (Ls.toqueD && !Ls.toqueE) : (vD && !vE);
+        var rumoC = ladoE ? -0.3 : (ladoD ? 0.3 : 0);
         var corr = clamp(rumoC * lv.ganho * 0.8, -0.9, 0.9);
         n.l = clamp(lv.atq * (1 + Math.min(0, corr)) + Math.max(0, corr) * 0.2, -1, 1);
         n.r = clamp(lv.atq * (1 - Math.max(0, corr)) - Math.min(0, corr) * 0.2, -1, 1);
@@ -5266,9 +5830,12 @@
       } else if (vE) { n.l = lv.atq * 0.45; n.r = lv.atq; e.dir = -1; }
       else { n.l = lv.atq; n.r = lv.atq * 0.45; e.dir = 1; }
     } else {
-      // busca: vai para o centro do dohyô (dali os ultrassons cobrem a arena) e gira devagar varrendo.
-      if (Math.hypot(n.x - SUMO_CX, n.y - SUMO_CY) > 30) {
-        npcDirigir(n, SUMO_CX, SUMO_CY, lv.vel * 0.75, lv.ganho, false);
+      // busca: sem saber onde está, gira devagar varrendo com os ultrassons e de vez em quando avança
+      // (a borda branca é vista pelos IR, que mandam dar ré).
+      if (!e.varre0) e.varre0 = tMs;
+      if (tMs - e.varre0 > 2200) {
+        n.l = lv.vel * 0.7; n.r = lv.vel * 0.7;
+        if (tMs - e.varre0 > 2700) e.varre0 = tMs;
       } else {
         n.l = lv.vel * (0.12 + 0.42 * e.dir);
         n.r = lv.vel * (0.12 - 0.42 * e.dir);
@@ -5306,10 +5873,14 @@
     // 1. Decisão e movimento dos carrinhos do simulador
     this.npcs.forEach(function (n) {
       if (pausado) { n.l = n.r = 0; }
-      else if (jg.tipo === 'futebol') self._iaFutebol(n, dt);
+      else if (jg.tipo === 'futebol') self._iaFutebol(n, dt, tMs);
       else self._iaSumo(n, tMs);
-      var v = (n.l + n.r) * 0.5 * n.speedPx;
-      var om = (n.l - n.r) * n.speedPx / WHEELBASE;
+      // o carrinho do simulador também tem inércia, como um robô real
+      var kN = 1 - Math.exp(-dt / 0.12);
+      n._vl = (n._vl || 0) + (n.l - (n._vl || 0)) * kN;
+      n._vr = (n._vr || 0) + (n.r - (n._vr || 0)) * kN;
+      var v = (n._vl + n._vr) * 0.5 * n.speedPx;
+      var om = (n._vl - n._vr) * n.speedPx / WHEELBASE;
       var x0 = n.x, y0 = n.y;
       n.theta = angNorm(n.theta + om * dt);
       n.x = clamp(n.x + Math.cos(n.theta) * v * dt, 22, ARENA_W - 22);
@@ -5442,26 +6013,24 @@
     // Carrinhos do simulador
     this.npcs.forEach(function (n) {
       var cos = Math.cos(n.theta), sin = Math.sin(n.theta);
-      if (n.time === 'rival') {
-        var lv = NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio;
-        SENSORES_RIVAL.forEach(function (s) {
-          var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
-          if (s.tipo === 'us') {
-            var dPx = Math.min(n.leituras[s.id] || Infinity, lv.alcanceCm / 0.45);
-            ctx.save();
-            ctx.translate(sx, sy);
-            ctx.rotate(n.theta + s.ang);
-            ctx.fillStyle = (n.leituras[s.id] || Infinity) < lv.alcanceCm / 0.45 ? 'rgba(239, 68, 68, 0.22)' : 'rgba(239, 68, 68, 0.08)';
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(dPx, -dPx * 0.14);
-            ctx.lineTo(dPx, dPx * 0.14);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-        });
-      }
+      var corFeixe = n.time === 'rival' ? '239, 68, 68' : (n.time === 'azul' ? '56, 189, 248' : '251, 146, 60');
+      (n.sensores || []).forEach(function (s) {
+        if (s.tipo !== 'us' || (s.h || 4) > 6) return;   // desenha só o feixe dos ultrassons baixos
+        var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
+        var lido = n.leituras[s.id];
+        var dPx = Math.min(typeof lido === 'number' ? lido : Infinity, 160);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(n.theta + (s.ang || 0));
+        ctx.fillStyle = 'rgba(' + corFeixe + ', ' + ((typeof lido === 'number' && isFinite(lido)) ? 0.16 : 0.05) + ')';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(dPx, -dPx * 0.268);
+        ctx.lineTo(dPx, dPx * 0.268);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
       ctx.save();
       ctx.translate(n.x, n.y);
       ctx.rotate(n.theta);
@@ -5480,19 +6049,19 @@
       ctx.moveTo(12, 0); ctx.lineTo(-2, -6.5); ctx.lineTo(-2, 6.5); ctx.closePath();
       ctx.fill();
       ctx.restore();
-      if (n.time === 'rival') {
-        SENSORES_RIVAL.forEach(function (s) {
-          var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
-          var aceso = s.tipo === 'ir' ? n.leituras[s.id] : (n.leituras[s.id] || Infinity) < (NIVEIS_RIVAL[n.nivel] || NIVEIS_RIVAL.medio).alcanceCm / 0.45;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = aceso ? (s.tipo === 'ir' ? '#FACC15' : '#EF4444') : '#0f172a';
-          ctx.fill();
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = s.tipo === 'ir' ? '#FACC15' : '#EF4444';
-          ctx.stroke();
-        });
-      }
+      (n.sensores || []).forEach(function (s) {
+        var sx = n.x + cos * s.fwd - sin * s.lat, sy = n.y + sin * s.fwd + cos * s.lat;
+        var lido = n.leituras[s.id];
+        var aceso = s.tipo === 'us' ? (typeof lido === 'number' && lido <= 30 / 0.45) : Boolean(lido);
+        var corS = s.tipo === 'ir' ? '#FACC15' : (s.tipo === 'toque' ? '#10B981' : n.cor);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = aceso ? corS : '#0f172a';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = corS;
+        ctx.stroke();
+      });
       ctx.fillStyle = '#ffffff';
       ctx.font = '700 9px monospace';
       ctx.textAlign = 'center';
@@ -5680,7 +6249,7 @@
         ctx.stroke();
       }
 
-      var activeLit = sSpec.kind === 'ir' ? (sen.lastAnalog < 500) : (sSpec.kind === 'dist' ? sen.lastCm <= 30 : sen.lastDigital === 1);
+      var activeLit = sSpec.kind === 'ir' ? (sen.lastAnalog < 500) : (sSpec.kind === 'dist' ? sen.lastCm <= 30 : (sSpec.kind === 'prox' ? sen.lastDigital === 0 : sen.lastDigital === 1));
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, 3.6, 0, Math.PI * 2);
       ctx.fillStyle = activeLit ? sSpec.color : '#0f172a';
@@ -5739,9 +6308,12 @@
       ctx.stroke();
     }
 
+    // Treino ao vivo no futebol/sumô: a partida da arena fica parada e não participa (cada robô do enxame
+    // treina sozinho com a própria bola); o overlay que pede isso esconde bola, rivais e robôs da arena.
+    var ocultarPartida = Boolean(this.jogo && this.overlayRenderer && this.overlayRenderer.ocultaPartida);
     for (var ri = 0; ri < this.robots.length; ri++) {
       var rb = this.robots[ri];
-      if (!rb.enabled || rb.trail.length < 2) continue;
+      if (ocultarPartida || !rb.enabled || rb.trail.length < 2) continue;
       ctx.strokeStyle = ri === 0 ? 'rgba(56, 189, 248, 0.42)' : 'rgba(251, 146, 60, 0.42)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -5770,12 +6342,14 @@
       ctx.restore();
     }
 
-    if (this.jogo && !this.mundo) this._drawJogo(ctx);
+    if (this.jogo && !this.mundo && !ocultarPartida) this._drawJogo(ctx);
 
     var both = this.robots[1].enabled || this.npcs.length > 0;
-    this._drawSingleRobotOnArena(ctx, this.robots[0], this.selectedRobotIdx === 0, both);
-    if (this.robots[1].enabled) {
-      this._drawSingleRobotOnArena(ctx, this.robots[1], this.selectedRobotIdx === 1, true);
+    if (!ocultarPartida) {
+      this._drawSingleRobotOnArena(ctx, this.robots[0], this.selectedRobotIdx === 0, both);
+      if (this.robots[1].enabled) {
+        this._drawSingleRobotOnArena(ctx, this.robots[1], this.selectedRobotIdx === 1, true);
+      }
     }
 
     if (this.overlayRenderer) {
@@ -5884,6 +6458,252 @@
     ctx.restore();
   };
 
+  // ---------- Raio-X: vistas Frente · Lado · Iso ----------
+  // Modelo em unidades do robô (as mesmas do Raio-X de cima): x = frente, y = direita, z = altura.
+  var XU_POR_CM = 1 / 0.45;
+  var XRAY_VISTAS = ['cima', 'frente', 'lado', 'iso'];
+  // frontal: observador à frente do robô (a direita do robô fica à esquerda);
+  // lateral esquerda: a frente do robô fica à direita.
+  var PROJ_XRAY = {
+    frente: function (x, y, z) { return [-y, -z]; },
+    lado: function (x, y, z) { return [x, -z]; },
+    iso: function (x, y, z) { return [(x - y) * 0.866, (x + y) * 0.5 - z]; }
+  };
+  function refsXrayDoPreset(preset) {
+    if (preset === 'futebol') return [{ n: 'bola', h: ALTURA_BOLA, bola: true, cor: '#FB923C' }, { n: 'robô', h: ALTURA_NPC_FUTEBOL, cor: '#38BDF8' }];
+    if (preset === 'sumo') return [{ n: 'rival', h: ALTURA_NPC_SUMO, cor: '#EF4444' }];
+    if (preset === 'labirinto') return [{ n: 'parede', h: ALTURA_POR_ROTULO.Parede, cor: '#94a3b8' }];
+    if (preset === 'slalom') return [{ n: 'cone', h: ALTURA_POR_ROTULO.Cone, cor: '#F59E0B' }];
+    if (preset === 'resgate') return [{ n: 'obstáculo', h: ALTURA_POR_ROTULO.Obs, cor: '#FF5A1F' }];
+    return [];
+  }
+
+  RoboStormSimulator.prototype.setXrayVista = function (v) {
+    this.xrayVista = XRAY_VISTAS.indexOf(v) !== -1 ? v : 'cima';
+    this.xrayHoverUid = null;
+    this._drawXray();
+    return this.xrayVista;
+  };
+  RoboStormSimulator.prototype.getXrayVista = function () { return this.xrayVista || 'cima'; };
+
+  RoboStormSimulator.prototype._drawXrayOrto = function (ctx, r, vista) {
+    var self = this;
+    this._xrayOrtoAlvos = [];
+    var wc = this._getEffectiveWheelCounts(r);
+    var refs = refsXrayDoPreset(this.preset);
+    var topo = 22;
+
+    ctx.fillStyle = r.accentColor;
+    ctx.font = '700 9.5px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(this.robots[1].enabled ? ('ROBÔ ' + (r.idx + 1)) : 'RAIO-X', 8, 14);
+
+    // peças do robô (unidades do Raio-X; alturas convertidas de cm)
+    var Z_CH0 = 1.5 * XU_POR_CM, Z_CH1 = 6.5 * XU_POR_CM;   // chassi de 1,5 a 6,5 cm do chão
+    var Z_PC0 = 0.8 * XU_POR_CM, Z_PC1 = 3 * XU_POR_CM;     // para-choque
+    var rodas = [];
+    function addRoda(lat, fwd, hU) { rodas.push({ y: lat, x: fwd, r: hU / 2 }); }
+    if (wc.left >= 2) { addRoda(-18, 9.5, 13); addRoda(-18, -9.5, 13); } else if (wc.left === 1) addRoda(-18, wc.frontAxle ? 9.5 : -9.5, 16);
+    if (wc.right >= 2) { addRoda(18, 9.5, 13); addRoda(18, -9.5, 13); } else if (wc.right === 1) addRoda(18, wc.frontAxle ? 9.5 : -9.5, 16);
+    var sens = r.sensors.map(function (s0) {
+      var sp = SENSORS_BY_ID[s0.typeId] || SENSORS_LIST[0];
+      var dist = sp.kind === 'dist' || sp.kind === 'prox';
+      var hCm = dist ? alturaSensorCm(s0) : 0.6;
+      return { s: s0, sp: sp, dist: dist, hCm: hCm, x: s0.fwd, y: s0.lat, z: hCm * XU_POR_CM };
+    });
+
+    function celula(v, ox, oy, W, H, titulo, comCena) {
+      var P = PROJ_XRAY[v];
+      var cena = comCena && (v === 'lado' || v === 'iso') && refs.length;
+      var pts = [];
+      [-18, 26].forEach(function (x) { [-22, 22].forEach(function (y) { [0, Math.max(Z_CH1, 12 * XU_POR_CM)].forEach(function (z) { pts.push(P(x, y, z)); }); }); });
+      sens.forEach(function (q) { pts.push(P(q.x, q.y, q.z + 3)); });
+      var xRef = 40;
+      var refsPos = [];
+      if (cena) {
+        refs.forEach(function (rf) {
+          var larg = rf.bola ? rf.h * XU_POR_CM : 18;
+          refsPos.push({ rf: rf, x0: xRef, x1: xRef + larg });
+          [-8, 8].forEach(function (yy) { pts.push(P(xRef, yy, 0), P(xRef + larg, yy, 0), P(xRef, yy, rf.h * XU_POR_CM), P(xRef + larg, yy, rf.h * XU_POR_CM)); });
+          xRef += larg + 16;
+        });
+      }
+      var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+      var minx = Math.min.apply(null, xs), maxx = Math.max.apply(null, xs), miny = Math.min.apply(null, ys), maxy = Math.max.apply(null, ys);
+      var k = Math.min((W - 18) / (maxx - minx), (H - 26) / (maxy - miny), 5);
+      var bx = ox + (W - (maxx - minx) * k) / 2 - minx * k;
+      var by = oy + 14 + (H - 14 - (maxy - miny) * k) / 2 - miny * k;
+      function T(x, y, z) { var p = P(x, y, z); return [bx + p[0] * k, by + p[1] * k]; }
+      function poli(ps, stroke, fill, lw) {
+        ctx.beginPath(); ctx.moveTo(ps[0][0], ps[0][1]);
+        for (var i = 1; i < ps.length; i++) ctx.lineTo(ps[i][0], ps[i][1]);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.3; ctx.stroke();
+      }
+      function caixa(x0, x1, y0, y1, z0, z1, stroke, fill) {
+        var F = [
+          [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]],
+          [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+          [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
+          [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]],
+          [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+          [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]
+        ];
+        F.forEach(function (f) { poli(f.map(function (p) { return T(p[0], p[1], p[2]); }), stroke, fill); });
+      }
+
+      // título da vista
+      ctx.fillStyle = '#7dd3fc'; ctx.font = '700 8px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText(titulo, ox + 5, oy + 11);
+
+      // chão
+      {
+        if (v === 'iso') {
+          poli([T(-24, -26, 0), T(cena ? xRef : 30, -26, 0), T(cena ? xRef : 30, 26, 0), T(-24, 26, 0)], 'rgba(71, 85, 105, 0.7)', 'rgba(51, 65, 85, 0.12)', 1);
+        } else {
+          var gyc = T(0, 0, 0)[1];
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(ox + 3, gyc); ctx.lineTo(ox + W - 3, gyc); ctx.stroke();
+          // marcas de altura (5, 10, 15, 20 cm)
+          ctx.font = '600 7px monospace'; ctx.fillStyle = 'rgba(100, 116, 139, 0.9)';
+          [5, 10, 15, 20].forEach(function (cm) {
+            var yy = T(0, 0, cm * XU_POR_CM)[1];
+            if (yy < oy + 14) return;
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.10)'; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+            ctx.beginPath(); ctx.moveTo(ox + 3, yy); ctx.lineTo(ox + W - 3, yy); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillText(cm + 'cm', ox + 3, yy - 2);
+          });
+        }
+      }
+
+      // rodas
+      rodas.forEach(function (rd) {
+        var cor = '#10B981';
+        if (v === 'lado' || v === 'iso') {
+          var ps = [];
+          for (var a = 0; a < 20; a++) { var t = a / 20 * Math.PI * 2; ps.push(T(rd.x + rd.r * Math.cos(t), rd.y, rd.r + rd.r * Math.sin(t))); }
+          poli(ps, cor, 'rgba(16, 185, 129, 0.12)');
+        } else {
+          caixa(rd.x - 0.1, rd.x + 0.1, rd.y - 3, rd.y + 3, 0, rd.r * 2, cor, 'rgba(16, 185, 129, 0.10)');
+        }
+      });
+      // chassi e para-choque
+      caixa(-16, 18, -15, 15, Z_CH0, Z_CH1, r.accentColor, 'rgba(15, 28, 46, 0.45)');
+      caixa(18, 24, -18, 18, Z_PC0, Z_PC1, 'rgba(148, 163, 184, 0.55)', 'rgba(30, 41, 59, 0.45)');
+
+      // suportes verticais dos sensores mais altos que o para-choque
+      sens.forEach(function (q) {
+        if (!q.dist || q.z <= Z_PC1 + 1) return;
+        var zBase = (q.x <= 18 && Math.abs(q.y) <= 15) ? Z_CH1 : Z_PC1;
+        if (q.z <= zBase) return;
+        var a = T(q.x - 0.6, q.y, zBase), b = T(q.x - 0.6, q.y, q.z - 1.2);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      });
+
+      // objetos de referência e raios (lado / iso com cena)
+      if (cena) {
+        refsPos.forEach(function (rp) {
+          var rf = rp.rf, hU = rf.h * XU_POR_CM;
+          if (rf.bola) {
+            var c = T((rp.x0 + rp.x1) / 2, 0, hU / 2);
+            ctx.beginPath(); ctx.arc(c[0], c[1], hU / 2 * k * (v === 'iso' ? 0.9 : 1), 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(251, 146, 60, 0.85)'; ctx.fill();
+          } else {
+            caixa(rp.x0, rp.x1, -8, 8, 0, hU, rf.cor, 'rgba(148, 163, 184, 0.10)');
+          }
+          var lb = T((rp.x0 + rp.x1) / 2, 0, 0);
+          ctx.fillStyle = rf.cor; ctx.font = '700 7.5px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillText(rf.n + ' ' + rf.h + 'cm', lb[0], lb[1] + (v === 'iso' ? 6 : 3));
+        });
+        sens.forEach(function (q) {
+          if (!q.dist) return;
+          var alvo = null;
+          for (var i = 0; i < refsPos.length; i++) { if (q.hCm < refsPos[i].rf.h) { alvo = refsPos[i]; break; } }
+          var x1 = alvo ? alvo.x0 : xRef;
+          var a = T(q.x + 1.5, q.y, q.z), b = T(x1, q.y, q.z);
+          ctx.strokeStyle = alvo ? '#22D3EE' : 'rgba(100, 116, 139, 0.8)';
+          ctx.lineWidth = 1.3; ctx.setLineDash(alvo ? [] : [3, 3]);
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
+          if (alvo) { ctx.beginPath(); ctx.arc(b[0], b[1], 2.4, 0, Math.PI * 2); ctx.fillStyle = '#22D3EE'; ctx.fill(); }
+        });
+      }
+
+      // sensores (o escolhido entre os sobrepostos é desenhado por último, por cima)
+      var rotLado = [];
+      sens.slice().sort(function (a, b) { return (a.s.uid === self._xrayAltSel ? 1 : 0) - (b.s.uid === self._xrayAltSel ? 1 : 0); }).forEach(function (q) {
+        var ativo = self.xrayHoverUid === q.s.uid || (self._xrayAltDrag && self._xrayAltDrag.uid === q.s.uid);
+        var corTipo = q.sp.color || (q.dist ? '#22D3EE' : '#0EA5E9');
+        // aceso: mesma regra da vista de cima (IR vendo linha, distância ≤ 30 cm, digital em 1)
+        var aceso = q.sp.kind === 'ir' ? (q.s.lastAnalog < 500) : (q.sp.kind === 'dist' ? q.s.lastCm <= 30 : (q.sp.kind === 'prox' ? q.s.lastDigital === 0 : q.s.lastDigital === 1));
+        var cor = ativo ? '#ffffff' : (aceso ? '#ffffff' : (q.dist ? '#22D3EE' : corTipo));
+        var fundo = aceso ? corTipo : '#07111e';
+        var c = T(q.x, q.y, q.z);
+        if (aceso) {
+          ctx.beginPath(); ctx.arc(c[0], c[1], Math.max(6, (q.dist ? 4.5 : 2.6) * k), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.25)'; ctx.fill();
+        }
+        if (!q.dist) {
+          ctx.beginPath(); ctx.arc(c[0], c[1], Math.max(2, 1.6 * k), 0, Math.PI * 2);
+          ctx.fillStyle = fundo; ctx.fill(); ctx.strokeStyle = cor; ctx.lineWidth = 1.3; ctx.stroke();
+          return;
+        }
+        if (v === 'frente') {
+          [-2.2, 2.2].forEach(function (d) {
+            var e = T(q.x, q.y + d, q.z);
+            ctx.beginPath(); ctx.arc(e[0], e[1], Math.max(2.2, 1.7 * k), 0, Math.PI * 2);
+            ctx.fillStyle = fundo; ctx.fill(); ctx.strokeStyle = cor; ctx.lineWidth = 1.4; ctx.stroke();
+          });
+        } else {
+          caixa(q.x - 1.2, q.x + 1.2, q.y - 4.5, q.y + 4.5, q.z - 2, q.z + 2, cor, fundo);
+        }
+        if (v === 'lado' || v === 'frente') {
+          self._xrayOrtoAlvos.push({ uid: q.s.uid, x: c[0], y: c[1], pxPorCm: k * XU_POR_CM, yChao: T(0, 0, 0)[1] });
+          if (v === 'lado') {
+            var hh = Math.round(q.hCm), g = null;
+            if (self._xrayAltSel === q.s.uid) ativo = true;
+            for (var gi = 0; gi < rotLado.length; gi++) if (rotLado[gi].h === hh) g = rotLado[gi];
+            if (!g) { g = { h: hh, pins: [], x: c[0], y: c[1], ativo: false }; rotLado.push(g); }
+            g.pins.push(q.s.pin); g.x = Math.min(g.x, c[0]); g.ativo = g.ativo || ativo;
+          }
+        }
+      });
+      if (rotLado.length) {
+        // de cima para baixo, cada rótulo pelo menos 9 px abaixo do anterior
+        rotLado.sort(function (a, b) { return a.y - b.y; });
+        var yAnt = -1e9;
+        ctx.font = '700 7.5px monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+        rotLado.forEach(function (g) {
+          var yy = Math.max(g.y, yAnt + 9); yAnt = yy;
+          ctx.fillStyle = g.ativo ? '#ffffff' : '#a5f3fc';
+          ctx.fillText(g.pins.join(' ') + ' ' + g.h + 'cm', g.x - 6, yy);
+        });
+      }
+      if (v === 'frente') {
+        // legenda das alturas (agrupadas)
+        var grupos = {};
+        sens.forEach(function (q) { if (q.dist) { var hh = Math.round(q.hCm); (grupos[hh] = grupos[hh] || []).push(q.s.pin); } });
+        ctx.font = '700 7.5px monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#a5f3fc';
+        Object.keys(grupos).map(Number).sort(function (a, b) { return b - a; }).forEach(function (hh, i) {
+          ctx.fillText(grupos[hh].join(' ') + ' · ' + hh + 'cm', ox + W - 5, oy + 11 + (i + 1) * 9);
+        });
+      }
+    }
+
+    var W = XRAY_W, H = XRAY_H - topo - 4;
+    var nomes = { frente: 'VISTA FRONTAL', lado: 'VISTA LATERAL ESQ.', iso: 'ISOMÉTRICA' };
+    celula(vista, 0, topo, W, H, nomes[vista] || '', true);
+    // treino ao vivo: deixa claro que são os sensores do robô do treino (líder/campeão), não os do simulador
+    var pv = this.xrayPrevia;
+    if (pv && pv.titulo) {
+      ctx.font = '700 8.5px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = (Math.floor(Date.now() / 500) % 2) ? '#34D399' : '#6EE7B7';
+      ctx.fillText('● ' + pv.titulo, 8, XRAY_H - 8);
+    }
+  };
+
   RoboStormSimulator.prototype._drawXray = function () {
     if (!this.xrayCtx || !this.xrayCanvas) return;
     var ctx = this.xrayCtx;
@@ -5913,6 +6733,13 @@
     for (var gy = 16; gy < XRAY_H; gy += 16) {
       ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(XRAY_W, gy); ctx.stroke();
     }
+
+    if (this.xrayVista && this.xrayVista !== 'cima') {
+      this._drawXrayOrto(ctx, r, this.xrayVista);
+      ctx.restore();
+      return;
+    }
+    this._xrayOrtoAlvos = [];
 
     var drive = DRIVES_BY_ID[r.driveId] || DRIVES_LIST[0];
     var pivotY = XRAY_CY - drive.axleFwd * XRAY_SCALE;
@@ -6175,7 +7002,7 @@
       var sSpec = SENSORS_BY_ID[sItem.typeId] || SENSORS_LIST[0];
       var sPt = this._xrayToPoint(sItem.fwd, sItem.lat);
       var sHot = this.xrayDragUid === sItem.uid || this.xrayHoverUid === sItem.uid;
-      var active = sSpec.kind === 'ir' ? (sItem.lastAnalog < 500) : (sSpec.kind === 'dist' ? sItem.lastCm <= 30 : sItem.lastDigital === 1);
+      var active = sSpec.kind === 'ir' ? (sItem.lastAnalog < 500) : (sSpec.kind === 'dist' ? sItem.lastCm <= 30 : (sSpec.kind === 'prox' ? sItem.lastDigital === 0 : sItem.lastDigital === 1));
       var rad = sHot ? 14 : 12;
       var fillCor = active ? sSpec.color : '#0f1c2e';
       var strokeCor = sHot ? '#FF5A1F' : (active ? '#ffffff' : sSpec.color);
@@ -6356,6 +7183,16 @@
     if (board.id === 'esp32' && driver.id === 'afmotor') {
       warnings.push(
         'Incompatibilidade física: a Shield L293D (AFMotor) segue o formato e lógica 5V do Arduino Uno. No ESP32, prefira Ponte H L298N / TB6612FNG com lógica 3.3V.'
+      );
+    }
+    var foraEstoque = [];
+    sensors.forEach(function (sx) {
+      var sp = SENSORS_BY_ID[sx.typeId];
+      if (sp && sp.estoque === false && foraEstoque.indexOf(sp.nome) < 0) foraEstoque.push(sp.nome);
+    });
+    if (foraEstoque.length) {
+      warnings.push(
+        'Fora do estoque da equipe: ' + foraEstoque.join(', ') + ' (o código pede; antes de montar, consulte a compra). Dá para trocar por TCRT5000 (chão) ou HC-SR04 (distância).'
       );
     }
     if (board.id === 'esp32') {
@@ -6573,7 +7410,11 @@
     generateCommentedArduino: generateCommentedArduino
   };
   global.RoboStormSimulator = RoboStormSimulator;
-  global.RoboStormSensorModel = { ler: lerSensorModelo };
+  global.RoboStormSensorModel = {
+    ler: lerSensorModelo,
+    alturaSensorCm: alturaSensorCm,
+    alturas: { bola: ALTURA_BOLA, robo: ALTURA_ROBO, npcFutebol: ALTURA_NPC_FUTEBOL, npcSumo: ALTURA_NPC_SUMO, rotulos: ALTURA_POR_ROTULO, sensorMin: ALTURA_SENSOR_MIN, sensorMax: ALTURA_SENSOR_MAX, padrao: ALTURA_PADRAO_SENSOR }
+  };
   global.RoboStormPista = {
     gerar: gerarPista,
     ambiente: ambientePista,

@@ -12,6 +12,8 @@
   D7 = A6
   D8 = A7
 
+  ULTRASSOM (BOLA): TRIG = D11 · ECHO_E = D12 · ECHO_D = D7
+
   MOTORES:
   IN1 = D5
   IN2 = D6
@@ -46,6 +48,20 @@ int velocidadeCurva = 180;
 int tempoRe = 200;
 int tempoCurva = 250;
 
+// ==================== ULTRASSOM (BOLA) ====================
+// 2 HC-SR04 na frente, um de cada lado: o lado que mede menos é o lado da bola.
+
+#define TRIG 11
+#define ECHO_E 12
+#define ECHO_D 7
+
+int distBola = 80;        // cm: mais perto que isso = bola
+int desvioBola = 70;      // quanto a roda do lado da bola desacelera para virar
+int velocidadeBusca = 110;
+int tempoBusca = 900;     // ms girando sem achar antes de avançar
+int lado = 1;             // último lado em que viu a bola (-1 esq., 1 dir.)
+unsigned long inicioBusca = 0;
+
 // ==================== SETUP ====================
 
 void setup() {
@@ -56,6 +72,10 @@ void setup() {
   pinMode(IN2, OUTPUT);
   pinMode(IN3, OUTPUT);
   pinMode(IN4, OUTPUT);
+
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO_E, INPUT);
+  pinMode(ECHO_D, INPUT);
 
   parar();
 
@@ -106,6 +126,72 @@ void parar() {
 
   digitalWrite(IN3, LOW);
   digitalWrite(IN4, LOW);
+}
+
+// ==================== ULTRASSOM (BOLA) ====================
+
+void dispararTrig() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+}
+
+int paraCm(long tempo) {
+  if (tempo == 0) return 999; // nada no alcance
+  return tempo / 58;
+}
+
+void andar(int vE, int vD) {
+  if (vE >= 0) { analogWrite(IN1, vE); digitalWrite(IN2, LOW); }
+  else { digitalWrite(IN1, LOW); analogWrite(IN2, -vE); }
+  if (vD >= 0) { analogWrite(IN3, vD); digitalWrite(IN4, LOW); }
+  else { digitalWrite(IN3, LOW); analogWrite(IN4, -vD); }
+}
+
+// Mediana das 3 últimas leituras de cada ultrassom: um eco perdido (999) ou
+// falso isolado não faz o robô perder nem "inventar" a bola.
+int histE[3] = { 999, 999, 999 };
+int histD[3] = { 999, 999, 999 };
+int idxEco = 0;
+
+int mediana3(int a, int b, int c) {
+  return max(min(a, b), min(max(a, b), c));
+}
+
+void seguirBola() {
+  dispararTrig();
+  int distE = paraCm(pulseIn(ECHO_E, HIGH, 25000));
+  dispararTrig();
+  int distD = paraCm(pulseIn(ECHO_D, HIGH, 25000));
+  histE[idxEco] = distE;
+  histD[idxEco] = distD;
+  idxEco = (idxEco + 1) % 3;
+  distE = mediana3(histE[0], histE[1], histE[2]);
+  distD = mediana3(histD[0], histD[1], histD[2]);
+
+  Serial.print("BOLA E: ");
+  Serial.print(distE);
+  Serial.print(" cm | D: ");
+  Serial.print(distD);
+  Serial.println(" cm");
+
+  if (min(distE, distD) < distBola) {
+    // bola à vista: vira para o lado mais perto e empurra
+    lado = distE < distD ? -1 : 1;
+    inicioBusca = millis();
+    if (abs(distE - distD) <= 6) andar(velocidade, velocidade);
+    else if (distE < distD) andar(velocidade - desvioBola, velocidade);
+    else andar(velocidade, velocidade - desvioBola);
+  } else if (millis() - inicioBusca > tempoBusca) {
+    // girou e não achou: avança um pouco para procurar em outro lugar (a borda continua vigiada)
+    andar(velocidade, velocidade);
+    if (millis() - inicioBusca > tempoBusca + 450) inicioBusca = millis();
+  } else {
+    // gira no lugar procurando a bola
+    andar(lado * velocidadeBusca, -lado * velocidadeBusca);
+  }
 }
 
 // ==================== LOOP ====================
@@ -161,6 +247,7 @@ void loop() {
 
     virarDireita();
     delay(tempoCurva);
+    lado = 1;   // borda à esquerda: procura a bola girando para dentro (direita)
 
   }
 
@@ -173,14 +260,15 @@ void loop() {
 
     virarEsquerda();
     delay(tempoCurva);
+    lado = -1;  // borda à direita: procura a bola girando para dentro (esquerda)
 
   }
 
-  // ==================== TODOS NO PRETO ====================
+  // ==================== TODOS NO PRETO: PROCURA E EMPURRA A BOLA ====================
 
   else {
 
-    frente();
+    seguirBola();
 
   }
 }

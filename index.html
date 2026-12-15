@@ -381,6 +381,12 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-xray-col{min-width:0}
 .sim-xray-wrap{position:relative;width:100%;flex:1.75 1 130px;min-height:120px;background:#07111e;border:1px solid var(--linha);overflow:hidden}
 .sim-xray-canvas{position:absolute;inset:0;margin:auto;aspect-ratio:260/340;max-width:100%;max-height:100%;width:auto;height:auto;display:block;touch-action:none}
+.sim-xray-vistas{display:flex;flex-shrink:0;border:1px solid var(--linha);background:var(--sup-2)}
+.sim-xray-vistas button{flex:1 1 auto;min-width:0;height:24px;padding:0 3px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;color:var(--fraca);font:600 10.5px var(--sans);cursor:pointer;white-space:nowrap}
+.sim-xray-vistas button+button{border-left:1px solid var(--linha)}
+.sim-xray-vistas button svg{width:13px;height:13px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7}
+.sim-xray-vistas button:hover{color:var(--tinta)}
+.sim-xray-vistas button.on{background:rgba(34,211,238,.15);color:#a5f3fc}
 .sim-xray-info{flex-shrink:0;padding:3px 6px;background:var(--sup-2);border:1px solid var(--linha);font:500 9.5px/1.25 var(--mono);color:var(--tinta-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .sim-hw-box{flex-shrink:0;padding:4px 6px;background:var(--sup-2);border:1px solid var(--linha);display:flex;flex-direction:column;gap:3px}
@@ -401,11 +407,22 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sim-sensor-preview-meta strong{font:700 10.5px var(--mono);color:var(--tinta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sim-sensor-preview-meta span{font:500 9.5px/1.25 var(--mono);color:var(--fraca)}
 .sim-sensor-list{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
-.sim-sensor-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:4px;padding:3px 5px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta)}
+.sim-sensor-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto auto;align-items:center;gap:4px;padding:3px 5px;background:var(--bg);border:1px solid var(--linha);font:600 10px var(--mono);color:var(--tinta)}
 .sim-sensor-nome{display:flex;align-items:center;gap:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sim-sensor-thumb{width:18px;height:18px;object-fit:contain;background:#fff;border:1px solid var(--linha);flex-shrink:0}
 .sim-sensor-nome small{color:var(--rs-accent);font-weight:700}
 .sim-sensor-row select{height:21px;padding:0 3px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta);font:600 10px var(--mono)}
+.sim-sensor-row select.sim-sen-alt{border-color:#0e7490;color:#a5f3fc}
+#dlgCodigo .sim-sensor-row{gap:3px;padding:3px 4px}
+#dlgCodigo .sim-sensor-row select{padding:0 1px;min-width:0}
+.sim-sensor-row{grid-template-columns:minmax(18px,1fr) auto auto auto auto auto}
+.sim-sensor-row select{-webkit-appearance:none;appearance:none;padding:0 11px 0 4px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 0h8L4 5z' fill='%237f9cc0'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 3px center;background-size:7px 5px}
+.sim-sensor-row select[data-sen-pin]{width:42px}
+.sim-sensor-row select[data-sen-mode]{width:56px}
+.sim-sensor-row:not(:has([data-sen-angle])) select[data-sen-mode]{width:auto}
+.sim-sensor-row select[data-sen-angle]{width:44px}
+.sim-sensor-row select[data-sen-alt]{width:58px}
+.sim-sensor-row .sim-mini-btn{padding:0 4px}
 .sim-mini-btn{height:21px;padding:0 5px;background:var(--sup);border:1px solid var(--linha);color:var(--tinta-2);font:700 10px var(--mono);cursor:pointer}
 .sim-mini-btn:hover{border-color:var(--rs-accent);color:var(--rs-accent)}
 .sim-col{display:flex;flex-direction:column;gap:5px;min-width:0;min-height:0;overflow:hidden}
@@ -586,6 +603,28 @@ dialog.modal::backdrop{background:rgba(8,16,28,.65)}
 .doc-txt small{font:500 11px var(--mono);color:var(--fraca)}
 .doc-abrir{margin-left:auto;font:500 11.5px var(--mono);color:var(--fraca);white-space:nowrap}
 .doc-item:hover .doc-abrir{color:var(--rs-accent)}
+/* Robôs meta: faixa de referência com robôs de outras equipes */
+.rmeta-faixa{margin-top:26px}
+.rmeta-faixa[hidden]{display:none}
+.rmeta-cab{display:flex;align-items:center;gap:10px;margin-bottom:4px;font:800 15px var(--disp);letter-spacing:.06em;color:#fcd34d;text-transform:uppercase}
+.rmeta-cab::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,#F59E0B,transparent)}
+.rmeta-sub{margin:0 0 12px;font:500 12px var(--mono);color:var(--fraca)}
+.grade .card.rmeta-card{cursor:default;border:2px solid #F59E0B;box-shadow:0 0 0 1px rgba(245,158,11,.25),0 6px 18px rgba(245,158,11,.10)}
+.rmeta-topo{display:flex;align-items:center;gap:8px}
+.rmeta-medalha{font-size:34px;line-height:1}
+.rmeta-pos{font:800 18px var(--disp);color:#fcd34d}
+.rmeta-selo{margin-left:auto;padding:2px 8px;border:1px solid #F59E0B;color:#fcd34d;font:700 10px var(--mono);letter-spacing:.08em}
+.rmeta-card h3{margin:2px 0 0;font:700 18px var(--disp);color:var(--tinta)}
+.rmeta-autor{margin:0;font:500 12px var(--mono);color:var(--fraca)}
+.rmeta-lic{padding:0 5px;border:1px solid var(--linha);color:var(--tinta-2)}
+.rmeta-titulo{margin:2px 0 0;font:600 12.5px var(--sans);color:#fcd34d}
+.rmeta-linha{margin:0;font:500 12.5px/1.4 var(--sans);color:var(--tinta-2)}
+.rmeta-linha b{color:var(--tinta);font-weight:700}
+.rmeta-acoes{display:flex;align-items:center;gap:8px;margin-top:6px}
+.rmeta-testar{flex:1;height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#F59E0B;color:#111;font:800 14px var(--sans);letter-spacing:.06em;cursor:pointer}
+.rmeta-testar:hover{background:#fbbf24}
+.rmeta-ico{width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--linha);color:var(--tinta);font:700 18px var(--sans);text-decoration:none}
+.rmeta-ico:hover{border-color:#F59E0B;color:#fcd34d}
 /* Cards de categoria: painel do robo */
 .grade .card{background:linear-gradient(180deg,var(--tint),var(--sup));border:1px solid var(--linha);border-radius:12px;overflow:hidden}
 .grade .card .cat-foto{border-radius:8px}
@@ -730,6 +769,15 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 #dlgCodigo .ai-perm:hover{border-color:var(--fraca);color:var(--tinta)}
 #dlgCodigo .ai-perm:has(input:checked){border-color:var(--rs-accent);color:var(--tinta);background:rgba(255,90,31,.2)}
 #dlgCodigo .ai-perm:has(input:checked) svg{color:#FDBA74}
+/* Botão Altura (opção C): cadeado = fixa; número grande = limite em cm; cada clique avança */
+#dlgCodigo .ai-perm-alt{font:inherit;font-size:10.5px;cursor:pointer;-webkit-appearance:none;appearance:none}
+#dlgCodigo .ai-cfg-row .ai-perm-alt{font-size:10.5px}
+#dlgCodigo .ai-perm-alt.on{border-color:var(--rs-accent);color:var(--tinta);background:rgba(255,90,31,.2)}
+#dlgCodigo .ai-perm-alt .alt-ico{display:flex;align-items:center;justify-content:center;height:17px}
+#dlgCodigo .ai-perm-alt .alt-num{font-size:19px;font-weight:800;line-height:17px;color:#FDBA74}
+#dlgCodigo .ai-perm-alt .alt-num small{font-size:10px;font-weight:700;margin-left:1px}
+#dlgCodigo .ai-perm-alt .alt-seta{position:absolute;top:2px;right:4px;font-size:10px;line-height:10px;color:var(--fraca)}
+#dlgCodigo .ai-perm-alt:focus-visible{outline:2px solid var(--rs-accent);outline-offset:1px}
 #dlgCodigo .ai-perm:has(input:focus-visible){outline:2px solid var(--rs-accent);outline-offset:1px}
 #dlgCodigo .ai-perm:has(input:disabled){opacity:.45;cursor:not-allowed}
 #dlgCodigo .ai-diag-box:empty{display:none}
@@ -851,6 +899,35 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
 #dlgCodigo .ai-fluxo .ai-ver-sens{max-width:100%;font:600 9px/1.2 var(--sans);color:#67E8F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dlgCodigo .ai-fluxo .ai-ver-sens[hidden]{display:none}
 [data-tema="claro"] #dlgCodigo .ai-fluxo .ai-ver-sens{color:#0E7490}
+/* Fluxo · opção A: ícone grande da etapa no topo (no lugar do robô), título, 1 linha de detalhe,
+   botões de ação só com ícone, sem moldura, abaixo de uma linha tracejada */
+#dlgCodigo .ai-fluxo .ai-ver-logo::before,#dlgCodigo .ai-fluxo .ai-no-cab .ai-ver-logo::before{-webkit-mask:var(--selo) center/contain no-repeat;mask:var(--selo) center/contain no-repeat}
+#dlgCodigo .ai-fluxo .ai-ver-logo b,#dlgCodigo .ai-fluxo .ai-comp-ico b{display:none!important}
+#dlgCodigo .ai-fluxo .ai-ver-logo,#dlgCodigo .ai-fluxo .ai-no-cab>i{width:46px;height:46px;margin:2px 0 3px}
+#dlgCodigo .ai-fluxo .ai-ver-nome{font-size:12px}
+#dlgCodigo .ai-fluxo .ai-ver-nome em{background:none;width:auto;height:auto;margin-right:3px;color:var(--fraca);font:700 12px/1 var(--sans);vertical-align:0}
+#dlgCodigo .ai-fluxo .ai-ver-nome em::after{content:"."}
+#dlgCodigo .ai-fluxo .ai-ver>.ai-ver-sens{display:none}
+#dlgCodigo .ai-fluxo .ai-ver-pts{font-size:14px}
+#dlgCodigo .ai-fluxo .ai-no-ia>.ai-alerta{font:500 9.5px/1.2 var(--sans);color:var(--fraca)}
+#dlgCodigo .ai-fluxo .ai-no-ia>.ai-alerta.ok{color:#34D399}
+#dlgCodigo .ai-fluxo .ai-no-ia>.ai-alerta.erro{color:#F87171}
+#dlgCodigo .ai-fluxo .ai-no-acoes{padding-top:5px;border-top:1px dashed var(--linha)}
+#dlgCodigo .ai-fluxo .ai-no-acoes:not(:has(>button:not([hidden]):not(#aiBtnGemini):not(#aiBtnDuel):not(#aiBtnCorrigir))){display:none}
+#dlgCodigo .ai-fluxo .ai-no-acoes>button:not(.ai-ap){background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+#dlgCodigo .ai-fluxo .ai-no-acoes>button:not(.ai-ap):not(:disabled):hover{background:color-mix(in srgb,var(--rs-accent) 10%,transparent)!important;border-color:var(--linha)!important}
+#dlgCodigo .ai-fluxo .ai-no-acoes>.sim-btn-prim{color:var(--rs-accent)!important}
+#dlgCodigo .ai-fluxo .ai-no-acoes>.ico-so::before{width:22px;height:22px}
+#dlgCodigo .ai-fluxo .ai-no-acoes>button{height:32px}
+/* Sem comando repetido: Aprimorar (3), Corrigir (5) e Competir (7) são o clique no próprio cartão */
+#dlgCodigo .ai-fluxo #aiBtnGemini,#dlgCodigo .ai-fluxo #aiBtnDuel,#dlgCodigo .ai-fluxo #aiBtnCorrigir{display:none!important}
+/* Topo clicável: o cartão inteiro (menos a linha de botões) faz a ação principal da etapa */
+#dlgCodigo .ai-fluxo .ai-no[data-topo]{cursor:pointer}
+#dlgCodigo .ai-fluxo .ai-no[data-topo].topo-off{cursor:default}
+#dlgCodigo .ai-fluxo .ai-no[data-topo] .ai-no-acoes{cursor:default}
+#dlgCodigo .ai-fluxo .ai-no[data-topo]:not(.topo-off):hover,#dlgCodigo .ai-fluxo .ai-no:has(>.ai-ver:not(:disabled)):hover{background:color-mix(in srgb,var(--rs-accent) 6%,var(--sup-2))}
+#dlgCodigo .ai-fluxo .ai-no[data-topo]:not(.topo-off):hover .ai-no-cab>i,#dlgCodigo .ai-fluxo .ai-ver:not(:disabled):hover .ai-ver-logo{transform:scale(1.08)}
+#dlgCodigo .ai-fluxo .ai-no-cab>i,#dlgCodigo .ai-fluxo .ai-ver-logo{transition:transform .15s}
 
 #dlgCodigo .ai-fluxo-kpis{display:grid;grid-template-rows:1fr 1fr;gap:4px;min-width:0}
 #dlgCodigo .ai-fluxo-kpis .ai-kpi{display:flex;flex-direction:column;justify-content:center}
@@ -925,6 +1002,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
         </div>
       </div>
       <div class="grade" id="robosGrid"></div>
+      <div class="rmeta-faixa" id="metaFaixa" hidden></div>
     </section>
   </div>
 </main>
@@ -1264,6 +1342,8 @@ match /robostorm/{allPaths=**} {
                 <label class="ai-rew-item" data-tip="Desconto por andar de ré no Labirinto / Slalom"><span>Andar de ré</span><input type="range" min="0" max="8" step="0.2" value="1.8" data-rew-key="penRe"><span class="ai-rew-val" data-rew-val="penRe">-1.8</span></label>
                 <label class="ai-rew-item" data-tip="Desconto por trocas bruscas de direção (zigue-zague)"><span>Zigue-zague</span><input type="range" min="0" max="5" step="0.2" value="0" data-rew-key="penZigzag"><span class="ai-rew-val" data-rew-val="penZigzag">0.0</span></label>
                 <label class="ai-rew-item" data-tip="Custo por sensor: cada sensor a mais que o robô original tira pontos; cada um a menos devolve"><span>Custo / sensor</span><input type="range" min="0" max="100" step="5" value="0" data-rew-key="penSensorExtra"><span class="ai-rew-val" data-rew-val="penSensorExtra">0</span></label>
+                <label class="ai-rew-item" data-tip="Robô real é simétrico: cada sensor fora do eixo precisa do espelho do outro lado (ou ser central). Desconto por sensor sem par; com o peso acima de zero a otimização só testa pares espelhados ou centrais. No máximo: OBRIGATÓRIA"><span>⇋ Assimetria</span><input type="range" min="0" max="150" step="10" value="40" data-rew-key="penAssimetria"><span class="ai-rew-val" data-rew-val="penAssimetria">-40</span></label>
+                <label class="ai-rew-item" data-tip="Vale em todas as provas: desconto quando o robô, sem sensor indicando um lado (linha perdida, obstáculo bem à frente, procurando bola ou rival), decide virar sempre para o mesmo lado. Virar para onde o sensor aponta não conta"><span>↶↷ Lado único</span><input type="range" min="0" max="100" step="5" value="30" data-rew-key="penLadoUnico"><span class="ai-rew-val" data-rew-val="penLadoUnico">-30</span></label>
               </div>
               <div class="ai-rew-sec rew">Recompensas · Ganhos</div>
               <div class="ai-rew-grid">
@@ -1287,6 +1367,7 @@ match /robostorm/{allPaths=**} {
                 <label class="ai-chk ai-perm" data-tip="Posição dos sensores"><input type="checkbox" id="aiOptSensorPos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/></svg>Posição</label>
                 <label class="ai-chk ai-perm" data-tip="Sensores · a otimização (com Lógica) e a IA podem pôr ou tirar sensores, dentro da quantidade escolhida"><input type="checkbox" id="aiOptAddSensors"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>Sensores</label>
                 <label class="ai-chk ai-perm" data-tip="Rodas / Tração"><input type="checkbox" id="aiOptDrive"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg>Rodas</label>
+                <button type="button" class="ai-chk ai-perm ai-perm-alt" id="aiOptAltura" aria-label="Altura dos ultrassons: fixa · clique para deixar variar" data-tip="Altura dos ultrassons · cada clique: fixa → até 10 → até 15 → até 20 cm"><span class="alt-seta" aria-hidden="true">⟳</span><span class="alt-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="alt-txt">Altura fixa</span></button>
               </div>
             </div>
             <div class="ai-orc" id="aiOrcamento" role="group" aria-label="Quantidade de sensores permitida" hidden>
@@ -1315,7 +1396,7 @@ match /robostorm/{allPaths=**} {
                   <button type="button" class="sim-btn-prim" id="aiBtnTurbo5" data-ai-tip="turbo5">⚡ Turbo +5</button>
                 </div>
               </div>
-              <div class="ai-no ai-no-ia seta-d" style="grid-area:n3">
+              <div class="ai-no ai-no-ia seta-d" style="grid-area:n3" data-topo="ia">
                 <div class="ai-no-cab ver-ia"><i class="ai-ver-logo" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>3</em> IA cria</span></div>
                 <span id="aiApiStatus" class="ai-alerta aviso" role="status" data-tip="Nenhuma chave de API informada · a otimização local funciona normalmente">Sem chave</span>
                 <div class="ai-no-acoes">
@@ -1326,7 +1407,7 @@ match /robostorm/{allPaths=**} {
               <div class="ai-no seta-b" style="grid-area:n4">
                 <button type="button" class="ai-ver ver-aprimorado" data-ver="aprimorado" role="radio" aria-checked="false" disabled><i class="ai-ver-logo" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>4</em> Otimizar IA</span><b class="ai-ver-pts">— pts</b><small class="ai-ver-info">…</small><small class="ai-ver-sens" hidden></small></button>
               </div>
-              <div class="ai-no ai-no-comp seta-e" style="grid-area:n5">
+              <div class="ai-no ai-no-comp seta-e" style="grid-area:n5" data-topo="comp">
                 <div class="ai-no-cab"><i class="ai-comp-ico" id="aiCompIco" aria-hidden="true"><b></b></i><span class="ai-ver-nome"><em>5</em> Compila?</span></div>
                 <small class="ai-ver-info" id="aiCompInfo">verificando…</small>
                 <div class="ai-no-acoes">
@@ -1343,7 +1424,7 @@ match /robostorm/{allPaths=**} {
                   <button type="button" class="sim-btn" id="aiBtnSaveVer" data-ai-tip="saveVer">➕ Salvar Nova Versão</button>
                 </div>
               </div>
-              <div class="ai-no ai-no-duelo" style="grid-area:n7">
+              <div class="ai-no ai-no-duelo" style="grid-area:n7" data-topo="duelo">
                 <div class="ai-no-cab"><i class="ai-duelo-ico" aria-hidden="true"></i><span class="ai-ver-nome"><em>7</em> Competir</span></div>
                 <b class="ai-ver-pts" id="aiKpiDuel">Pronto</b>
                 <small class="ai-ver-info" id="aiDuelInfo">R1 Manual × R2 —</small>
@@ -1374,7 +1455,7 @@ match /robostorm/{allPaths=**} {
         <div class="sim-bar" style="justify-content:center;gap:8px">
           <select class="sim-select" id="simPreset" aria-label="Cenário da arena" data-tip="Escolher cenário da arena">
             <option value="segue-linha" selected>Arena: Segue-Linha (Clássica)</option>
-            <option value="futebol">Arena: Futebol (Desvio)</option>
+            <option value="futebol">Arena: Futebol (Bola)</option>
             <option value="segue-linha-8">Arena: Segue-Linha (Em 8)</option>
             <option value="segue-linha-90">Arena: Segue-Linha (Curvas 90°)</option>
             <option value="segue-linha-gap">Arena: Segue-Linha (Com Falhas)</option>
@@ -1551,6 +1632,12 @@ match /robostorm/{allPaths=**} {
           </div>
         </div>
 
+        <div class="sim-xray-vistas" id="simXrayVistas" role="tablist" aria-label="Vista do Raio-X">
+          <button type="button" role="tab" data-xray-vista="cima" class="on" aria-selected="true" data-tip="Vista de cima (arraste o sensor para frente e para os lados)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10"/></svg>Cima</button>
+          <button type="button" role="tab" data-xray-vista="frente" aria-selected="false" data-tip="Vista frontal (arraste o ultrassom para cima/baixo: altura)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="7" width="12" height="6"/><circle cx="6" cy="4" r="1.6"/><circle cx="10" cy="4" r="1.6"/></svg>Frente</button>
+          <button type="button" role="tab" data-xray-vista="lado" aria-selected="false" data-tip="Vista lateral esquerda (arraste o ultrassom para cima/baixo: altura) · mostra bola, rival ou parede em escala"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="6" width="11" height="5"/><circle cx="4" cy="12" r="2"/><path d="M13 3v8"/></svg>Lado</button>
+          <button type="button" role="tab" data-xray-vista="iso" aria-selected="false" data-tip="Vista isométrica"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6 3.5v6L8 15l-6-3.5v-6z"/><path d="M8 9v6M2 5.5L8 9l6-3.5"/></svg>Iso</button>
+        </div>
         <div class="sim-xray-wrap">
           <canvas class="sim-xray-canvas" id="simXrayCanvas" aria-label="Raio-X do robô com sensores arrastáveis"></canvas>
         </div>
@@ -1605,9 +1692,10 @@ match /robostorm/{allPaths=**} {
   <div class="hover-fotos-grid" id="popPreviewFotosGrid"></div>
 </div>
 
-<script src="assets/js/robo-sim.js?v=20261212c"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261212s"></script>
+<script src="assets/js/robo-sim.js?v=20261214g"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261214g"></script>
 <script src="assets/js/robo-lab.js?v=20261210b"></script>
+<script src="assets/js/robo-meta.js?v=20261214a"></script>
 
 <script>
 (function () {
@@ -1791,6 +1879,86 @@ match /robostorm/{allPaths=**} {
           '    mover(velocidade, 70);',
           '  } else {',
           '    mover(velocidade, velocidade);',
+          '  }',
+          '}'
+        ].join('\n')
+      };
+    }
+    if (catId === 'futebol') {
+      return {
+        versao: 'Versão 1',
+        arquivo: nomeArq,
+        comentario: 'Futebol · 2 ultrassons HC-SR04 na frente para achar a bola (TRIG D11, ecos D12/D7) + 3 IR de borda (A0–A2) · Ponte H L298N.',
+        codigo: [
+          '// FUTEBOL - PROCURA A BOLA (2 ULTRASSONS) E DESVIA DA BORDA (3 IR)',
+          'const int IN1 = 5;',
+          'const int IN2 = 6;',
+          'const int IN3 = 9;',
+          'const int IN4 = 10;',
+          'const int TRIG = 11;',
+          'const int ECHO_E = 12;   // ultrassom da frente-esquerda',
+          'const int ECHO_D = 7;    // ultrassom da frente-direita',
+          '',
+          'int limite = 450;',
+          'int velocidade = 200;',
+          'int velocidadeBusca = 120;',
+          'int desvioBola = 80;',
+          'int distBola = 80;       // cm: mais perto que isso = bola',
+          'int tempoBusca = 900;',
+          'int lado = 1;',
+          'unsigned long inicioBusca = 0;',
+          '',
+          'void setup() {',
+          '  Serial.begin(9600);',
+          '  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);',
+          '  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);',
+          '  pinMode(TRIG, OUTPUT); pinMode(ECHO_E, INPUT); pinMode(ECHO_D, INPUT);',
+          '}',
+          '',
+          'void andar(int vE, int vD) {',
+          '  if (vE >= 0) { analogWrite(IN1, vE); digitalWrite(IN2, LOW); } else { digitalWrite(IN1, LOW); analogWrite(IN2, -vE); }',
+          '  if (vD >= 0) { analogWrite(IN3, vD); digitalWrite(IN4, LOW); } else { digitalWrite(IN3, LOW); analogWrite(IN4, -vD); }',
+          '}',
+          '',
+          'void dispararTrig() {',
+          '  digitalWrite(TRIG, LOW); delayMicroseconds(2);',
+          '  digitalWrite(TRIG, HIGH); delayMicroseconds(10);',
+          '  digitalWrite(TRIG, LOW);',
+          '}',
+          '',
+          'int paraCm(long tempo) {',
+          '  if (tempo == 0) return 999;',
+          '  return tempo / 58;',
+          '}',
+          '',
+          'void loop() {',
+          '  bool e = analogRead(A0) < limite;',
+          '  bool c = analogRead(A1) < limite;',
+          '  bool d = analogRead(A2) < limite;',
+          '  if (e || c || d) {',
+          '    // borda branca: ré e vira para o lado de dentro',
+          '    andar(-velocidade, -velocidade); delay(180);',
+          '    if (d && !e) andar(-velocidade, velocidade); else andar(velocidade, -velocidade);',
+          '    delay(240);',
+          '    inicioBusca = millis();',
+          '    return;',
+          '  }',
+          '  dispararTrig();',
+          '  int distE = paraCm(pulseIn(ECHO_E, HIGH, 25000));',
+          '  dispararTrig();',
+          '  int distD = paraCm(pulseIn(ECHO_D, HIGH, 25000));',
+          '  Serial.print("Bola E/D (cm): "); Serial.print(distE); Serial.print(" / "); Serial.println(distD);',
+          '  if (min(distE, distD) < distBola) {',
+          '    lado = distE < distD ? -1 : 1;',
+          '    inicioBusca = millis();',
+          '    if (abs(distE - distD) <= 6) andar(velocidade, velocidade);',
+          '    else if (distE < distD) andar(velocidade - desvioBola, velocidade);',
+          '    else andar(velocidade, velocidade - desvioBola);',
+          '  } else if (millis() - inicioBusca > tempoBusca) {',
+          '    andar(velocidade, velocidade); // avança sem delay: a borda continua vigiada',
+          '    if (millis() - inicioBusca > tempoBusca + 450) inicioBusca = millis();',
+          '  } else {',
+          '    andar(lado * velocidadeBusca, -lado * velocidadeBusca);',
           '  }',
           '}'
         ].join('\n')
@@ -1985,7 +2153,7 @@ match /robostorm/{allPaths=**} {
               versao: 'Versão 1',
               arquivo: 'futebol_v1_afmotor.ino',
               url: 'assets/code/futebol_v1_afmotor.ino',
-              comentario: 'Shield L293D (AFMotor.h) · 3 sensores IR (A0–A2) · Limite 400 · Velocidade 150. Trata cada combinação individual dos 3 sensores.',
+              comentario: 'Shield L293D (AFMotor.h) · 3 sensores IR de borda (A0–A2) + 2 ultrassons HC-SR04 para a bola (TRIG D9, ecos D2/D13) · Limite 400 · Velocidade 150. Borda primeiro; no preto, procura a bola e empurra.',
               codigo: [
                 '#include <AFMotor.h>',
                 '',
@@ -2002,6 +2170,20 @@ match /robostorm/{allPaths=**} {
                 '',
                 'int limite = 400;',
                 '',
+                '// ==================== ULTRASSOM (BOLA) ====================',
+                '// 2 HC-SR04 na frente, um de cada lado: o lado que mede menos é o lado da bola.',
+                '',
+                '#define TRIG 9',
+                '#define ECHO_E 2',
+                '#define ECHO_D 13',
+                '',
+                'int distBola = 80;        // cm: mais perto que isso = bola',
+                'int desvioBola = 70;      // quanto a roda do lado da bola desacelera para virar',
+                'int velocidadeBusca = 110;',
+                'int tempoBusca = 900;     // ms girando sem achar antes de avançar',
+                'int lado = 1;             // último lado em que viu a bola (-1 esq., 1 dir.)',
+                'unsigned long inicioBusca = 0;',
+                '',
                 '// ==================== VELOCIDADES ====================',
                 '',
                 'int velocidade = 150;',
@@ -2016,6 +2198,10 @@ match /robostorm/{allPaths=**} {
                 '',
                 '  motorE.setSpeed(velocidade);',
                 '  motorD.setSpeed(velocidade);',
+                '',
+                '  pinMode(TRIG, OUTPUT);',
+                '  pinMode(ECHO_E, INPUT);',
+                '  pinMode(ECHO_D, INPUT);',
                 '',
                 '}',
                 '',
@@ -2061,6 +2247,72 @@ match /robostorm/{allPaths=**} {
                 '',
                 '  motorE.run(RELEASE);',
                 '  motorD.run(RELEASE);',
+                '}',
+                '',
+                '// ==================== ULTRASSOM (BOLA) ====================',
+                '',
+                'void dispararTrig() {',
+                '  digitalWrite(TRIG, LOW);',
+                '  delayMicroseconds(2);',
+                '  digitalWrite(TRIG, HIGH);',
+                '  delayMicroseconds(10);',
+                '  digitalWrite(TRIG, LOW);',
+                '}',
+                '',
+                'int paraCm(long tempo) {',
+                '  if (tempo == 0) return 999; // nada no alcance',
+                '  return tempo / 58;',
+                '}',
+                '',
+                'void andar(int vE, int vD) {',
+                '  motorE.setSpeed(abs(vE));',
+                '  motorD.setSpeed(abs(vD));',
+                '  if (vE >= 0) motorE.run(FORWARD); else motorE.run(BACKWARD);',
+                '  if (vD >= 0) motorD.run(FORWARD); else motorD.run(BACKWARD);',
+                '}',
+                '',
+                '// Mediana das 3 últimas leituras de cada ultrassom: um eco perdido (999) ou',
+                '// falso isolado não faz o robô perder nem "inventar" a bola.',
+                'int histE[3] = { 999, 999, 999 };',
+                'int histD[3] = { 999, 999, 999 };',
+                'int idxEco = 0;',
+                '',
+                'int mediana3(int a, int b, int c) {',
+                '  return max(min(a, b), min(max(a, b), c));',
+                '}',
+                '',
+                'void seguirBola() {',
+                '  dispararTrig();',
+                '  int distE = paraCm(pulseIn(ECHO_E, HIGH, 25000));',
+                '  dispararTrig();',
+                '  int distD = paraCm(pulseIn(ECHO_D, HIGH, 25000));',
+                '  histE[idxEco] = distE;',
+                '  histD[idxEco] = distD;',
+                '  idxEco = (idxEco + 1) % 3;',
+                '  distE = mediana3(histE[0], histE[1], histE[2]);',
+                '  distD = mediana3(histD[0], histD[1], histD[2]);',
+                '',
+                '  Serial.print("BOLA E: ");',
+                '  Serial.print(distE);',
+                '  Serial.print(" cm | D: ");',
+                '  Serial.print(distD);',
+                '  Serial.println(" cm");',
+                '',
+                '  if (min(distE, distD) < distBola) {',
+                '    // bola à vista: vira para o lado mais perto e empurra',
+                '    lado = distE < distD ? -1 : 1;',
+                '    inicioBusca = millis();',
+                '    if (abs(distE - distD) <= 6) andar(velocidade, velocidade);',
+                '    else if (distE < distD) andar(velocidade - desvioBola, velocidade);',
+                '    else andar(velocidade, velocidade - desvioBola);',
+                '  } else if (millis() - inicioBusca > tempoBusca) {',
+                '    // girou e não achou: avança um pouco para procurar em outro lugar (a borda continua vigiada)',
+                '    andar(velocidade, velocidade);',
+                '    if (millis() - inicioBusca > tempoBusca + 450) inicioBusca = millis();',
+                '  } else {',
+                '    // gira no lugar procurando a bola',
+                '    andar(lado * velocidadeBusca, -lado * velocidadeBusca);',
+                '  }',
                 '}',
                 '',
                 '// ==================== LOOP ====================',
@@ -2129,6 +2381,7 @@ match /robostorm/{allPaths=**} {
                 '',
                 '    virarDireita();',
                 '    delay(250);',
+                '    lado = 1;   // borda à esquerda: procura a bola girando para dentro (direita)',
                 '',
                 '  }',
                 '',
@@ -2140,13 +2393,14 @@ match /robostorm/{allPaths=**} {
                 '',
                 '    virarEsquerda();',
                 '    delay(250);',
+                '    lado = -1;  // borda à direita: procura a bola girando para dentro (esquerda)',
                 '',
                 '  }',
                 '',
-                '  // TODOS NO PRETO',
+                '  // TODOS NO PRETO: PROCURA E EMPURRA A BOLA',
                 '  else {',
                 '',
-                '    frente();',
+                '    seguirBola();',
                 '',
                 '  }',
                 '}'
@@ -2156,7 +2410,7 @@ match /robostorm/{allPaths=**} {
               versao: 'Versão 2',
               arquivo: 'futebol_v2_l298n_8sensores.ino',
               url: 'assets/code/futebol_v2_l298n_8sensores.ino',
-              comentario: 'Arduino Nano + Mini L298N (pinos D5/D6/D9/D10) · 8 sensores IR (A0–A7) em 2 grupos (Esquerda/Direita) · Limite 500 · Velocidade 180.',
+              comentario: 'Arduino Nano + Mini L298N (pinos D5/D6/D9/D10) · 8 sensores IR de borda (A0–A7) em 2 grupos + 2 ultrassons HC-SR04 para a bola (TRIG D11, ecos D12/D7) · Limite 500 · Velocidade 180.',
               codigo: [
                 '/*',
                 '  ROBO AUTONOMO - DESVIO DE BRANCO',
@@ -2171,6 +2425,8 @@ match /robostorm/{allPaths=**} {
                 '  D6 = A5',
                 '  D7 = A6',
                 '  D8 = A7',
+                '',
+                '  ULTRASSOM (BOLA): TRIG = D11 · ECHO_E = D12 · ECHO_D = D7',
                 '',
                 '  MOTORES:',
                 '  IN1 = D5',
@@ -2206,6 +2462,20 @@ match /robostorm/{allPaths=**} {
                 'int tempoRe = 200;',
                 'int tempoCurva = 250;',
                 '',
+                '// ==================== ULTRASSOM (BOLA) ====================',
+                '// 2 HC-SR04 na frente, um de cada lado: o lado que mede menos é o lado da bola.',
+                '',
+                '#define TRIG 11',
+                '#define ECHO_E 12',
+                '#define ECHO_D 7',
+                '',
+                'int distBola = 80;        // cm: mais perto que isso = bola',
+                'int desvioBola = 70;      // quanto a roda do lado da bola desacelera para virar',
+                'int velocidadeBusca = 110;',
+                'int tempoBusca = 900;     // ms girando sem achar antes de avançar',
+                'int lado = 1;             // último lado em que viu a bola (-1 esq., 1 dir.)',
+                'unsigned long inicioBusca = 0;',
+                '',
                 '// ==================== SETUP ====================',
                 '',
                 'void setup() {',
@@ -2216,6 +2486,10 @@ match /robostorm/{allPaths=**} {
                 '  pinMode(IN2, OUTPUT);',
                 '  pinMode(IN3, OUTPUT);',
                 '  pinMode(IN4, OUTPUT);',
+                '',
+                '  pinMode(TRIG, OUTPUT);',
+                '  pinMode(ECHO_E, INPUT);',
+                '  pinMode(ECHO_D, INPUT);',
                 '',
                 '  parar();',
                 '',
@@ -2266,6 +2540,72 @@ match /robostorm/{allPaths=**} {
                 '',
                 '  digitalWrite(IN3, LOW);',
                 '  digitalWrite(IN4, LOW);',
+                '}',
+                '',
+                '// ==================== ULTRASSOM (BOLA) ====================',
+                '',
+                'void dispararTrig() {',
+                '  digitalWrite(TRIG, LOW);',
+                '  delayMicroseconds(2);',
+                '  digitalWrite(TRIG, HIGH);',
+                '  delayMicroseconds(10);',
+                '  digitalWrite(TRIG, LOW);',
+                '}',
+                '',
+                'int paraCm(long tempo) {',
+                '  if (tempo == 0) return 999; // nada no alcance',
+                '  return tempo / 58;',
+                '}',
+                '',
+                'void andar(int vE, int vD) {',
+                '  if (vE >= 0) { analogWrite(IN1, vE); digitalWrite(IN2, LOW); }',
+                '  else { digitalWrite(IN1, LOW); analogWrite(IN2, -vE); }',
+                '  if (vD >= 0) { analogWrite(IN3, vD); digitalWrite(IN4, LOW); }',
+                '  else { digitalWrite(IN3, LOW); analogWrite(IN4, -vD); }',
+                '}',
+                '',
+                '// Mediana das 3 últimas leituras de cada ultrassom: um eco perdido (999) ou',
+                '// falso isolado não faz o robô perder nem "inventar" a bola.',
+                'int histE[3] = { 999, 999, 999 };',
+                'int histD[3] = { 999, 999, 999 };',
+                'int idxEco = 0;',
+                '',
+                'int mediana3(int a, int b, int c) {',
+                '  return max(min(a, b), min(max(a, b), c));',
+                '}',
+                '',
+                'void seguirBola() {',
+                '  dispararTrig();',
+                '  int distE = paraCm(pulseIn(ECHO_E, HIGH, 25000));',
+                '  dispararTrig();',
+                '  int distD = paraCm(pulseIn(ECHO_D, HIGH, 25000));',
+                '  histE[idxEco] = distE;',
+                '  histD[idxEco] = distD;',
+                '  idxEco = (idxEco + 1) % 3;',
+                '  distE = mediana3(histE[0], histE[1], histE[2]);',
+                '  distD = mediana3(histD[0], histD[1], histD[2]);',
+                '',
+                '  Serial.print("BOLA E: ");',
+                '  Serial.print(distE);',
+                '  Serial.print(" cm | D: ");',
+                '  Serial.print(distD);',
+                '  Serial.println(" cm");',
+                '',
+                '  if (min(distE, distD) < distBola) {',
+                '    // bola à vista: vira para o lado mais perto e empurra',
+                '    lado = distE < distD ? -1 : 1;',
+                '    inicioBusca = millis();',
+                '    if (abs(distE - distD) <= 6) andar(velocidade, velocidade);',
+                '    else if (distE < distD) andar(velocidade - desvioBola, velocidade);',
+                '    else andar(velocidade, velocidade - desvioBola);',
+                '  } else if (millis() - inicioBusca > tempoBusca) {',
+                '    // girou e não achou: avança um pouco para procurar em outro lugar (a borda continua vigiada)',
+                '    andar(velocidade, velocidade);',
+                '    if (millis() - inicioBusca > tempoBusca + 450) inicioBusca = millis();',
+                '  } else {',
+                '    // gira no lugar procurando a bola',
+                '    andar(lado * velocidadeBusca, -lado * velocidadeBusca);',
+                '  }',
                 '}',
                 '',
                 '// ==================== LOOP ====================',
@@ -2321,6 +2661,7 @@ match /robostorm/{allPaths=**} {
                 '',
                 '    virarDireita();',
                 '    delay(tempoCurva);',
+                '    lado = 1;   // borda à esquerda: procura a bola girando para dentro (direita)',
                 '',
                 '  }',
                 '',
@@ -2333,14 +2674,15 @@ match /robostorm/{allPaths=**} {
                 '',
                 '    virarEsquerda();',
                 '    delay(tempoCurva);',
+                '    lado = -1;  // borda à direita: procura a bola girando para dentro (esquerda)',
                 '',
                 '  }',
                 '',
-                '  // ==================== TODOS NO PRETO ====================',
+                '  // ==================== TODOS NO PRETO: PROCURA E EMPURRA A BOLA ====================',
                 '',
                 '  else {',
                 '',
-                '    frente();',
+                '    seguirBola();',
                 '',
                 '  }',
                 '}'
@@ -2463,8 +2805,27 @@ match /robostorm/{allPaths=**} {
           var oldCodigos = list[idx] && list[idx].robos && list[idx].robos[0] && list[idx].robos[0].codigos;
           var extraRobos = (list[idx] && Array.isArray(list[idx].robos) && list[idx].robos.length > 1) ? list[idx].robos.slice(1) : [];
           var fresh = JSON.parse(JSON.stringify(def));
+          // Códigos salvos de antes do ultrassom: o original sem edição dá lugar ao novo (com a bola);
+          // uma edição sua vira uma versão extra "(sua edição, sem ultrassom)".
+          var impressao = function (t) {
+            t = String(t || '').replace(/\s+/g, '');
+            var x = 5381;
+            for (var k = 0; k < t.length; k++) x = ((x * 33) ^ t.charCodeAt(k)) >>> 0;
+            return x;
+          };
+          var ANTIGOS_SEM_US = [2932318763, 3014156673];
+          var semUltrassom = [];
           if (Array.isArray(oldCodigos)) {
+            oldCodigos = oldCodigos.map(function (oldCv, ci) {
+              var novo = fresh.robos[0].codigos[ci];
+              if (!novo || !oldCv || typeof oldCv.codigo !== 'string' || /pulseIn/.test(oldCv.codigo) || !/pulseIn/.test(novo.codigo)) return oldCv;
+              if (ANTIGOS_SEM_US.indexOf(impressao(oldCv.codigo)) === -1) {
+                semUltrassom.push(Object.assign({}, oldCv, { versao: (oldCv.versao || ('Versão ' + (ci + 1))) + ' (sua edição, sem ultrassom)' }));
+              }
+              return null; // usa o código novo, sem a configuração de sensores antiga
+            });
             oldCodigos.forEach(function (oldCv, ci) {
+              if (!oldCv) return;
               if (fresh.robos[0].codigos[ci]) {
                 if (typeof oldCv.comentario === 'string') fresh.robos[0].codigos[ci].comentario = oldCv.comentario;
                 if (typeof oldCv.codigo === 'string') fresh.robos[0].codigos[ci].codigo = oldCv.codigo;
@@ -2474,6 +2835,7 @@ match /robostorm/{allPaths=**} {
                 fresh.robos[0].codigos.push(oldCv);
               }
             });
+            semUltrassom.forEach(function (cv) { fresh.robos[0].codigos.push(cv); });
           }
           if (extraRobos.length) fresh.robos = fresh.robos.concat(extraRobos);
           list[idx] = fresh;
@@ -2696,10 +3058,54 @@ match /robostorm/{allPaths=**} {
         '<div class="robo-acoes">' + stlPopHtml + codePopHtml + fotosPopHtml + '</div>' +
       '</article>';
     }).join('');
+    renderMetaFaixa(c);
     if (window.initRobostorm3DViewers) window.initRobostorm3DViewers();
   }
 
-  var modalCodeState = { roboIdx: 0, verIdx: 0 };
+  // Robôs meta: código original de outras equipes (licença MIT), para servir de referência.
+  var MEDALHAS = ['🥇', '🥈', '🥉'];
+  function renderMetaFaixa(c) {
+    var el = document.getElementById('metaFaixa');
+    if (!el) return;
+    var lista = (window.RoboStormMeta || []).filter(function (m) { return m.cat === c.id; })
+      .sort(function (a, b) { return a.pos - b.pos; });
+    if (!lista.length) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = '<div class="rmeta-cab">⭐ Robôs Meta · ' + escHtml(c.nome) + '</div>' +
+      '<p class="rmeta-sub">Robôs de outras equipes, com o código original (licença MIT) testado no simulador com o hardware padrão da categoria. Servem de referência; não têm ligação com a RoboStorm.</p>' +
+      '<div class="grade">' + lista.map(function (m) {
+        return '<article class="card rmeta-card">' +
+          '<div class="rmeta-topo"><span class="rmeta-medalha">' + (MEDALHAS[m.pos - 1] || '🏅') + '</span><span class="rmeta-pos">' + m.pos + 'º</span><span class="rmeta-selo">META</span></div>' +
+          '<h3>' + escHtml(m.nome) + '</h3>' +
+          '<p class="rmeta-autor">' + escHtml(m.autor) + ' · ' + escHtml(m.ano) + ' · <span class="rmeta-lic">' + escHtml(m.licenca) + '</span></p>' +
+          (m.titulo ? '<p class="rmeta-titulo">🏆 ' + escHtml(m.titulo) + '</p>' : '') +
+          '<p class="rmeta-linha"><b>No simulador:</b> ' + escHtml(m.resultado) + '</p>' +
+          '<p class="rmeta-linha"><b>Sensores:</b> ' + escHtml(m.sensores) + '</p>' +
+          '<p class="rmeta-linha"><b>Eletrônica:</b> ' + escHtml(m.nota) + '</p>' +
+          '<div class="rmeta-acoes">' +
+            '<button type="button" class="rmeta-testar" data-meta-testar="' + escHtml(m.id) + '">▶ TESTAR</button>' +
+            '<a class="rmeta-ico" href="' + escHtml(m.repo) + '" target="_blank" rel="noopener" title="Repositório original do autor">↗</a>' +
+            '<a class="rmeta-ico" href="' + escHtml(m.arquivo) + '" download title="Baixar o código (.ino) com a licença">↓</a>' +
+          '</div>' +
+        '</article>';
+      }).join('') + '</div>';
+  }
+
+  function abrirRoboMeta(id) {
+    var m = (window.RoboStormMeta || []).find(function (x) { return x.id === id; });
+    if (!m) return;
+    var hw = Object.assign({ pinosMotor: null, driveCustomized: true, sensorsCustomized: false, sensors: [] }, JSON.parse(JSON.stringify(m.hw || {})));
+    var cv = { versao: 'Original do autor', arquivo: m.arquivo.split('/').pop(), comentario: 'Robô meta · ' + m.autor + ' · licença ' + m.licenca + ' · ' + m.repo, codigo: m.codigo, hwConfig: hw };
+    modalCodeState.meta = { id: m.id, cat: m.cat, r: { nome: '⭐ ' + m.nome, codigos: [cv] } };
+    dlgCodigo.showModal();
+    renderCodigoModal(0, 0, false);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-meta-testar]');
+    if (b) abrirRoboMeta(b.getAttribute('data-meta-testar'));
+  });
+
+  var modalCodeState = { roboIdx: 0, verIdx: 0, meta: null };
   var dlgCodigo = document.getElementById('dlgCodigo');
   var dlgFotos = document.getElementById('dlgFotos');
   var dlgCodigoEditor = document.getElementById('dlgCodigoEditor');
@@ -2729,6 +3135,13 @@ match /robostorm/{allPaths=**} {
   var simToggleRobo2El = document.getElementById('simToggleRobo2');
   var simRobo2TemplateEl = document.getElementById('simRobo2Template');
   var XRAY_DEFAULT_HINT = 'Arraste qualquer sensor no raio-X para reposicionar no chassi.';
+  // dica do rodapé do Raio-X conforme a vista escolhida (Cima · Frente · Lado · Iso)
+  function dicaXrayVista(v) {
+    if (v === undefined) v = (typeof simInstance !== 'undefined' && simInstance && simInstance.getXrayVista) ? simInstance.getXrayVista() : 'cima';
+    if (v === 'frente' || v === 'lado') return 'Arraste um ultrassom para cima/baixo para mudar a altura. Sensores sobrepostos: clique para alternar.';
+    if (v === 'iso') return 'Vista isométrica do robô (só visualização).';
+    return XRAY_DEFAULT_HINT;
+  }
 
   var catalog = window.RoboStormCatalog || { SENSORS: [], MOTORS: [], DRIVES: [], BATTERIES: [], PINS: [] };
 
@@ -2742,7 +3155,7 @@ match /robostorm/{allPaths=**} {
     simHwBatteryEl.innerHTML = catalog.BATTERIES.map(function (b) {
       return '<option value="' + escHtml(b.id) + '">' + escHtml(b.nome) + '</option>';
     }).join('');
-    simAddSensorSelectEl.innerHTML = catalog.SENSORS.map(function (s) {
+    simAddSensorSelectEl.innerHTML = catalog.SENSORS.filter(function (s) { return s.estoque !== false; }).map(function (s) {
       return '<option value="' + escHtml(s.id) + '">' + escHtml(s.nome + ' · ' + s.ma + ' mA') + '</option>';
     }).join('');
     updateSensorPreview();
@@ -2779,7 +3192,7 @@ match /robostorm/{allPaths=**} {
   function modeLabelPt(m) {
     if (m === 'analog') return 'Analógico';
     if (m === 'digital') return 'Digital';
-    if (m === 'pulse') return 'Pulso µs';
+    if (m === 'pulse') return 'Pulso';
     return m;
   }
 
@@ -2818,12 +3231,28 @@ match /robostorm/{allPaths=**} {
             }).join('') +
           '</select>'
         : '<span></span>';
+      // Altura do sensor de distância (cm do chão): só vê o que for mais alto que ele
+      var ehDistSpec = spec.kind === 'dist' || spec.kind === 'prox';
+      var curAlt = Math.round(Number(s.alturaCm) || 4);
+      var altList = [2, 4, 6, 8, 10, 12, 15, 20];
+      if (altList.indexOf(curAlt) === -1) {
+        altList.push(curAlt);
+        altList.sort(function (a, b) { return a - b; });
+      }
+      var alturaHtml = ehDistSpec
+        ? '<select class="sim-sen-alt" data-sen-alt="' + escHtml(s.uid) + '" title="Altura do sensor (cm do chão) · só vê o que for mais alto: rival de sumô 6 · bola 7 · robô 12 · cone 12 · parede 25" aria-label="Altura do sensor em centímetros">' +
+            altList.map(function (h) {
+              return '<option value="' + h + '"' + (curAlt === h ? ' selected' : '') + '>↕ ' + h + ' cm</option>';
+            }).join('') +
+          '</select>'
+        : '<span></span>';
 
       return '<div class="sim-sensor-row" data-sen-uid="' + escHtml(s.uid) + '">' +
         '<span class="sim-sensor-nome" title="' + escHtml(spec.nome) + '">' + (spec.img ? '<img class="sim-sensor-thumb" src="' + escHtml(spec.img) + '" alt="' + escHtml(spec.curto) + '" />' : '') + '<span>' + escHtml(spec.curto) + '</span> <small>' + spec.ma + 'mA</small></span>' +
         '<select data-sen-pin="' + escHtml(s.uid) + '" title="Porta Arduino">' + pinOpts + '</select>' +
         '<select data-sen-mode="' + escHtml(s.uid) + '" title="Modo de leitura">' + modeOpts + '</select>' +
         angleHtml +
+        alturaHtml +
         '<div style="display:inline-flex;gap:3px">' +
           '<button type="button" class="sim-mini-btn" data-sen-code="' + escHtml(s.uid) + '" title="Inserir leitura deste sensor no código">&lt;/&gt;</button>' +
           '<button type="button" class="sim-mini-btn" data-sen-del="' + escHtml(s.uid) + '" title="Remover sensor">✕</button>' +
@@ -2877,12 +3306,14 @@ match /robostorm/{allPaths=**} {
     },
     onXrayHover: function (info) {
       if (!info) {
-        simXrayInfoEl.textContent = XRAY_DEFAULT_HINT;
+        simXrayInfoEl.textContent = dicaXrayVista();
         return;
       }
       var fStr = (info.fwd >= 0 ? '+' : '') + Math.round(info.fwd);
       var lStr = (info.lat >= 0 ? '+' : '') + Math.round(info.lat);
-      simXrayInfoEl.textContent = info.pin + ' · Frente ' + fStr + ' · Lat ' + lStr + ' · ' + info.value;
+      simXrayInfoEl.textContent = info.pin + ' · Frente ' + fStr + ' · Lat ' + lStr +
+        (info.alturaCm !== undefined ? ' · Altura ' + info.alturaCm + ' cm' : '') + ' · ' + info.value +
+        (info.empilhados > 1 ? ' · ' + info.empilhados + ' sobrepostos: clique para alternar' : '');
     },
     onSerial: function (txt) {
       var atBottom = simSerialEl.scrollTop + simSerialEl.clientHeight >= simSerialEl.scrollHeight - 16;
@@ -2946,7 +3377,7 @@ match /robostorm/{allPaths=**} {
 
   function currentCodeObj() {
     var c = categorias.find(function (x) { return x.id === activeCatId; });
-    var r = c && c.robos[modalCodeState.roboIdx];
+    var r = modalCodeState.meta ? modalCodeState.meta.r : (c && c.robos[modalCodeState.roboIdx]);
     var cv = r && r.codigos && r.codigos[modalCodeState.verIdx];
     return { c: c, r: r, cv: cv };
   }
@@ -2967,9 +3398,11 @@ match /robostorm/{allPaths=**} {
 
   function renderCodigoModal(roboIdx, verIdx, preservePose) {
     var c = categorias.find(function (x) { return x.id === activeCatId; });
-    var r = c && c.robos[roboIdx];
+    // robô meta: dados só nesta sessão do editor, nunca gravados nos robôs da equipe
+    var metaAtual = modalCodeState.meta;
+    var r = metaAtual ? metaAtual.r : (c && c.robos[roboIdx]);
     if (!r) return;
-    ensureRobotCodigos(c.id, r);
+    if (!metaAtual) ensureRobotCodigos(c.id, r);
     var cv = r.codigos[verIdx] || r.codigos[0];
     if (!cv) return;
     modalCodeState.roboIdx = roboIdx;
@@ -2990,24 +3423,29 @@ match /robostorm/{allPaths=**} {
     var btnRest = document.getElementById('simRestaurar');
     btnRest.hidden = !cv.codigoOriginal;
 
-    var preset = defaultPresetForCategory(c.id);
+    var preset = defaultPresetForCategory(metaAtual ? metaAtual.cat : c.id);
     simPresetEl.value = preset;
-    simXrayInfoEl.textContent = XRAY_DEFAULT_HINT;
+    simXrayInfoEl.textContent = dicaXrayVista();
     populateRobo2Templates();
     if (simInstance) {
       simInstance.setSecondRobotEnabled(false);
       simInstance.selectRobot(0);
       simInstance.setPaused(false);
       setSimPauseBtnUI(false);
-      var baseHw = defaultHwForCategory(c.id);
-      var savedHw = cv.hwConfig || {
+      var baseHw = defaultHwForCategory(metaAtual ? metaAtual.cat : c.id);
+      var savedHw = cv.hwConfig ? Object.assign({ pinosMotor: null }, cv.hwConfig) : {
+        pinosMotor: null,
+        // vindo de um robô meta, não herda os sensores dele (ex.: o Sharp, fora do estoque)
+        sensors: modalCodeState.ultimoFoiMeta && !metaAtual ? [] : undefined,
         driveId: baseHw.driveId,
         driveCustomized: false,
         motorId: baseHw.motorId,
         batteryId: baseHw.batteryId,
         sensorsCustomized: false
       };
+      if (savedHw.sensors === undefined) delete savedHw.sensors;
       simInstance.setHardwareConfig(savedHw, 0, true);
+      modalCodeState.ultimoFoiMeta = Boolean(metaAtual);
       simInstance.setSensorOffsets(cv.sensorOffsets || {});
       simInstance.loadAndRun(dlgCodigoEditor.value, { preset: preset, preservePose: Boolean(preservePose) });
       renderSensorManagerUI(simInstance.getHardwareConfig(0));
@@ -3195,6 +3633,7 @@ match /robostorm/{allPaths=**} {
       var r = c && c.robos[rIdx];
       if (!r) return;
       ensureRobotCodigos(c.id, r);
+      modalCodeState.meta = null;
       dlgCodigo.showModal();
       renderCodigoModal(rIdx, vIdx, false);
       return;
@@ -3813,6 +4252,11 @@ match /robostorm/{allPaths=**} {
     var angSel = e.target.closest('[data-sen-angle]');
     if (angSel) {
       simInstance.updateSensor(angSel.getAttribute('data-sen-angle'), { angleDeg: Number(angSel.value) });
+      return;
+    }
+    var altSel = e.target.closest('[data-sen-alt]');
+    if (altSel) {
+      simInstance.updateSensor(altSel.getAttribute('data-sen-alt'), { alturaCm: Number(altSel.value) });
     }
   });
 
@@ -3849,6 +4293,34 @@ match /robostorm/{allPaths=**} {
   simSelRobo1El.addEventListener('click', function () { switchSelectedStudioRobot(0); });
   simSelRobo2El.addEventListener('click', function () { switchSelectedStudioRobot(1); });
   if (simXrayR1El) simXrayR1El.addEventListener('click', function () { switchSelectedStudioRobot(0); });
+
+  // Vistas do Raio-X: Cima · Frente · Lado · Iso (a escolha fica salva)
+  (function () {
+    var bar = document.getElementById('simXrayVistas');
+    if (!bar || !simInstance || !simInstance.setXrayVista) return;
+    var CHAVE = 'robostorm_xray_vista_v1';
+    function marcar(v) {
+      bar.querySelectorAll('[data-xray-vista]').forEach(function (b) {
+        var on = b.getAttribute('data-xray-vista') === v;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+    var dica = dicaXrayVista;
+    var salva = 'cima';
+    try { salva = localStorage.getItem(CHAVE) || 'cima'; } catch (e) {}
+    var v0 = simInstance.setXrayVista(salva) || 'cima';
+    marcar(v0);
+    if (v0 !== 'cima' && simXrayInfoEl) simXrayInfoEl.textContent = dica(v0);
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-xray-vista]');
+      if (!b) return;
+      var v = simInstance.setXrayVista(b.getAttribute('data-xray-vista')) || 'cima';
+      marcar(v);
+      try { localStorage.setItem(CHAVE, v); } catch (e2) {}
+      if (simXrayInfoEl) simXrayInfoEl.textContent = dica(v);
+    });
+  })();
   if (simXrayR2El) simXrayR2El.addEventListener('click', function () {
     if (!simInstance) return;
     if (!simInstance.isSecondRobotEnabled()) {
@@ -3898,6 +4370,7 @@ match /robostorm/{allPaths=**} {
       var rIdx = targetCat.robos.findIndex(function (r) { return !r.semCodigo; });
       if (rIdx === -1) rIdx = 0;
       ensureRobotCodigos(targetCat.id, targetCat.robos[rIdx]);
+      modalCodeState.meta = null;
       dlgCodigo.showModal();
       renderCodigoModal(rIdx, 0, false);
     });
@@ -5158,6 +5631,56 @@ window.initRobostorm3DViewers = function () {
 })();
 </script>
 <script type="module" src="assets/js/robo-cloud.js?v=20261208a"></script>
+<script id="fluxo-topo-js">
+// Fluxo: nas etapas 3, 5 e 7 o clique no cartão é a ação principal (o botão repetido saiu da linha de baixo).
+(function () {
+  var fluxo = document.getElementById('aiVersoes');
+  if (!fluxo) return;
+  function $(id) { return document.getElementById(id); }
+  var ACOES = {
+    ia: function () {
+      var b = $('aiBtnGemini');
+      return (b && !b.disabled) ? { tip: (b.textContent || '').indexOf('Cancelar') >= 0 ? 'Cancelar a IA' : 'Aprimorar com IA', fazer: function () { b.click(); } } : null;
+    },
+    comp: function () {
+      var b = $('aiBtnCorrigir');
+      if (b && !b.disabled && !b.hidden) return { tip: 'Corrigir a compilação com IA', fazer: function () { b.click(); } };
+      var info = $('aiCompInfo');
+      return { tip: 'Ver o resultado da compilação', fazer: function () {
+        if (!info) return;
+        info.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      } };
+    },
+    duelo: function () {
+      var b = $('aiBtnDuel');
+      return (b && !b.disabled) ? { tip: /Parar/i.test(b.textContent || '') ? 'Parar a competição' : 'Iniciar a competição', fazer: function () { b.click(); } } : null;
+    }
+  };
+  function acaoDe(no) { var f = ACOES[no.getAttribute('data-topo')]; return f ? f() : null; }
+  function foraDoTopo(alvo) { return alvo.closest('.ai-no-acoes') || alvo.closest('.ai-ver:not(:disabled)'); }
+  fluxo.addEventListener('click', function (e) {
+    var no = e.target.closest('.ai-no[data-topo]');
+    if (!no || foraDoTopo(e.target)) return;
+    var a = acaoDe(no);
+    if (a) a.fazer();
+  });
+  // dica e cursor seguem o estado atual ao passar o mouse
+  fluxo.addEventListener('pointerover', function (e) {
+    var no = e.target.closest('.ai-no[data-topo]');
+    if (!no) return;
+    var a = acaoDe(no);
+    no.classList.toggle('topo-off', !a);
+    var cab = no.querySelector('.ai-no-cab') || no; // etapa 2: sem cabeçalho, a dica fica no cartão
+    var extra = '';
+    var st = no.querySelector('.ai-alerta, .ai-ver-info');
+    if (st && st.textContent.trim()) extra = ' · ' + st.textContent.trim();
+    var tip = a ? ('Clique: ' + a.tip + extra) : ('Indisponível agora' + extra);
+    var ver = no.querySelector('.ai-ver');
+    if (ver && !ver.disabled) { if (no.hasAttribute('data-tip')) no.removeAttribute('data-tip'); return; }
+    if (cab.getAttribute('data-tip') !== tip) cab.setAttribute('data-tip', tip);
+  }, true);
+})();
+</script>
 <script id="cod-icones-js">
 (function () {
   var dlg = document.getElementById('dlgCodigo');
