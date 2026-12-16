@@ -292,9 +292,9 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sf-vs{display:flex;flex-direction:column;align-items:center;gap:8px}
 .sf-vs-mark{font:900 42px var(--disp);font-style:italic;color:#FF5A1F;text-shadow:0 0 26px rgba(255,90,31,.55);line-height:1}
 .sf-stage-pill{font:700 10.5px var(--mono);color:#cbd5e1;padding:3px 8px;background:rgba(9,17,30,.78);border:1px solid rgba(148,163,184,.24);white-space:nowrap}
-.sf-dock{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px;background:rgba(9,17,30,.85);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(8px)}
-.sf-dock-left{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.sf-dock{display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:rgba(9,17,30,.85);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(8px)}
 .sf-dock-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sf-dock-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
 .sf-dock-lbl{font:700 10px var(--mono);color:#94a3b8;letter-spacing:.9px;text-transform:uppercase}
 .sf-slot-btns{display:flex;gap:5px;align-items:center}
 .sf-sbtn{height:24px;padding:0 10px;background:rgba(6,13,24,.92);border:1px solid #334155;color:#94a3b8;font:800 10px var(--mono);cursor:pointer;border-radius:0;white-space:nowrap}
@@ -319,13 +319,14 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sf-rcard.p2{border:2px solid #FF5A1F;background:rgba(255,90,31,.15)}
 .sf-rcard .sf-rbadge{position:absolute;top:-1px;right:-1px;font:900 9px var(--mono);padding:1px 5px;background:#38BDF8;color:#05101d}
 .sf-rcard.p2 .sf-rbadge{background:#FF5A1F;color:#fff}
+.sf-rcard svg{flex-shrink:0}
 .sf-rcard strong{display:block;font:800 11px var(--mono);line-height:1.2;color:#fff}
 .sf-rcard.is-novo strong{color:inherit;font-size:12px}
 .sf-rcard .sf-award{display:block;font:700 9.5px var(--mono);color:#FBBF24;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:108px}
 .sf-acts{display:flex;gap:8px;align-items:center;flex-shrink:0}
-.sf-btn-sim{height:38px;padding:0 16px;background:rgba(6,13,24,.92);border:1px solid #38BDF8;color:#38BDF8;font:800 12px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
+.sf-btn-sim{height:30px;padding:0 14px;background:rgba(6,13,24,.92);border:1px solid #38BDF8;color:#38BDF8;font:800 11.5px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
 .sf-btn-sim:hover{background:rgba(56,189,248,.14);color:#fff}
-.sf-btn-opt{height:38px;padding:0 18px;background:#FF5A1F;border:1px solid #FF5A1F;color:#fff;font:900 12.5px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
+.sf-btn-opt{height:30px;padding:0 16px;background:#FF5A1F;border:1px solid #FF5A1F;color:#fff;font:900 12px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
 .sf-btn-opt:disabled{opacity:.38;cursor:not-allowed}
 .modal.modal-cod .modal-topo{flex-shrink:0;padding:6px 12px}
 .modal.modal-cod .modal-topo h3{font-size:14.5px}
@@ -1746,25 +1747,25 @@ match /robostorm/{allPaths=**} {
     </div>
     <div class="sf-hero" id="sfHero"></div>
     <div class="sf-dock">
-      <div class="sf-dock-left">
-        <div class="sf-dock-head">
+      <div class="sf-dock-head">
+        <div class="sf-dock-meta">
           <span class="sf-dock-lbl" id="sfRosterLbl">Robôs deste mapa</span>
           <div class="sf-slot-btns" id="sfSlotBtns">
             <button type="button" class="sf-sbtn p1 on" data-sf-slot="p1">Trocando P1</button>
             <button type="button" class="sf-sbtn p2" data-sf-slot="p2">Trocando P2</button>
           </div>
         </div>
-        <div class="sf-novo-bar" id="sfNovoBar" hidden>
-          <input type="text" id="sfNovoNome" placeholder="Nome do novo robô (parte do Robô Base)..." maxlength="48" />
-          <button type="button" class="sf-novo-ok" id="sfNovoCriar">Criar</button>
-          <button type="button" class="sf-novo-cancel" id="sfNovoCancelar">Cancelar</button>
+        <div class="sf-acts">
+          <button type="button" class="sf-btn-sim" id="sfBtnSimular">▶ Simular</button>
+          <button type="button" class="sf-btn-opt" id="sfBtnOtimizar" disabled>⚡ Otimizar (P1 × P2)</button>
         </div>
-        <div class="sf-roster" id="sfRoster"></div>
       </div>
-      <div class="sf-acts">
-        <button type="button" class="sf-btn-sim" id="sfBtnSimular">▶ Simular</button>
-        <button type="button" class="sf-btn-opt" id="sfBtnOtimizar" disabled>⚡ Otimizar (P1 × P2)</button>
+      <div class="sf-novo-bar" id="sfNovoBar" hidden>
+        <input type="text" id="sfNovoNome" placeholder="Nome do novo robô (parte do Robô Base)..." maxlength="48" />
+        <button type="button" class="sf-novo-ok" id="sfNovoCriar">Criar</button>
+        <button type="button" class="sf-novo-cancel" id="sfNovoCancelar">Cancelar</button>
       </div>
+      <div class="sf-roster" id="sfRoster"></div>
     </div>
   </div>
 </dialog>
