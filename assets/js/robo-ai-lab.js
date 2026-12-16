@@ -4055,7 +4055,7 @@
     def: { t: 'Guia rápido da Otimização', b: 'Escolha a versão (Manual, Otimizado ou Aprimorado), o robô alvo e o que pode mudar. Depois rode Otimizar, +1 Ger. ou Turbo; com chave de API também dá para Aprimorar com IA.' },
     target: { t: 'Robô Alvo do Treinamento', b: 'Define antes de treinar quem recebe o código otimizado: Robô 2 (laranja, ideal para competir contra seu Robô 1) ou Robô 1 (principal).' },
     freedom: { t: 'Checklist de Graus de Liberdade', b: 'Escolha exatamente o que o treino pode alterar: parâmetros numéricos, lógica .ino, posição dos sensores no chassi, adição de sensores novos (API) ou troca de rodas/tração.' },
-    live: { t: 'Otimização contínua na arena', b: 'Testa dezenas de variantes ao vivo, geração após geração, até você pausar. Parte da versão escolhida: do Manual ou do Aprimorado começa um novo Otimizado; do Otimizado continua de onde parou. Ciano = melhor variante; laranja = Manual; verde = variantes.' },
+    live: { t: 'Otimização na arena (1 clique: Auto · 2 cliques: sem limite ∞)', b: '1 clique inicia ou pausa usando a parada selecionada (Auto / Rápida / Profunda / ∞). 2 cliques rápidos inicia em modo ∞ sem limite de gerações nem parada automática. Ciano = melhor variante; laranja = Manual; verde = variantes.' },
     gen1: { t: '+1 Geração em Enxame', b: 'Anima 1 geração inteira de enxame na tela, mede os erros na arena e aplica a melhoria no robô selecionado.' },
     turbo5: { t: 'Turbo +5 Gerações em Enxame', b: 'Passa 5 gerações rápidas em enxame diretamente na tela, evoluindo velocidades, tempos e limites para o robô alvo.' },
     reset: { t: 'Reiniciar otimização', b: 'Apaga o Otimizado e o Aprimorado desta sessão e zera o histórico. O Manual (seu código) é mantido.' },
@@ -4468,10 +4468,11 @@
       if (ui.kpiGen) ui.kpiGen.textContent = NOME_VER[versaoEmFoco()];
       if (ui.kpiStatus) {
         var stCfg = getStopConfig();
-        var liveTxt = 'Otimizando (' + targetLabel() + ')';
+        var infMark = state.stopMode === 'infinito' ? ' ∞' : '';
+        var liveTxt = 'Otimizando' + infMark + ' (' + targetLabel() + ')';
         if (state.liveMode) {
           if (!state.completed && state.stagnantGens >= 5) {
-            liveTxt = 'Buscando rota (choque Gen ' + state.generation + ')';
+            liveTxt = 'Buscando rota' + infMark + ' (choque Gen ' + state.generation + ')';
           } else if (state.completed && stCfg.patience !== Infinity && state.stagnantGens > 0) {
             liveTxt = 'Refinando (platô ' + state.stagnantGens + '/' + stCfg.patience + ')';
           }
@@ -7115,7 +7116,17 @@
         }
       });
     }
-    if (ui.btnLive) ui.btnLive.addEventListener('click', function () {
+    if (ui.btnLive) ui.btnLive.addEventListener('click', function (e) {
+      if (e && e.detail >= 2) {
+        state.stopMode = 'infinito';
+        if (ui.stopSelect) {
+          ui.stopSelect.value = 'infinito';
+          ui.stopSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (!state.liveMode) startSwarmRun({ kind: 'live', maxGens: Infinity });
+        else renderUI();
+        return;
+      }
       startSwarmRun({ kind: 'live', maxGens: Infinity });
     });
     if (ui.btnGen1) ui.btnGen1.addEventListener('click', function () {
