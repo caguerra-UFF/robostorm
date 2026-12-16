@@ -2300,8 +2300,9 @@
     var elitePool = Array.isArray(optsF.elitePool) && optsF.elitePool.length ? optsF.elitePool : null;
     var defGenome = allowHybrid ? defaultGenomeForPreset(preset) : null;
     var wps = getWaypointsForPreset(preset);
-    var fineEnd = Math.max(4, Math.floor(popCount * 0.40));
-    var wildStart = Math.floor(popCount * 0.74);
+    var inShock = Boolean(optsF.diversityShock);
+    var fineEnd = inShock ? Math.max(3, Math.floor(popCount * 0.16)) : Math.max(4, Math.floor(popCount * 0.40));
+    var wildStart = inShock ? Math.floor(popCount * 0.35) : Math.floor(popCount * 0.74);
 
     var agents = [];
     for (var i = 0; i < popCount; i++) {
@@ -2328,7 +2329,9 @@
         } else {
           var wA = elitePool ? elitePool[Math.floor(Math.random() * elitePool.length)] : defGenome;
           var wB = elitePool ? elitePool[Math.floor(Math.random() * elitePool.length)] : defGenome;
-          genome = mutateGenome(wA, wB, preset, Math.max(0.65, mutRate), Math.max(0.55, mutStrength));
+          var wRate = inShock ? Math.max(0.75, mutRate) : Math.max(0.65, mutRate);
+          var wStr = inShock ? Math.max(0.65, mutStrength) : Math.max(0.55, mutStrength);
+          genome = mutateGenome(wA, wB, preset, wRate, wStr);
         }
       } else {
         if (i === 0) {
@@ -4465,9 +4468,14 @@
       if (ui.kpiGen) ui.kpiGen.textContent = NOME_VER[versaoEmFoco()];
       if (ui.kpiStatus) {
         var stCfg = getStopConfig();
-        var liveTxt = (state.liveMode && stCfg.patience !== Infinity && state.stagnantGens > 0)
-          ? ('Otimizando (platô ' + state.stagnantGens + '/' + stCfg.patience + ')')
-          : ('Otimizando (' + targetLabel() + ')');
+        var liveTxt = 'Otimizando (' + targetLabel() + ')';
+        if (state.liveMode) {
+          if (!state.completed && state.stagnantGens >= 5) {
+            liveTxt = 'Buscando rota (choque Gen ' + state.generation + ')';
+          } else if (state.completed && stCfg.patience !== Infinity && state.stagnantGens > 0) {
+            liveTxt = 'Refinando (platô ' + state.stagnantGens + '/' + stCfg.patience + ')';
+          }
+        }
         ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? liveTxt : (temOtimizado() ? state.bestOrigin : 'Aguardando'));
       }
       renderVersoes();
@@ -5082,7 +5090,8 @@
             orcamento: orcamentoAtivo(),
             af: /\bAF_DCMotor\b/.test(evolveSource || ''),
             env: env,
-            episodio: liveEps[0]
+            episodio: liveEps[0],
+            diversityShock: Boolean(!state.completed && state.stagnantGens >= 5)
           }
         );
         state.liveTickIdx = 0;
@@ -5260,21 +5269,26 @@
           var liveStagWarn = state.stagnantGens >= 3 ? avisoEstagnacao(isHybridGen) : '';
 
           var stopCfg = getStopConfig();
+          var canConverge = env.infinito ? (state.bestScore > Math.max(state.baseScore, 1500)) : Boolean(state.completed);
           var autoStopReason = '';
+          var autoStopWarn = false;
           if (state.liveRunKind === 'live' && stopCfg.maxGens !== Infinity) {
             if (state.perfectStreak >= stopCfg.perfectGens) {
               autoStopReason = '🏆 Meta atingida: prova completa com 0 erros (estável por ' + stopCfg.perfectGens + ' gerações · Gen ' + state.bestGen + ')';
-            } else if (state.trainedGens >= stopCfg.minGens && state.stagnantGens >= stopCfg.patience) {
+            } else if (canConverge && state.trainedGens >= stopCfg.minGens && state.stagnantGens >= stopCfg.patience) {
               autoStopReason = '✓ Convergiu: platô de ' + state.stagnantGens + ' gerações (melhor código na Gen ' + (state.bestGen || state.generation - 1) + ')';
             } else if (state.trainedGens >= stopCfg.maxGens) {
-              autoStopReason = '⏱ Limite de ' + stopCfg.maxGens + ' gerações atingido (melhor código na Gen ' + (state.bestGen || state.generation - 1) + ')';
+              autoStopWarn = !canConverge;
+              autoStopReason = canConverge
+                ? ('⏱ Limite de ' + stopCfg.maxGens + ' gerações atingido (melhor código na Gen ' + (state.bestGen || state.generation - 1) + ')')
+                : ('⚠ Limite de ' + stopCfg.maxGens + ' gerações sem completar a prova (melhor na Gen ' + (state.bestGen || state.generation - 1) + ') — tente ✨ IA cria ou aumente o limite');
             }
           }
 
           if (autoStopReason) {
             stopLiveSwarm();
             applyBestCodeToTargetRobot(true);
-            state.diagText = '<b style="color:#34D399">' + autoStopReason + ' (' + env.preset + ') → ' + targetLabel() + ':</b> Manual ' + state.baseScore + ' pts · Otimizado ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml();
+            state.diagText = '<b style="color:' + (autoStopWarn ? '#FBBF24' : '#34D399') + '">' + autoStopReason + ' (' + env.preset + ') → ' + targetLabel() + ':</b> Manual ' + state.baseScore + ' pts · Otimizado ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml();
             renderUI();
             return;
           }
