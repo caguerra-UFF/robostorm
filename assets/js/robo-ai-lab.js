@@ -1273,7 +1273,7 @@
         // voltando para a linha e o bloco ainda à frente → voltou cedo: retoma o paralelo e anda mais
         if ((st === 2 || st === 4) && obsFrente) { agent._evadeStep = st = 1; agent._evadeMs = turnMs; }
         else if (st === 6 && obsFrente) { agent._evadeStep = st = 7; agent._evadeMs = turnMs; }
-        if ((st === 5 || st === 6) && ativos > 0) {
+        if ((st === 4 && agent._evadeMs < (g.evadePassoMs || 820) * 0.6 && ativos > 0) || ((st === 5 || st === 6) && ativos > 0)) {
           agent._evadeStep = 0; agent._ultimoLado = side; // volta cruzando a linha: alinhar girando para o lado do desvio
         } else {
           agent._evadeMs -= dtMs;
@@ -1284,7 +1284,7 @@
           else if (st === 4) { vE = 170; vD = 170; if (fim) { agent._evadeStep = 5; agent._evadeMs = Math.round(turnMs * 0.9); } }
           else if (st === 5) { vE = -side * 155; vD = side * 155; if (fim) { agent._evadeStep = 6; agent._evadeMs = 1200; } }
           else if (st === 7) { vE = side * 160; vD = -side * 160; if (fim) { agent._evadeStep = 4; agent._evadeMs = Math.round((g.evadePassoMs || 820) / 2); } }
-          else { vE = 160; vD = 160; if (fim) agent._evadeStep = 0; }
+          else { vE = 160; vD = 160; if (fim) { agent._evadeStep = 0; agent._ultimoLado = -side; } }
           agent.leftPower = clamp(vE / 255, -1, 1);
           agent.rightPower = clamp(vD / 255, -1, 1);
           return;
@@ -1730,7 +1730,7 @@
           '    if ((desvio == 2 || desvio == 4) && obsFrente) { desvio = 1; desvioFim = agora + giroDesvioMs; }',
           '    // voltando para a linha e o bloco ainda à frente: voltou cedo; retoma o paralelo e anda mais',
           '    else if (desvio == 6 && obsFrente) { desvio = 7; desvioFim = agora + giroDesvioMs; }',
-          '    if ((desvio == 5 || desvio == 6) && ativos > 0) {',
+          '    if (((desvio == 4 && desvioFim > agora && (desvioFim - agora) < (unsigned long)((passoDesvioMs * 6) / 10)) || desvio == 5 || desvio == 6) && ativos > 0) {',
           '      desvio = 0; ultimoLado = ladoDesvio; // achou a linha: volta a seguir na hora',
           '    } else {',
           '      bool fim = agora >= desvioFim;',
@@ -1740,7 +1740,7 @@
           '      else if (desvio == 4) { mover(170, 170); if (fim) { desvio = 5; desvioFim = agora + (giroDesvioMs * 9) / 10; } }',
           '      else if (desvio == 5) { mover(-ladoDesvio * 155, ladoDesvio * 155); if (fim) { desvio = 6; desvioFim = agora + 1200; } }',
           '      else if (desvio == 7) { mover(ladoDesvio * 160, -ladoDesvio * 160); if (fim) { desvio = 4; desvioFim = agora + passoDesvioMs / 2; } }',
-          '      else { mover(160, 160); if (fim) desvio = 0; }',
+          '      else { mover(160, 160); if (fim) { desvio = 0; ultimoLado = -ladoDesvio; } }',
           '      return;',
           '    }',
           '  }'
@@ -2300,23 +2300,35 @@
     var elitePool = Array.isArray(optsF.elitePool) && optsF.elitePool.length ? optsF.elitePool : null;
     var defGenome = allowHybrid ? defaultGenomeForPreset(preset) : null;
     var wps = getWaypointsForPreset(preset);
+    var fineEnd = Math.max(4, Math.floor(popCount * 0.40));
+    var wildStart = Math.floor(popCount * 0.74);
 
     var agents = [];
     for (var i = 0; i < popCount; i++) {
       var vec = {};
       var genome = null;
       var isHybridAgent = allowHybrid && i > 0;
+      var isFineBand = i >= 2 && i < fineEnd;
+      var isWildBand = i >= wildStart;
 
       if (isHybridAgent) {
         if (i === 1) {
           genome = Object.assign({}, elitePool ? elitePool[0] : defGenome);
-        } else if (i === 2 && elitePool && elitePool[1]) {
+        } else if (i === 2 && elitePool && elitePool[1] && elitePool[1] !== elitePool[0]) {
           genome = Object.assign({}, elitePool[1]);
-        } else {
-          var pA = elitePool ? elitePool[Math.floor(Math.random() * Math.min(elitePool.length, 3))] : defGenome;
+        } else if (isFineBand) {
+          var pChamp = elitePool ? elitePool[0] : defGenome;
+          genome = mutateGenome(pChamp, pChamp, preset, Math.min(0.22, mutRate * 0.65), mutStrength * 0.35);
+        } else if (!isWildBand) {
+          var pA = elitePool ? elitePool[0] : defGenome;
           var pB = elitePool ? elitePool[Math.floor(Math.random() * elitePool.length)] : defGenome;
-          var isWild = i >= Math.floor(popCount * 0.72);
-          genome = mutateGenome(pA, pB, preset, isWild ? Math.max(0.7, mutRate) : Math.max(0.35, mutRate), isWild ? Math.max(0.55, mutStrength) : mutStrength);
+          var midRate = (i % 2 === 0 && (allowSensorPos || allowCount)) ? Math.min(0.24, mutRate * 0.7) : Math.max(0.30, mutRate);
+          var midStr = (i % 2 === 0 && (allowSensorPos || allowCount)) ? mutStrength * 0.55 : mutStrength;
+          genome = mutateGenome(pA, pB, preset, midRate, midStr);
+        } else {
+          var wA = elitePool ? elitePool[Math.floor(Math.random() * elitePool.length)] : defGenome;
+          var wB = elitePool ? elitePool[Math.floor(Math.random() * elitePool.length)] : defGenome;
+          genome = mutateGenome(wA, wB, preset, Math.max(0.65, mutRate), Math.max(0.55, mutStrength));
         }
       } else {
         if (i === 0) {
@@ -2328,10 +2340,11 @@
           paramsList.forEach(function (p) { vec[p.name] = frozen && frozen[p.name] !== undefined ? frozen[p.name] : p.initial; });
         } else {
           var center = eliteVec || baseVec;
+          var pStr = isFineBand ? mutStrength * 0.38 : mutStrength;
           paramsList.forEach(function (p) {
             var v = center[p.name];
             if (Math.random() < mutRate || paramsList.length <= 2) {
-              var span = (p.max - p.min) * mutStrength;
+              var span = (p.max - p.min) * pStr;
               var sign = (i % 2 === 0) ? 1 : -1;
               var delta = (Math.random() * 2 - 1) * span * 0.7 + sign * span * 0.15;
               v = clamp(v + delta, p.min, p.max);
@@ -2344,12 +2357,25 @@
       var agentSensors;
       if (i === 0) agentSensors = cloneSensorSpecs(baseSensorsSpec);
       else if (i === 1) agentSensors = cloneSensorSpecs(eliteSensorsSpec);
-      else {
-        agentSensors = allowSensorPos ? mutateSensorSpecs(eliteSensorsSpec, mutRate, mutStrength, simetrico) : cloneSensorSpecs(eliteSensorsSpec);
-        if (allowCount && Math.random() < 0.4) agentSensors = mutarQuantidade(agentSensors, orc, cp, preset, usaDist, simetrico);
-        if (alturaMax) agentSensors = mutarAltura(agentSensors, alturaMax, mutRate, mutStrength);
+      else if (isFineBand) {
+        // Banda de ajuste fino herda exatamente os sensores do campeão (só micro-ajuste eventual de posição em 1/3 deles)
+        agentSensors = (allowSensorPos && i % 3 === 0)
+          ? mutateSensorSpecs(eliteSensorsSpec, Math.min(0.2, mutRate), mutStrength * 0.35, simetrico)
+          : cloneSensorSpecs(eliteSensorsSpec);
+        if (simetrico && allowSensorPos && i % 3 === 0) {
+          agentSensors = simetrizarSensores(agentSensors, { orc: orc, cp: cp, rnd: Math.random });
+        }
+      } else {
+        var mutHwHere = isWildBand || (i % 2 === 0);
+        agentSensors = (allowSensorPos && mutHwHere)
+          ? mutateSensorSpecs(eliteSensorsSpec, mutRate, isWildBand ? mutStrength : mutStrength * 0.7, simetrico)
+          : cloneSensorSpecs(eliteSensorsSpec);
+        if (allowCount && mutHwHere && Math.random() < (isWildBand ? 0.45 : 0.25)) {
+          agentSensors = mutarQuantidade(agentSensors, orc, cp, preset, usaDist, simetrico);
+        }
+        if (alturaMax && mutHwHere) agentSensors = mutarAltura(agentSensors, alturaMax, mutRate, mutStrength);
         // pares espelhados ou central: o que muda de um lado muda igual do outro
-        if (simetrico && (allowSensorPos || allowCount || alturaMax)) {
+        if (simetrico && mutHwHere && (allowSensorPos || allowCount || alturaMax)) {
           agentSensors = simetrizarSensores(agentSensors, { orc: orc, cp: cp, rnd: Math.random });
         }
       }
@@ -3199,6 +3225,20 @@
     return best;
   }
 
+  function buildCompetitiveElitePool(sortedGenomes, fallbackPool) {
+    if (!Array.isArray(sortedGenomes) || !sortedGenomes.length) {
+      return Array.isArray(fallbackPool) && fallbackPool.length
+        ? fallbackPool.map(function (g) { return Object.assign({}, g); })
+        : null;
+    }
+    var a0 = sortedGenomes[0];
+    var a1 = sortedGenomes[1];
+    var g0 = Object.assign({}, a0.genome);
+    var secondOk = a1 && a1.genome && (!a0.completed || a1.completed) && a1.score >= a0.score * 0.85;
+    var g1 = secondOk ? Object.assign({}, a1.genome) : Object.assign({}, g0);
+    return [g0, g1];
+  }
+
   async function runGenerationHeadless(baseCode, paramsList, baseVec, eliteVec, opts) {
     var popCount = opts.popCount || 24;
     var mutRate = opts.mutRate || 0.28;
@@ -3261,10 +3301,7 @@
     var sortedGenomes = agents
       .filter(function (a) { return a.isHybrid && a.genome; })
       .sort(function (a, b) { return b.score - a.score; });
-    var elitePool = sortedGenomes.slice(0, 2).map(function (a) { return Object.assign({}, a.genome); });
-    if (!elitePool.length && opts.elitePool && opts.elitePool.length) {
-      elitePool = opts.elitePool.map(function (g) { return Object.assign({}, g); });
-    }
+    var elitePool = buildCompetitiveElitePool(sortedGenomes, opts.elitePool);
 
     var bestCodeOut = baseCode;
     if (bestAg.isHybrid && bestAg.genome) {
@@ -5139,10 +5176,6 @@
             .sort(function (a, b) { return b.score - a.score; });
           var eliteLive = lote.filter(function (a) { return a.isBestPrev; })[0] || null;
           var aleatLive = Boolean(env.aleatoria);
-          if (sortedGenomes.length && (aleatLive || bestAg.score >= state.bestScore || !state.elitePool)) {
-            state.elitePool = sortedGenomes.slice(0, 2).map(function (a) { return Object.assign({}, a.genome); });
-          }
-
           state.baseScore = Math.round(bAg.score);
           state.manualAvaliado = true;
           state.causas = {
@@ -5151,10 +5184,18 @@
           };
           var frStag = getFreedomTreino();
           var wpsNow = getWaypointsForPreset(env.preset, null, env.waypoints) || [];
-          if (!superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive) && aleatLive && eliteLive) {
+          var venceuAgora = superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive);
+          if (sortedGenomes.length && (aleatLive || venceuAgora || !state.elitePool)) {
+            state.elitePool = buildCompetitiveElitePool(sortedGenomes, state.elitePool);
+          } else if (!aleatLive && state.bestGenome) {
+            // Garante que o genoma vencedor nunca seja contaminado por uma geracao mais fraca
+            var gLock = Object.assign({}, state.bestGenome);
+            state.elitePool = [gLock, Object.assign({}, gLock)];
+          }
+          if (!venceuAgora && aleatLive && eliteLive) {
             state.bestScore = Math.round(eliteLive.score); // campeão reavaliado nas pistas desta geração
           }
-          if (superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive)) {
+          if (venceuAgora) {
             var prevCompleted = Boolean(state.completed);
             var stopCfgNow = getStopConfig();
             state.bestScore = Math.round(bestAg.score);
