@@ -260,6 +260,57 @@ dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
 .modal.modal-cod{width:min(1480px,97vw);height:min(96vh,860px);max-height:96vh;overflow:hidden}
 .modal.modal-cod[open]{display:flex;flex-direction:column}
+.modal.modal-seletor{width:min(1160px,96vw);height:min(660px,90vh);max-height:92vh;padding:0;overflow:hidden;background:#060d18;color:#eef4fc;border:1px solid var(--linha);border-top:2px solid var(--rs-accent);border-radius:0}
+.modal.modal-seletor[open]{display:flex;flex-direction:column}
+.sf-screen{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px 20px;gap:10px;overflow:hidden}
+.sf-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none}
+.sf-vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 30%,rgba(4,9,17,.88) 100%)}
+.sf-topbar,.sf-hero,.sf-dock{position:relative;z-index:2}
+.sf-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:7px 10px;background:rgba(9,17,30,.78);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(8px)}
+.sf-mods,.sf-vers{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.sf-mbtn{height:28px;padding:0 11px;background:transparent;border:1px solid transparent;color:#94a3b8;font:800 11px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
+.sf-mbtn:hover{color:#fff;border-color:rgba(148,163,184,.3)}
+.sf-mbtn.on{background:#FF5A1F;color:#fff}
+.sf-mbtn.on.cyan{background:#0EA5E9;color:#05101d}
+.sf-mbtn.on.green{background:#10B981;color:#051812}
+.sf-vbtn{height:26px;padding:0 9px;background:rgba(7,14,26,.78);border:1px solid rgba(148,163,184,.22);color:#cbd5e1;font:700 10.5px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
+.sf-vbtn:hover{border-color:#94a3b8;color:#fff}
+.sf-vbtn.on{border-color:#FF5A1F;color:#fff;background:rgba(255,90,31,.24)}
+.sf-close{width:28px;height:28px;background:rgba(7,14,26,.85);border:1px solid rgba(148,163,184,.25);color:#cbd5e1;font:700 13px var(--mono);cursor:pointer;border-radius:0;flex-shrink:0}
+.sf-close:hover{border-color:#FF5A1F;color:#fff}
+.sf-hero{flex:1;min-height:0;display:grid;grid-template-columns:1fr 120px 1fr;align-items:center;padding:0 18px;gap:10px}
+.sf-side{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border:1px solid transparent;transition:border-color .15s,background .15s;background:transparent}
+.sf-side.picking{border-color:rgba(56,189,248,.48);background:rgba(9,17,30,.36)}
+.sf-side.p2.picking{border-color:rgba(255,90,31,.52);background:rgba(9,17,30,.36)}
+.sf-tag{font:800 10.5px var(--mono);letter-spacing:1.2px;padding:3px 9px;background:#38BDF8;color:#05101d;text-transform:uppercase}
+.sf-side.p2 .sf-tag{background:#FF5A1F;color:#fff}
+.sf-stage{width:190px;height:165px;display:flex;align-items:center;justify-content:center;position:relative}
+.sf-glow{position:absolute;bottom:10px;width:150px;height:24px;border-radius:50%;filter:blur(12px);background:rgba(56,189,248,.45)}
+.sf-side.p2 .sf-glow{background:rgba(255,90,31,.48)}
+.sf-name{font:900 21px var(--disp);color:#fff;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.85)}
+.sf-sub{font:600 11.5px var(--mono);color:#cbd5e1;opacity:.88;text-align:center;margin-top:-6px}
+.sf-vs{display:flex;flex-direction:column;align-items:center;gap:8px}
+.sf-vs-mark{font:900 42px var(--disp);font-style:italic;color:#FF5A1F;text-shadow:0 0 26px rgba(255,90,31,.55);line-height:1}
+.sf-stage-pill{font:700 10.5px var(--mono);color:#cbd5e1;padding:3px 8px;background:rgba(9,17,30,.78);border:1px solid rgba(148,163,184,.24);white-space:nowrap}
+.sf-dock{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px;background:rgba(9,17,30,.85);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(8px)}
+.sf-dock-left{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.sf-dock-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sf-dock-lbl{font:700 10px var(--mono);color:#94a3b8;letter-spacing:.9px;text-transform:uppercase}
+.sf-slot-hint{font:700 10px var(--mono);color:#38BDF8}
+.sf-roster{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.sf-rcard{flex:0 0 166px;padding:7px 9px;background:rgba(6,13,24,.88);border:1px solid #1e293b;display:flex;align-items:center;gap:8px;position:relative;cursor:pointer;text-align:left;color:#eef4fc;border-radius:0}
+.sf-rcard:hover{border-color:#64748b}
+.sf-rcard.p1{border:2px solid #38BDF8;background:rgba(56,189,248,.13)}
+.sf-rcard.p2{border:2px solid #FF5A1F;background:rgba(255,90,31,.15)}
+.sf-rcard .sf-rbadge{position:absolute;top:-1px;right:-1px;font:900 9px var(--mono);padding:1px 5px;background:#38BDF8;color:#05101d}
+.sf-rcard.p2 .sf-rbadge{background:#FF5A1F;color:#fff}
+.sf-rcard strong{display:block;font:800 11px var(--mono);line-height:1.2;color:#fff}
+.sf-rcard small{display:block;font:600 9.5px var(--mono);color:#94a3b8;margin-top:2px}
+.sf-acts{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.sf-btn-sim{height:38px;padding:0 16px;background:rgba(6,13,24,.92);border:1px solid #38BDF8;color:#38BDF8;font:800 12px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
+.sf-btn-sim:hover{background:rgba(56,189,248,.14);color:#fff}
+.sf-btn-opt{height:38px;padding:0 18px;background:#FF5A1F;border:1px solid #FF5A1F;color:#fff;font:900 12.5px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
+.sf-btn-opt:disabled{opacity:.38;cursor:not-allowed}
 .modal.modal-cod .modal-topo{flex-shrink:0;padding:6px 12px}
 .modal.modal-cod .modal-topo h3{font-size:14.5px}
 .modal-cod-body{padding:6px 10px;display:flex;flex-direction:column;gap:5px;flex:1;min-height:0;overflow:hidden}
@@ -956,6 +1007,7 @@ footer .caixa{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap
       <div class="secao-cabecalho">
         <h2 class="secao-titulo">Categorias de Competição</h2>
         <div class="secao-dir">
+          <button type="button" class="btn-sec" id="btnAbrirSeletorHome" title="Escolher mapa, versão e robôs (estilo arcade)">⚔ Escolher Arena</button>
           <button type="button" class="btn-prim" id="btnAbrirSimDireto">⚡ Simulador ao Vivo</button>
           <button type="button" class="tema" id="btnTema" aria-pressed="true">
             <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -1453,6 +1505,7 @@ match /robostorm/{allPaths=**} {
       <!-- CENTRO: Arena 2D interativa + HUD + Telemetria + Serial -->
       <div class="sim-col">
         <div class="sim-bar" style="justify-content:center;gap:8px">
+          <button type="button" class="sim-ico-btn sim-pista-btn" id="btnAbrirSeletorArena" style="width:26px;height:24px" aria-label="Escolher Arena, Versão e Robôs" data-tip="Escolher Arena, Versão e Robôs (P1 × P2)">⚔</button>
           <select class="sim-select" id="simPreset" aria-label="Cenário da arena" data-tip="Escolher cenário da arena">
             <option value="segue-linha" selected>Arena: Segue-Linha (Clássica)</option>
             <option value="futebol">Arena: Futebol (Bola)</option>
@@ -1664,6 +1717,32 @@ match /robostorm/{allPaths=**} {
     </div>
   </div>
   <div class="sim-hover-tip" id="simHoverTip" role="tooltip" hidden></div>
+</dialog>
+
+<dialog class="modal modal-seletor" id="dlgSeletorArena" closedby="any" aria-label="Selecionar Mapa, Versão e Robôs">
+  <div class="sf-screen">
+    <div class="sf-backdrop" id="sfBackdrop"></div>
+    <div class="sf-vignette"></div>
+    <div class="sf-topbar">
+      <div class="sf-mods" id="sfMods" role="tablist" aria-label="Escolher mapa"></div>
+      <div class="sf-vers" id="sfVers" role="tablist" aria-label="Versão do mapa"></div>
+      <button type="button" class="sf-close" id="sfFechar" aria-label="Fechar seletor">✕</button>
+    </div>
+    <div class="sf-hero" id="sfHero"></div>
+    <div class="sf-dock">
+      <div class="sf-dock-left">
+        <div class="sf-dock-head">
+          <span class="sf-dock-lbl" id="sfRosterLbl">Robôs deste mapa</span>
+          <span class="sf-slot-hint" id="sfSlotHint"></span>
+        </div>
+        <div class="sf-roster" id="sfRoster"></div>
+      </div>
+      <div class="sf-acts">
+        <button type="button" class="sf-btn-sim" id="sfBtnSimular">▶ Simular</button>
+        <button type="button" class="sf-btn-opt" id="sfBtnOtimizar" disabled>⚡ Otimizar (P1 × P2)</button>
+      </div>
+    </div>
+  </div>
 </dialog>
 
 <dialog class="modal modal-fotos" id="dlgFotos" closedby="any" aria-labelledby="dlgFotosTitulo">
@@ -4375,6 +4454,388 @@ match /robostorm/{allPaths=**} {
       renderCodigoModal(rIdx, 0, false);
     });
   }
+
+  // ==================== SELETOR STREET FIGHTER (MAPA -> VERSÃO -> ROBÔS -> SIMULAR / OTIMIZAR) ====================
+  (function initSeletorArenaSF() {
+    var dlgSF = document.getElementById('dlgSeletorArena');
+    var backdropEl = document.getElementById('sfBackdrop');
+    var modsEl = document.getElementById('sfMods');
+    var versEl = document.getElementById('sfVers');
+    var heroEl = document.getElementById('sfHero');
+    var rosterLblEl = document.getElementById('sfRosterLbl');
+    var slotHintEl = document.getElementById('sfSlotHint');
+    var rosterEl = document.getElementById('sfRoster');
+    var btnSim = document.getElementById('sfBtnSimular');
+    var btnOpt = document.getElementById('sfBtnOtimizar');
+    var btnClose = document.getElementById('sfFechar');
+    var btnHome = document.getElementById('btnAbrirSeletorHome');
+    var btnInSim = document.getElementById('btnAbrirSeletorArena');
+    if (!dlgSF || !modsEl || !versEl || !heroEl || !rosterEl) return;
+
+    var SF_MODS = [
+      {
+        id: 'segue-linha', nome: 'Segue-Linha', cls: 'cyan',
+        cats: ['segue-linha'],
+        versoes: [
+          { id: 'sl-classica', nome: 'Clássica', preset: 'segue-linha', modo: 'fixa' },
+          { id: 'sl-8', nome: 'Em 8', preset: 'segue-linha-8', modo: 'fixa' },
+          { id: 'sl-90', nome: 'Curvas 90°', preset: 'segue-linha-90', modo: 'fixa' },
+          { id: 'sl-gap', nome: 'Com Falhas', preset: 'segue-linha-gap', modo: 'fixa' },
+          { id: 'sl-rand', nome: '🎲 Aleatória', preset: 'segue-linha', modo: 'aleatoria' },
+          { id: 'sl-inf', nome: '∞ Infinita', preset: 'segue-linha', modo: 'infinita' }
+        ]
+      },
+      {
+        id: 'sumo', nome: 'Sumô 3kg', cls: '',
+        cats: ['sumo-3kg'],
+        versoes: [
+          { id: 'sm-medio', nome: 'Dohyô Oficial', preset: 'sumo', modo: 'fixa', jogoCfg: { nivelSumo: 'medio' } },
+          { id: 'sm-facil', nome: 'Rival Fácil', preset: 'sumo', modo: 'fixa', jogoCfg: { nivelSumo: 'facil' } },
+          { id: 'sm-forte', nome: 'Rival Difícil', preset: 'sumo', modo: 'fixa', jogoCfg: { nivelSumo: 'dificil' } },
+          { id: 'sm-livre', nome: 'Treino Solo', preset: 'sumo', modo: 'fixa', jogoCfg: { nivelSumo: 'off' } }
+        ]
+      },
+      {
+        id: 'futebol', nome: 'Futebol', cls: 'green',
+        cats: ['futebol'],
+        versoes: [
+          { id: 'ft-1x1', nome: 'Campo 1×1', preset: 'futebol', modo: 'fixa', jogoCfg: { porTime: 1, nivelFutebol: 'medio' } },
+          { id: 'ft-2x2', nome: 'Times 2×2', preset: 'futebol', modo: 'fixa', jogoCfg: { porTime: 2, nivelFutebol: 'medio' } },
+          { id: 'ft-pro', nome: 'Difícil 1×1', preset: 'futebol', modo: 'fixa', jogoCfg: { porTime: 1, nivelFutebol: 'dificil' } }
+        ]
+      },
+      {
+        id: 'resgate', nome: 'Resgate OBR', cls: 'cyan',
+        cats: ['resgate', 'segue-linha'],
+        versoes: [
+          { id: 'rg-fixa', nome: 'Arena OBR', preset: 'resgate', modo: 'fixa' },
+          { id: 'rg-rand', nome: '🎲 Aleatória', preset: 'resgate', modo: 'aleatoria' },
+          { id: 'rg-inf', nome: '∞ Infinita', preset: 'resgate', modo: 'infinita' }
+        ]
+      },
+      {
+        id: 'labirinto', nome: 'Labirinto', cls: '',
+        cats: ['resgate', 'futebol', 'segue-linha'],
+        versoes: [
+          { id: 'lb-fixa', nome: 'Paredes Fixas', preset: 'labirinto', modo: 'fixa' },
+          { id: 'lb-rand', nome: '🎲 Aleatória', preset: 'labirinto', modo: 'aleatoria' },
+          { id: 'lb-inf', nome: '∞ Infinita', preset: 'labirinto', modo: 'infinita' }
+        ]
+      },
+      {
+        id: 'slalom', nome: 'Slalom', cls: 'cyan',
+        cats: ['segue-linha', 'futebol', 'resgate'],
+        versoes: [
+          { id: 'slm-fixa', nome: 'Cones Fixos', preset: 'slalom', modo: 'fixa' },
+          { id: 'slm-rand', nome: '🎲 Aleatória', preset: 'slalom', modo: 'aleatoria' },
+          { id: 'slm-inf', nome: '∞ Infinita', preset: 'slalom', modo: 'infinita' }
+        ]
+      }
+    ];
+
+    var sfState = { modId: 'segue-linha', verId: 'sl-classica', p1Key: null, p2Key: null, pickSlot: 'p1' };
+
+    function sfBackdropSvg(modId) {
+      if (modId === 'sumo') {
+        return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
+          '<defs><radialGradient id="sfSpotS" cx="50%" cy="28%" r="64%"><stop offset="0%" stop-color="#ff5a1f" stop-opacity="0.30"/><stop offset="50%" stop-color="#2a0d12" stop-opacity="0.72"/><stop offset="100%" stop-color="#080509" stop-opacity="1"/></radialGradient></defs>' +
+          '<rect width="1280" height="720" fill="url(#sfSpotS)"/>' +
+          '<ellipse cx="640" cy="525" rx="450" ry="135" fill="#070d17" stroke="rgba(255,255,255,0.62)" stroke-width="14"/>' +
+          '<ellipse cx="640" cy="525" rx="450" ry="135" fill="none" stroke="rgba(255,90,31,0.34)" stroke-width="26"/>' +
+          '<line x1="540" y1="505" x2="540" y2="545" stroke="rgba(255,255,255,0.45)" stroke-width="5"/>' +
+          '<line x1="740" y1="505" x2="740" y2="545" stroke="rgba(255,255,255,0.45)" stroke-width="5"/>' +
+        '</svg>';
+      }
+      if (modId === 'futebol') {
+        return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
+          '<defs><radialGradient id="sfSpotF" cx="50%" cy="24%" r="66%"><stop offset="0%" stop-color="#10b981" stop-opacity="0.26"/><stop offset="55%" stop-color="#07211a" stop-opacity="0.78"/><stop offset="100%" stop-color="#040d0b" stop-opacity="1"/></radialGradient></defs>' +
+          '<rect width="1280" height="720" fill="url(#sfSpotF)"/>' +
+          '<polygon points="110,720 350,365 930,365 1170,720" fill="rgba(16,185,129,0.10)" stroke="rgba(255,255,255,0.35)" stroke-width="3"/>' +
+          '<line x1="640" y1="365" x2="640" y2="720" stroke="rgba(255,255,255,0.28)" stroke-width="2.5"/>' +
+          '<ellipse cx="640" cy="515" rx="115" ry="44" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="2.5"/>' +
+          '<polygon points="180,0 520,380 260,380" fill="rgba(255,255,255,0.04)"/>' +
+          '<polygon points="1100,0 1020,380 760,380" fill="rgba(255,255,255,0.04)"/>' +
+        '</svg>';
+      }
+      if (modId === 'labirinto' || modId === 'slalom') {
+        return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
+          '<defs><radialGradient id="sfSpotM" cx="50%" cy="24%" r="66%"><stop offset="0%" stop-color="#a855f7" stop-opacity="0.24"/><stop offset="55%" stop-color="#110e24" stop-opacity="0.76"/><stop offset="100%" stop-color="#05060f" stop-opacity="1"/></radialGradient></defs>' +
+          '<rect width="1280" height="720" fill="url(#sfSpotM)"/>' +
+          '<polygon points="0,720 320,360 960,360 1280,720" fill="rgba(15,23,42,0.72)"/>' +
+          '<polygon points="360,540 440,390 465,390 390,540" fill="rgba(148,163,184,0.24)" stroke="rgba(168,85,247,0.4)" stroke-width="1.5"/>' +
+          '<polygon points="820,580 770,410 795,410 855,580" fill="rgba(148,163,184,0.24)" stroke="rgba(168,85,247,0.4)" stroke-width="1.5"/>' +
+        '</svg>';
+      }
+      return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
+        '<defs><radialGradient id="sfSpotL" cx="50%" cy="22%" r="65%"><stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.28"/><stop offset="55%" stop-color="#071528" stop-opacity="0.65"/><stop offset="100%" stop-color="#040a14" stop-opacity="1"/></radialGradient></defs>' +
+        '<rect width="1280" height="720" fill="url(#sfSpotL)"/>' +
+        '<polygon points="0,720 340,360 940,360 1280,720" fill="rgba(15,35,61,0.55)"/>' +
+        '<line x1="0" y1="360" x2="1280" y2="360" stroke="rgba(56,189,248,0.18)" stroke-width="1"/>' +
+        '<path d="M 190,720 C 310,560 480,520 560,445 C 615,395 650,380 680,360" fill="none" stroke="rgba(56,189,248,0.30)" stroke-width="76"/>' +
+        '<path d="M 190,720 C 310,560 480,520 560,445 C 615,395 650,380 680,360" fill="none" stroke="#050b14" stroke-width="26"/>' +
+      '</svg>';
+    }
+
+    function sfRoboSvg(color, accent, kind, w, h) {
+      if (kind === 'sumo') {
+        return '<svg viewBox="0 0 120 110" width="' + w + '" height="' + h + '">' +
+          '<rect x="24" y="24" width="72" height="66" fill="#0b1424" stroke="' + color + '" stroke-width="2.5"/>' +
+          '<polygon points="16,24 104,24 95,11 25,11" fill="' + accent + '"/>' +
+          '<rect x="12" y="33" width="11" height="21" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="97" y="33" width="11" height="21" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="12" y="63" width="11" height="21" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="97" y="63" width="11" height="21" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<circle cx="44" cy="26" r="4.5" fill="#22D3EE"/><circle cx="76" cy="26" r="4.5" fill="#22D3EE"/></svg>';
+      }
+      if (kind === 'futebol') {
+        return '<svg viewBox="0 0 120 110" width="' + w + '" height="' + h + '">' +
+          '<rect x="28" y="22" width="64" height="68" fill="#0b1424" stroke="' + color + '" stroke-width="2.5"/>' +
+          '<polygon points="30,22 42,9 78,9 90,22" fill="none" stroke="' + accent + '" stroke-width="2.5"/>' +
+          '<rect x="16" y="55" width="11" height="24" fill="#1e293b" stroke="#10B981" stroke-width="1.6"/>' +
+          '<rect x="93" y="55" width="11" height="24" fill="#1e293b" stroke="#10B981" stroke-width="1.6"/>' +
+          '<circle cx="42" cy="26" r="4" fill="#38BDF8"/><circle cx="60" cy="26" r="4" fill="#38BDF8"/><circle cx="78" cy="26" r="4" fill="#38BDF8"/></svg>';
+      }
+      if (kind === 'resgate') {
+        return '<svg viewBox="0 0 120 110" width="' + w + '" height="' + h + '">' +
+          '<rect x="26" y="24" width="68" height="64" fill="#0b1424" stroke="' + color + '" stroke-width="2.5"/>' +
+          '<rect x="16" y="30" width="9" height="18" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="95" y="30" width="9" height="18" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="16" y="64" width="9" height="18" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="95" y="64" width="9" height="18" fill="#1e293b" stroke="' + color + '" stroke-width="1.6"/>' +
+          '<rect x="46" y="15" width="28" height="10" fill="#07101d" stroke="#22D3EE" stroke-width="1.6"/>' +
+          '<circle cx="53" cy="20" r="2.6" fill="#22D3EE"/><circle cx="67" cy="20" r="2.6" fill="#22D3EE"/></svg>';
+      }
+      return '<svg viewBox="0 0 120 110" width="' + w + '" height="' + h + '">' +
+        '<rect x="30" y="28" width="60" height="60" fill="#0b1424" stroke="' + color + '" stroke-width="2.5"/>' +
+        '<rect x="24" y="17" width="72" height="10" fill="#07101d" stroke="' + color + '" stroke-width="1.6"/>' +
+        '<circle cx="34" cy="22" r="3" fill="' + accent + '"/><circle cx="47" cy="22" r="3" fill="' + color + '"/>' +
+        '<circle cx="60" cy="22" r="3" fill="' + color + '"/><circle cx="73" cy="22" r="3" fill="' + color + '"/><circle cx="86" cy="22" r="3" fill="' + color + '"/>' +
+        '<rect x="18" y="55" width="11" height="24" fill="#1e293b" stroke="#10B981" stroke-width="1.6"/>' +
+        '<rect x="91" y="55" width="11" height="24" fill="#1e293b" stroke="#10B981" stroke-width="1.6"/></svg>';
+    }
+
+    function kindFromCat(catId) {
+      if (catId === 'sumo-3kg') return 'sumo';
+      if (catId === 'futebol') return 'futebol';
+      if (catId === 'resgate') return 'resgate';
+      return 'line';
+    }
+
+    function getRobotsForMod(modId) {
+      var mod = SF_MODS.find(function (x) { return x.id === modId; }) || SF_MODS[0];
+      var out = [];
+      mod.cats.forEach(function (cid) {
+        var cat = categorias.find(function (c) { return c.id === cid; });
+        if (cat && Array.isArray(cat.robos)) {
+          cat.robos.forEach(function (rb, ri) {
+            if (rb.semCodigo) return;
+            ensureRobotCodigos(cat.id, rb);
+            var hwBase = defaultHwForCategory(cat.id);
+            (rb.codigos || [{}]).forEach(function (cv, vi) {
+              if (vi > 0 && cat.robos.length > 1) return;
+              out.push({
+                key: 'cat::' + cat.id + '::' + ri + '::' + vi,
+                nome: vi > 0 ? (rb.nome + ' (' + (cv.versao || ('V' + (vi + 1))) + ')') : rb.nome,
+                sub: vi > 0 ? ((cv.arquivo || cat.nome) + ' · ' + (rb.peso || cat.nome)) : (rb.peso ? (cat.nome + ' · ' + rb.peso) : cat.nome),
+                kind: kindFromCat(cat.id),
+                source: 'cat',
+                catId: cat.id,
+                roboIdx: ri,
+                verIdx: vi,
+                codigo: cv.codigo || '',
+                hw: cv.hwConfig ? Object.assign({ pinosMotor: null }, cv.hwConfig) : Object.assign({ pinosMotor: null, driveCustomized: false, sensorsCustomized: false }, hwBase)
+              });
+            });
+          });
+        }
+        (window.RoboStormMeta || []).forEach(function (m) {
+          if (m.cat !== cid) return;
+          var hwM = Object.assign({ pinosMotor: null, driveCustomized: true, sensorsCustomized: false, sensors: [] }, JSON.parse(JSON.stringify(m.hw || {})));
+          var cvM = { versao: 'Original do autor', arquivo: m.arquivo.split('/').pop(), comentario: 'Robô meta · ' + m.autor + ' · licença ' + m.licenca + ' · ' + m.repo, codigo: m.codigo, hwConfig: hwM };
+          out.push({
+            key: 'meta::' + m.id,
+            nome: '⭐ ' + m.nome,
+            sub: 'Meta · ' + m.autor,
+            kind: kindFromCat(m.cat),
+            source: 'meta',
+            catId: m.cat,
+            metaObj: { id: m.id, cat: m.cat, r: { nome: '⭐ ' + m.nome, codigos: [cvM] } },
+            codigo: m.codigo,
+            hw: hwM
+          });
+        });
+      });
+      return out;
+    }
+
+    function syncSFMod(modId, keepPicks) {
+      var mod = SF_MODS.find(function (x) { return x.id === modId; }) || SF_MODS[0];
+      sfState.modId = mod.id;
+      if (!mod.versoes.some(function (v) { return v.id === sfState.verId; })) {
+        sfState.verId = mod.versoes[0].id;
+      }
+      var list = getRobotsForMod(mod.id);
+      if (!keepPicks || !list.some(function (r) { return r.key === sfState.p1Key; })) {
+        sfState.p1Key = list[0] ? list[0].key : null;
+      }
+      if (!keepPicks || (sfState.p2Key && !list.some(function (r) { return r.key === sfState.p2Key; }))) {
+        sfState.p2Key = list[1] ? list[1].key : null;
+      } else if (!keepPicks) {
+        sfState.p2Key = list[1] ? list[1].key : null;
+      }
+      sfState.pickSlot = sfState.p2Key ? 'p1' : 'p2';
+      renderSF();
+    }
+
+    function renderSF() {
+      var mod = SF_MODS.find(function (x) { return x.id === sfState.modId; }) || SF_MODS[0];
+      var ver = mod.versoes.find(function (v) { return v.id === sfState.verId; }) || mod.versoes[0];
+      var list = getRobotsForMod(mod.id);
+      var p1 = list.find(function (r) { return r.key === sfState.p1Key; }) || list[0] || null;
+      var p2 = list.find(function (r) { return r.key === sfState.p2Key; }) || null;
+      sfState.p1Key = p1 ? p1.key : null;
+
+      backdropEl.innerHTML = sfBackdropSvg(mod.id);
+      modsEl.innerHTML = SF_MODS.map(function (m) {
+        var onCls = m.id === mod.id ? (' on' + (m.cls ? ' ' + m.cls : '')) : '';
+        return '<button type="button" class="sf-mbtn' + onCls + '" data-sf-mod="' + m.id + '">' + escHtml(m.nome) + '</button>';
+      }).join('');
+      versEl.innerHTML = mod.versoes.map(function (v) {
+        return '<button type="button" class="sf-vbtn' + (v.id === ver.id ? ' on' : '') + '" data-sf-ver="' + v.id + '">' + escHtml(v.nome) + '</button>';
+      }).join('');
+
+      var p1Html = p1
+        ? '<span class="sf-tag">P1 · Principal</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#38BDF8', '#FF5A1F', p1.kind, 165, 150) + '</div><div class="sf-name">' + escHtml(p1.nome) + '</div><div class="sf-sub">' + escHtml(p1.sub) + '</div>'
+        : '<span class="sf-tag">P1 · Vazio</span><div class="sf-name">Selecione P1</div>';
+      var p2Html = p2
+        ? '<span class="sf-tag">P2 · Desafiante</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#FF5A1F', '#38BDF8', p2.kind, 165, 150) + '</div><div class="sf-name">' + escHtml(p2.nome) + '</div><div class="sf-sub">' + escHtml(p2.sub) + '</div>'
+        : '<span class="sf-tag" style="background:rgba(255,90,31,.25);color:#FDBA74">P2 · Modo Solo</span><div class="sf-stage"><div class="sf-glow" style="opacity:.25"></div><span style="font:700 12px var(--mono);color:#94a3b8;text-align:center">Clique num 2º robô<br>para duelo P1 × P2</span></div><div class="sf-name" style="opacity:.45">Sem P2</div><div class="sf-sub">Opcional p/ otimizar duelo</div>';
+
+      heroEl.innerHTML =
+        '<button type="button" class="sf-side' + (sfState.pickSlot === 'p1' ? ' picking' : '') + '" data-sf-slot="p1">' + p1Html + '</button>' +
+        '<div class="sf-vs"><div class="sf-vs-mark">VS</div><div class="sf-stage-pill">' + escHtml(mod.nome + ' · ' + ver.nome) + '</div></div>' +
+        '<button type="button" class="sf-side p2' + (sfState.pickSlot === 'p2' ? ' picking' : '') + '" data-sf-slot="p2">' + p2Html + '</button>';
+
+      rosterLblEl.textContent = 'Robôs disponíveis para ' + mod.nome + ' (' + list.length + ')';
+      slotHintEl.textContent = sfState.pickSlot === 'p1' ? 'Escolhendo P1 (clique no card ou alterne P1/P2 acima)' : 'Escolhendo P2 (clique no P2 atual para deixar solo)';
+      rosterEl.innerHTML = list.map(function (r) {
+        var is1 = r.key === sfState.p1Key;
+        var is2 = r.key === sfState.p2Key;
+        var cls = is1 ? ' p1' : (is2 ? ' p2' : '');
+        var badge = is1 ? '<span class="sf-rbadge">P1</span>' : (is2 ? '<span class="sf-rbadge">P2</span>' : '');
+        var col = is1 ? '#38BDF8' : (is2 ? '#FF5A1F' : '#94a3b8');
+        return '<button type="button" class="sf-rcard' + cls + '" data-sf-robo="' + escHtml(r.key) + '">' + badge +
+          sfRoboSvg(col, '#FF5A1F', r.kind, 42, 38) +
+          '<div><strong>' + escHtml(r.nome) + '</strong><small>' + escHtml(r.sub) + '</small></div>' +
+        '</button>';
+      }).join('');
+
+      btnSim.disabled = !p1;
+      btnOpt.disabled = !(p1 && p2);
+      btnOpt.textContent = (p1 && p2) ? '⚡ Otimizar (P1 × P2)' : '⚡ Escolha P1 e P2';
+    }
+
+    function openSF(initialPreset) {
+      var foundMod = SF_MODS[0], foundVer = SF_MODS[0].versoes[0];
+      if (initialPreset) {
+        for (var i = 0; i < SF_MODS.length; i++) {
+          var vMatch = SF_MODS[i].versoes.find(function (v) { return v.preset === initialPreset; });
+          if (vMatch) { foundMod = SF_MODS[i]; foundVer = vMatch; break; }
+        }
+      }
+      sfState.verId = foundVer.id;
+      syncSFMod(foundMod.id, false);
+      dlgSF.showModal();
+    }
+
+    function launchFromSF(goToOpt) {
+      var mod = SF_MODS.find(function (x) { return x.id === sfState.modId; }) || SF_MODS[0];
+      var ver = mod.versoes.find(function (v) { return v.id === sfState.verId; }) || mod.versoes[0];
+      var list = getRobotsForMod(mod.id);
+      var p1 = list.find(function (r) { return r.key === sfState.p1Key; });
+      var p2 = list.find(function (r) { return r.key === sfState.p2Key; });
+      if (!p1) return;
+
+      dlgSF.close();
+      if (!dlgCodigo.open) dlgCodigo.showModal();
+
+      if (p1.source === 'meta') {
+        modalCodeState.meta = p1.metaObj;
+        renderCodigoModal(0, 0, false);
+      } else {
+        activeCatId = p1.catId;
+        modalCodeState.meta = null;
+        ensureRobotCodigos(p1.catId, categorias.find(function (c) { return c.id === p1.catId; }).robos[p1.roboIdx]);
+        renderCodigoModal(p1.roboIdx, p1.verIdx || 0, false);
+      }
+
+      if (simInstance) {
+        if (ver.preset) {
+          simPresetEl.value = ver.preset;
+          simInstance.setPreset(ver.preset);
+        }
+        if (simInstance.setModoPista && ver.modo) {
+          simInstance.setModoPista(ver.modo);
+        }
+        if (ver.jogoCfg && simInstance.setJogoConfig) {
+          simInstance.setJogoConfig(ver.jogoCfg);
+        }
+        if (p2) {
+          simInstance.setSecondRobotEnabled(true);
+          simInstance.setHardwareConfig(p2.hw, 1, true);
+          simInstance.applyCodeToRobot(1, p2.codigo);
+        }
+      }
+      syncMultiRobotPills();
+      if (typeof syncPistaUI === 'function') syncPistaUI();
+      setCodeTab(goToOpt ? 'treino' : 'editor');
+    }
+
+    modsEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sf-mod]');
+      if (b) syncSFMod(b.getAttribute('data-sf-mod'), false);
+    });
+    versEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sf-ver]');
+      if (!b) return;
+      sfState.verId = b.getAttribute('data-sf-ver');
+      renderSF();
+    });
+    heroEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sf-slot]');
+      if (!b) return;
+      sfState.pickSlot = b.getAttribute('data-sf-slot');
+      renderSF();
+    });
+    rosterEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sf-robo]');
+      if (!b) return;
+      var k = b.getAttribute('data-sf-robo');
+      if (sfState.pickSlot === 'p1') {
+        if (k === sfState.p2Key) sfState.p2Key = sfState.p1Key;
+        sfState.p1Key = k;
+        sfState.pickSlot = 'p2';
+      } else {
+        if (k === sfState.p2Key) {
+          sfState.p2Key = null;
+        } else if (k === sfState.p1Key) {
+          sfState.p1Key = sfState.p2Key || k;
+          sfState.p2Key = k === sfState.p1Key ? null : k;
+        } else {
+          sfState.p2Key = k;
+        }
+      }
+      renderSF();
+    });
+    btnSim.addEventListener('click', function () { launchFromSF(false); });
+    btnOpt.addEventListener('click', function () { launchFromSF(true); });
+    btnClose.addEventListener('click', function () { dlgSF.close(); });
+    if (btnHome) btnHome.addEventListener('click', function () { openSF('segue-linha'); });
+    if (btnInSim) btnInSim.addEventListener('click', function () {
+      var curP = (simInstance && simInstance.getArenaInfo) ? simInstance.getArenaInfo().preset : (simPresetEl ? simPresetEl.value : 'segue-linha');
+      openSF(curP);
+    });
+  })();
 
   document.getElementById('fecharCodigo').addEventListener('click', function () { dlgCodigo.close(); });
   document.getElementById('fecharFotos').addEventListener('click', function () { dlgFotos.close(); });
