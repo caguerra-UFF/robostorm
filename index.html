@@ -296,16 +296,32 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sf-dock-left{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
 .sf-dock-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .sf-dock-lbl{font:700 10px var(--mono);color:#94a3b8;letter-spacing:.9px;text-transform:uppercase}
-.sf-slot-hint{font:700 10px var(--mono);color:#38BDF8}
+.sf-slot-btns{display:flex;gap:5px;align-items:center}
+.sf-sbtn{height:24px;padding:0 10px;background:rgba(6,13,24,.92);border:1px solid #334155;color:#94a3b8;font:800 10px var(--mono);cursor:pointer;border-radius:0;white-space:nowrap}
+.sf-sbtn:hover{border-color:#64748b;color:#fff}
+.sf-sbtn.p1.on{background:#38BDF8;border-color:#38BDF8;color:#05101d}
+.sf-sbtn.p2.on{background:#FF5A1F;border-color:#FF5A1F;color:#fff}
+.sf-novo-bar{display:flex;align-items:center;gap:6px;padding:6px 8px;background:rgba(6,13,24,.96);border:1px solid #FF5A1F}
+.sf-novo-bar[hidden]{display:none}
+.sf-novo-bar input{flex:1;min-width:0;height:28px;padding:0 9px;background:#0b1424;border:1px solid #334155;color:#fff;font:700 11.5px var(--mono);border-radius:0;outline:none}
+.sf-novo-bar input:focus{border-color:#FF5A1F}
+.sf-novo-ok,.sf-novo-cancel{height:28px;padding:0 12px;font:800 11px var(--mono);cursor:pointer;border-radius:0;white-space:nowrap}
+.sf-novo-ok{background:#FF5A1F;border:1px solid #FF5A1F;color:#fff}
+.sf-novo-cancel{background:transparent;border:1px solid #334155;color:#cbd5e1}
+.sf-novo-cancel:hover{border-color:#64748b;color:#fff}
 .sf-roster{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
 .sf-rcard{flex:0 0 166px;padding:7px 9px;background:rgba(6,13,24,.88);border:1px solid #1e293b;display:flex;align-items:center;gap:8px;position:relative;cursor:pointer;text-align:left;color:#eef4fc;border-radius:0}
 .sf-rcard:hover{border-color:#64748b}
+.sf-rcard.is-base{border-style:dashed;border-color:rgba(56,189,248,.48)}
+.sf-rcard.is-novo{flex:0 0 118px;justify-content:center;border:1px dashed rgba(255,90,31,.68);background:rgba(255,90,31,.08);color:#FDBA74}
+.sf-rcard.is-novo:hover{border-color:#FF5A1F;background:rgba(255,90,31,.16);color:#fff}
 .sf-rcard.p1{border:2px solid #38BDF8;background:rgba(56,189,248,.13)}
 .sf-rcard.p2{border:2px solid #FF5A1F;background:rgba(255,90,31,.15)}
 .sf-rcard .sf-rbadge{position:absolute;top:-1px;right:-1px;font:900 9px var(--mono);padding:1px 5px;background:#38BDF8;color:#05101d}
 .sf-rcard.p2 .sf-rbadge{background:#FF5A1F;color:#fff}
 .sf-rcard strong{display:block;font:800 11px var(--mono);line-height:1.2;color:#fff}
-.sf-rcard small{display:block;font:600 9.5px var(--mono);color:#94a3b8;margin-top:2px}
+.sf-rcard.is-novo strong{color:inherit;font-size:12px}
+.sf-rcard .sf-award{display:block;font:700 9.5px var(--mono);color:#FBBF24;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:108px}
 .sf-acts{display:flex;gap:8px;align-items:center;flex-shrink:0}
 .sf-btn-sim{height:38px;padding:0 16px;background:rgba(6,13,24,.92);border:1px solid #38BDF8;color:#38BDF8;font:800 12px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
 .sf-btn-sim:hover{background:rgba(56,189,248,.14);color:#fff}
@@ -1733,7 +1749,15 @@ match /robostorm/{allPaths=**} {
       <div class="sf-dock-left">
         <div class="sf-dock-head">
           <span class="sf-dock-lbl" id="sfRosterLbl">Robôs deste mapa</span>
-          <span class="sf-slot-hint" id="sfSlotHint"></span>
+          <div class="sf-slot-btns" id="sfSlotBtns">
+            <button type="button" class="sf-sbtn p1 on" data-sf-slot="p1">Trocando P1</button>
+            <button type="button" class="sf-sbtn p2" data-sf-slot="p2">Trocando P2</button>
+          </div>
+        </div>
+        <div class="sf-novo-bar" id="sfNovoBar" hidden>
+          <input type="text" id="sfNovoNome" placeholder="Nome do novo robô (parte do Robô Base)..." maxlength="48" />
+          <button type="button" class="sf-novo-ok" id="sfNovoCriar">Criar</button>
+          <button type="button" class="sf-novo-cancel" id="sfNovoCancelar">Cancelar</button>
         </div>
         <div class="sf-roster" id="sfRoster"></div>
       </div>
@@ -3819,7 +3843,50 @@ match /robostorm/{allPaths=**} {
     });
   })();
 
+  function promoteBaseDraftToCat(codigo, versaoLabel, comentario) {
+    var metaAtual = modalCodeState.meta;
+    if (!metaAtual || !metaAtual.isBaseDraft) return false;
+    var targetCatId = metaAtual.cat || 'segue-linha';
+    var cat = categorias.find(function (c) { return c.id === targetCatId; });
+    if (!cat) return false;
+    var sug = 'Meu ' + (metaAtual.modNome || 'Robô');
+    var nome = window.prompt('Dê um nome para salvar este Robô Base no acervo:', sug);
+    if (!nome || !nome.trim()) return false;
+    nome = nome.trim();
+    var slug = nome.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'robo_novo';
+    var hwSnap = (simInstance && simInstance.getHardwareConfig)
+      ? JSON.parse(JSON.stringify(simInstance.getHardwareConfig(0)))
+      : defaultHwForCategory(targetCatId);
+    var novoRobo = {
+      nome: nome,
+      codigo: 'ROB-' + targetCatId.slice(0, 3).toUpperCase() + '-' + String(cat.robos.length + 1).padStart(2, '0'),
+      peso: 'Base',
+      arquivoCodigo: slug + '.ino',
+      info: 'Criado a partir do Robô Base (' + (metaAtual.modNome || targetCatId) + ')',
+      codigos: [{
+        versao: versaoLabel || 'Versão 1',
+        arquivo: slug + '.ino',
+        comentario: comentario || ('Criado a partir do Robô Base (' + (metaAtual.modNome || targetCatId) + ')'),
+        codigo: codigo,
+        codigoOriginal: codigo,
+        hwConfig: hwSnap
+      }]
+    };
+    cat.robos.push(novoRobo);
+    activeCatId = targetCatId;
+    modalCodeState.meta = null;
+    saveData(categorias);
+    renderHub();
+    if (document.getElementById('cat').classList.contains('ativa')) renderCat(targetCatId);
+    renderCodigoModal(cat.robos.length - 1, 0, true);
+    return true;
+  }
+
   document.getElementById('dlgNovaVersao').addEventListener('click', function () {
+    if (modalCodeState.meta && modalCodeState.meta.isBaseDraft) {
+      promoteBaseDraftToCat(dlgCodigoEditor.value, 'Versão 1', 'Salvo a partir do Robô Base');
+      return;
+    }
     var cur = currentCodeObj();
     if (!cur.r || !cur.cv) return;
     var num = cur.r.codigos.length + 1;
@@ -3916,6 +3983,11 @@ match /robostorm/{allPaths=**} {
       refreshSchematicView(true);
     },
     createNewVersionFromAI: function (aiCode, note) {
+      if (modalCodeState.meta && modalCodeState.meta.isBaseDraft) {
+        var verLbl = /^Aprimorado/.test(note || '') ? 'Versão 1 (Aprimorado IA)' : 'Versão 1 (Otimizado)';
+        if (promoteBaseDraftToCat(aiCode, verLbl, note || 'RoboStorm')) setCodeTab('editor');
+        return;
+      }
       var cur = currentCodeObj();
       if (!cur.r || !cur.cv) return;
       var num = cur.r.codigos.length + 1;
@@ -4463,7 +4535,11 @@ match /robostorm/{allPaths=**} {
     var versEl = document.getElementById('sfVers');
     var heroEl = document.getElementById('sfHero');
     var rosterLblEl = document.getElementById('sfRosterLbl');
-    var slotHintEl = document.getElementById('sfSlotHint');
+    var slotBtnsEl = document.getElementById('sfSlotBtns');
+    var novoBarEl = document.getElementById('sfNovoBar');
+    var novoNomeEl = document.getElementById('sfNovoNome');
+    var novoCriarBtn = document.getElementById('sfNovoCriar');
+    var novoCancelarBtn = document.getElementById('sfNovoCancelar');
     var rosterEl = document.getElementById('sfRoster');
     var btnSim = document.getElementById('sfBtnSimular');
     var btnOpt = document.getElementById('sfBtnOtimizar');
@@ -4621,6 +4697,68 @@ match /robostorm/{allPaths=**} {
       return 'line';
     }
 
+    function formatMetaAward(m) {
+      if (!m) return '';
+      var t = (m.titulo || '').replace(/\(README do autor\)/ig, '').trim();
+      t = t.replace(/^["']+|["']+$/g, '').trim();
+      if (t) return '🏆 ' + t;
+      var meds = ['🥇 1º Meta', '🥈 2º Meta', '🥉 3º Meta'];
+      if (m.pos && meds[m.pos - 1]) return meds[m.pos - 1];
+      return m.pos ? ('🏆 #' + m.pos + ' Meta') : '';
+    }
+
+    function buildBaseRobotDraft(mod) {
+      var primaryCatId = mod.cats[0] || 'segue-linha';
+      var hwBase = Object.assign({ pinosMotor: null, driveCustomized: false, sensorsCustomized: false }, defaultHwForCategory(primaryCatId));
+      var cvBase = makeDefaultCodigoForRobot(primaryCatId, { arquivoCodigo: 'base_' + mod.id + '.ino' });
+      cvBase.hwConfig = JSON.parse(JSON.stringify(hwBase));
+      return {
+        key: 'base::' + mod.id,
+        nome: '⚙ Robô Base',
+        sub: 'Base padrão · ' + mod.nome + ' (pode salvar com nome depois)',
+        award: '',
+        kind: kindFromCat(primaryCatId),
+        source: 'base',
+        catId: primaryCatId,
+        codigo: cvBase.codigo,
+        hw: hwBase,
+        metaObj: {
+          id: 'base-' + mod.id,
+          cat: primaryCatId,
+          isBaseDraft: true,
+          modNome: mod.nome,
+          r: { nome: '⚙ Robô Base · ' + mod.nome, codigos: [cvBase] }
+        }
+      };
+    }
+
+    function createRobotFromBase(mod, customName) {
+      var primaryCatId = mod.cats[0] || 'segue-linha';
+      var cat = categorias.find(function (c) { return c.id === primaryCatId; });
+      if (!cat) return null;
+      var nome = (customName || '').trim();
+      if (!nome) return null;
+      var slug = nome.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'robo_novo';
+      var hwBase = Object.assign({ pinosMotor: null, driveCustomized: false, sensorsCustomized: false }, defaultHwForCategory(primaryCatId));
+      var cvBase = makeDefaultCodigoForRobot(primaryCatId, { arquivoCodigo: slug + '.ino' });
+      cvBase.hwConfig = JSON.parse(JSON.stringify(hwBase));
+      var novoRobo = {
+        nome: nome,
+        codigo: 'ROB-' + primaryCatId.slice(0, 3).toUpperCase() + '-' + String(cat.robos.length + 1).padStart(2, '0'),
+        peso: 'Base',
+        arquivoCodigo: slug + '.ino',
+        info: 'Criado a partir do Robô Base (' + mod.nome + ')',
+        codigos: [cvBase]
+      };
+      cat.robos.push(novoRobo);
+      saveData(categorias);
+      renderHub();
+      if (activeCatId === primaryCatId && document.getElementById('cat').classList.contains('ativa')) {
+        renderCat(primaryCatId);
+      }
+      return 'cat::' + primaryCatId + '::' + (cat.robos.length - 1) + '::0';
+    }
+
     function getRobotsForMod(modId) {
       var mod = SF_MODS.find(function (x) { return x.id === modId; }) || SF_MODS[0];
       var out = [];
@@ -4637,6 +4775,7 @@ match /robostorm/{allPaths=**} {
                 key: 'cat::' + cat.id + '::' + ri + '::' + vi,
                 nome: vi > 0 ? (rb.nome + ' (' + (cv.versao || ('V' + (vi + 1))) + ')') : rb.nome,
                 sub: vi > 0 ? ((cv.arquivo || cat.nome) + ' · ' + (rb.peso || cat.nome)) : (rb.peso ? (cat.nome + ' · ' + rb.peso) : cat.nome),
+                award: '',
                 kind: kindFromCat(cat.id),
                 source: 'cat',
                 catId: cat.id,
@@ -4656,6 +4795,7 @@ match /robostorm/{allPaths=**} {
             key: 'meta::' + m.id,
             nome: '⭐ ' + m.nome,
             sub: 'Meta · ' + m.autor,
+            award: formatMetaAward(m),
             kind: kindFromCat(m.cat),
             source: 'meta',
             catId: m.cat,
@@ -4665,6 +4805,7 @@ match /robostorm/{allPaths=**} {
           });
         });
       });
+      out.push(buildBaseRobotDraft(mod));
       return out;
     }
 
@@ -4683,7 +4824,8 @@ match /robostorm/{allPaths=**} {
       } else if (!keepPicks) {
         sfState.p2Key = list[1] ? list[1].key : null;
       }
-      sfState.pickSlot = sfState.p2Key ? 'p1' : 'p2';
+      sfState.pickSlot = 'p1';
+      if (novoBarEl) novoBarEl.hidden = true;
       renderSF();
     }
 
@@ -4717,18 +4859,23 @@ match /robostorm/{allPaths=**} {
         '<button type="button" class="sf-side p2' + (sfState.pickSlot === 'p2' ? ' picking' : '') + '" data-sf-slot="p2">' + p2Html + '</button>';
 
       rosterLblEl.textContent = 'Robôs disponíveis para ' + mod.nome + ' (' + list.length + ')';
-      slotHintEl.textContent = sfState.pickSlot === 'p1' ? 'Escolhendo P1 (clique no card ou alterne P1/P2 acima)' : 'Escolhendo P2 (clique no P2 atual para deixar solo)';
+      if (slotBtnsEl) {
+        slotBtnsEl.querySelectorAll('[data-sf-slot]').forEach(function (btn) {
+          btn.classList.toggle('on', btn.getAttribute('data-sf-slot') === sfState.pickSlot);
+        });
+      }
       rosterEl.innerHTML = list.map(function (r) {
         var is1 = r.key === sfState.p1Key;
         var is2 = r.key === sfState.p2Key;
-        var cls = is1 ? ' p1' : (is2 ? ' p2' : '');
+        var cls = (is1 ? ' p1' : (is2 ? ' p2' : '')) + (r.source === 'base' ? ' is-base' : '');
         var badge = is1 ? '<span class="sf-rbadge">P1</span>' : (is2 ? '<span class="sf-rbadge">P2</span>' : '');
         var col = is1 ? '#38BDF8' : (is2 ? '#FF5A1F' : '#94a3b8');
+        var awardHtml = (r.source === 'meta' && r.award) ? ('<small class="sf-award">' + escHtml(r.award) + '</small>') : '';
         return '<button type="button" class="sf-rcard' + cls + '" data-sf-robo="' + escHtml(r.key) + '">' + badge +
           sfRoboSvg(col, '#FF5A1F', r.kind, 42, 38) +
-          '<div><strong>' + escHtml(r.nome) + '</strong><small>' + escHtml(r.sub) + '</small></div>' +
+          '<div><strong>' + escHtml(r.nome) + '</strong>' + awardHtml + '</div>' +
         '</button>';
-      }).join('');
+      }).join('') + '<button type="button" class="sf-rcard is-novo" data-sf-novo="1"><strong>+ Novo</strong></button>';
 
       btnSim.disabled = !p1;
       btnOpt.disabled = !(p1 && p2);
@@ -4759,7 +4906,7 @@ match /robostorm/{allPaths=**} {
       dlgSF.close();
       if (!dlgCodigo.open) dlgCodigo.showModal();
 
-      if (p1.source === 'meta') {
+      if (p1.source === 'meta' || p1.source === 'base') {
         modalCodeState.meta = p1.metaObj;
         renderCodigoModal(0, 0, false);
       } else {
@@ -4807,14 +4954,51 @@ match /robostorm/{allPaths=**} {
       sfState.pickSlot = b.getAttribute('data-sf-slot');
       renderSF();
     });
+    if (slotBtnsEl) {
+      slotBtnsEl.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-sf-slot]');
+        if (!b) return;
+        sfState.pickSlot = b.getAttribute('data-sf-slot');
+        renderSF();
+      });
+    }
+    function submitNovoRobo() {
+      var mod = SF_MODS.find(function (x) { return x.id === sfState.modId; }) || SF_MODS[0];
+      var nome = novoNomeEl ? novoNomeEl.value.trim() : '';
+      if (!nome) { if (novoNomeEl) novoNomeEl.focus(); return; }
+      var newKey = createRobotFromBase(mod, nome);
+      if (!newKey) return;
+      if (sfState.pickSlot === 'p2') sfState.p2Key = newKey;
+      else sfState.p1Key = newKey;
+      if (novoBarEl) novoBarEl.hidden = true;
+      if (novoNomeEl) novoNomeEl.value = '';
+      renderSF();
+    }
+    if (novoCriarBtn) novoCriarBtn.addEventListener('click', submitNovoRobo);
+    if (novoCancelarBtn) novoCancelarBtn.addEventListener('click', function () {
+      if (novoBarEl) novoBarEl.hidden = true;
+    });
+    if (novoNomeEl) {
+      novoNomeEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); submitNovoRobo(); }
+        else if (e.key === 'Escape') { e.preventDefault(); if (novoBarEl) novoBarEl.hidden = true; }
+      });
+    }
     rosterEl.addEventListener('click', function (e) {
+      var btnNovo = e.target.closest('[data-sf-novo]');
+      if (btnNovo) {
+        if (novoBarEl) {
+          novoBarEl.hidden = false;
+          if (novoNomeEl) { novoNomeEl.value = ''; novoNomeEl.focus(); }
+        }
+        return;
+      }
       var b = e.target.closest('[data-sf-robo]');
       if (!b) return;
       var k = b.getAttribute('data-sf-robo');
       if (sfState.pickSlot === 'p1') {
         if (k === sfState.p2Key) sfState.p2Key = sfState.p1Key;
         sfState.p1Key = k;
-        sfState.pickSlot = 'p2';
       } else {
         if (k === sfState.p2Key) {
           sfState.p2Key = null;
