@@ -146,7 +146,7 @@
   // completo = true acrescenta a largada deslocada (usado na avaliação do código vindo do LLM).
   // env.aleatoria (pista aleatória ligada): os cenários viram pistas sorteadas — as mesmas para
   // todos os candidatos da geração, novas a cada geração. primeiroNaArena: o 1º é a pista da tela.
-  function episodiosPara(rc, completo, env, primeiroNaArena) {
+  function episodiosPara(rc, completo, env, primeiroNaArena, antiDecorar) {
     var temDesvio = Boolean(rc && ((rc.simBiasPct || 0) > 0 || (rc.simNoisePct || 0) > 0));
     if (env && env.aleatoria && global.RoboStormPista) {
       var sorteio = global.RoboStormPista.novaSemente;
@@ -168,8 +168,8 @@
     if (rc && ((rc.simBiasPct || 0) > 0 || (rc.simNoisePct || 0) > 0)) {
       eps.push({ nome: 'Desvio do motor para o outro lado', bias: -1, dx: 0, dy: 0, dth: 0, semente: 202 });
     }
-    if (completo) {
-      eps.push({ nome: 'Largada deslocada', bias: 1, dx: 6, dy: -5, dth: 0.06, semente: 303 });
+    if (completo || antiDecorar) {
+      eps.push({ nome: antiDecorar && !completo ? 'Largada perturbada (anti-memorização)' : 'Largada deslocada', bias: 1, dx: 6, dy: -5, dth: 0.06, semente: 303 });
     }
     return eps;
   }
@@ -4054,6 +4054,7 @@
       popSelect: document.getElementById('aiPopSelect'),
       mutSelect: document.getElementById('aiMutSelect'),
       speedSelect: document.getElementById('aiSpeedSelect'),
+      stopSelect: document.getElementById('aiStopSelect'),
       apiKeyInput: document.getElementById('aiApiKey'),
       apiClearBtn: document.getElementById('aiApiClear'),
       modelSelect: document.getElementById('aiModelSelect'),
@@ -4130,6 +4131,11 @@
       liveTickIdx: 0,
       infHorizonTicks: 2000,
       stagnantGens: 0,
+      stopMode: (ui.stopSelect && ui.stopSelect.value) || 'auto',
+      bestErrors: Infinity,
+      bestGen: 0,
+      perfectStreak: 0,
+      lastSigBestScore: -Infinity,
       duelActive: false,
       duelRafId: 0,
       duelLastTs: 0,
@@ -4421,7 +4427,11 @@
       renderOrcamento();
       if (ui.kpiGen) ui.kpiGen.textContent = NOME_VER[versaoEmFoco()];
       if (ui.kpiStatus) {
-        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? 'Otimizando (' + targetLabel() + ')' : (temOtimizado() ? state.bestOrigin : 'Aguardando'));
+        var stCfg = getStopConfig();
+        var liveTxt = (state.liveMode && stCfg.patience !== Infinity && state.stagnantGens > 0)
+          ? ('Otimizando (platô ' + state.stagnantGens + '/' + stCfg.patience + ')')
+          : ('Otimizando (' + targetLabel() + ')');
+        ui.kpiStatus.textContent = state.duelActive ? 'Competindo' : (state.liveMode ? liveTxt : (temOtimizado() ? state.bestOrigin : 'Aguardando'));
       }
       renderVersoes();
       if (ui.kpiDuel) {
@@ -4469,6 +4479,9 @@
       }
       if (ui.speedSelect && ui.speedSelect.value !== state.liveSpeedMode) {
         ui.speedSelect.value = state.liveSpeedMode;
+      }
+      if (ui.stopSelect && ui.stopSelect.value !== state.stopMode) {
+        ui.stopSelect.value = state.stopMode;
       }
       if (ui.modeBadge) {
         var frMode = getFreedom();
@@ -4626,8 +4639,28 @@
       return '<div style="margin-top:4px;color:#FBBF24">⚠ Sem avanço há ' + n + ' gerações ' + dica + '</div>';
     }
 
+    var STOP_PRESETS = {
+      auto:     { label: 'Auto',     minGens: 15,       patience: 12,       perfectGens: 5,        maxGens: 60,       minGainPct: 0.01,  minGainPts: 15 },
+      rapida:   { label: 'Rápida',   minGens: 10,       patience: 8,        perfectGens: 3,        maxGens: 30,       minGainPct: 0.01,  minGainPts: 15 },
+      profunda: { label: 'Profunda', minGens: 25,       patience: 20,       perfectGens: 6,        maxGens: 120,      minGainPct: 0.008, minGainPts: 10 },
+      infinito: { label: '∞ Manual', minGens: Infinity, patience: Infinity, perfectGens: Infinity, maxGens: Infinity, minGainPct: 0,     minGainPts: 0 }
+    };
+    function getStopConfig() {
+      return STOP_PRESETS[state.stopMode] || STOP_PRESETS.auto;
+    }
+    function totalErrosAg(ag) {
+      if (!ag) return Infinity;
+      return (ag.errBorda || 0) + (ag.errLinha || 0) + (ag.errColisao || 0) + (ag.errTravado || 0) + (ag.errCodigo || 0);
+    }
+
     function superouCampeao(bestAg, eliteAg, bestScore, aleatoria) {
       if (state.generation === 1) return true;
+      // Trava anti-descarte: se removeu sensor, nao promove com perda de conclusao, mais erros ou ganho irrisorio (memorizacao).
+      if (state.bestSensors && bestAg && Array.isArray(bestAg.sensors) && bestAg.sensors.length < state.bestSensors.length) {
+        if (state.completed && !bestAg.completed) return false;
+        if (Number.isFinite(state.bestErrors) && totalErrosAg(bestAg) > state.bestErrors) return false;
+        if (bestScore < state.bestScore + Math.max(15, Math.abs(state.bestScore) * 0.015)) return false;
+      }
       if (aleatoria && eliteAg) return bestAg !== eliteAg && bestAg.score > eliteAg.score;
       return bestScore > state.bestScore;
     }
@@ -4976,7 +5009,7 @@
         // Pista aleatória: cada geração corre numa pista nova, visível na arena.
         if (sim.isPistaAleatoria && sim.isPistaAleatoria() && sim.novaPista) sim.novaPista();
         env = buildEnv();
-        liveEps = episodiosPara(env.rewardCfg, false, env, true);
+        liveEps = episodiosPara(env.rewardCfg, false, env, true, Boolean(getFreedomTreino().addSensors));
         hwStats = hwParaTreino(); // na linhagem do Aprimorado: sensores/rodas da IA
         popCount = Number(ui.popSelect ? ui.popSelect.value : 24) || 24;
         mutRate = Number(ui.mutSelect ? ui.mutSelect.value : 0.28) || 0.28;
@@ -5122,8 +5155,18 @@
             state.bestScore = Math.round(eliteLive.score); // campeão reavaliado nas pistas desta geração
           }
           if (superouCampeao(bestAg, eliteLive, Math.round(bestAg.score), aleatLive)) {
+            var prevCompleted = Boolean(state.completed);
+            var stopCfgNow = getStopConfig();
             state.bestScore = Math.round(bestAg.score);
-            state.stagnantGens = 0;
+            state.bestErrors = totalErrosAg(bestAg);
+            state.bestGen = state.generation;
+            var minDelta = Math.max(stopCfgNow.minGainPts, Math.abs(Number.isFinite(state.lastSigBestScore) ? state.lastSigBestScore : 0) * stopCfgNow.minGainPct);
+            if (!Number.isFinite(state.lastSigBestScore) || state.bestScore >= state.lastSigBestScore + minDelta || (!prevCompleted && bestAg.completed)) {
+              state.stagnantGens = 0;
+              state.lastSigBestScore = state.bestScore;
+            } else {
+              state.stagnantGens++;
+            }
             state.eliteVec = bestAg.vec;
             state.maxWpReached = bestAg.maxWpReached || 0;
             state.wpTotal = wpsNow.length;
@@ -5162,6 +5205,9 @@
           } else {
             state.stagnantGens++;
           }
+          if (!env.infinito && state.completed && state.bestErrors === 0) state.perfectStreak++;
+          else state.perfectStreak = 0;
+
           state.history.push({ gen: state.generation, base: state.baseScore, best: state.bestScore });
           state.generation++;
           state.trainedGens++;
@@ -5171,6 +5217,26 @@
             ? (' · ' + (state.completed ? '✓ PROVA COMPLETA!' : ('CP ' + state.maxWpReached + '/' + state.wpTotal)))
             : '';
           var liveStagWarn = state.stagnantGens >= 3 ? avisoEstagnacao(isHybridGen) : '';
+
+          var stopCfg = getStopConfig();
+          var autoStopReason = '';
+          if (state.liveRunKind === 'live' && stopCfg.maxGens !== Infinity) {
+            if (state.perfectStreak >= stopCfg.perfectGens) {
+              autoStopReason = '🏆 Meta atingida: prova completa com 0 erros (estável por ' + stopCfg.perfectGens + ' gerações · Gen ' + state.bestGen + ')';
+            } else if (state.trainedGens >= stopCfg.minGens && state.stagnantGens >= stopCfg.patience) {
+              autoStopReason = '✓ Convergiu: platô de ' + state.stagnantGens + ' gerações (melhor código na Gen ' + (state.bestGen || state.generation - 1) + ')';
+            } else if (state.trainedGens >= stopCfg.maxGens) {
+              autoStopReason = '⏱ Limite de ' + stopCfg.maxGens + ' gerações atingido (melhor código na Gen ' + (state.bestGen || state.generation - 1) + ')';
+            }
+          }
+
+          if (autoStopReason) {
+            stopLiveSwarm();
+            applyBestCodeToTargetRobot(true);
+            state.diagText = '<b style="color:#34D399">' + autoStopReason + ' (' + env.preset + ') → ' + targetLabel() + ':</b> Manual ' + state.baseScore + ' pts · Otimizado ' + state.bestScore + ' pts' + cpSummary + '.' + buildParamDiffHtml();
+            renderUI();
+            return;
+          }
 
           if (state.liveGensLeft <= 0) {
             stopLiveSwarm();
@@ -6318,6 +6384,10 @@
       var src = codigoDaVersao(v);
       state.generation = 1;
       state.stagnantGens = 0;
+      state.bestErrors = Infinity;
+      state.bestGen = 0;
+      state.perfectStreak = 0;
+      state.lastSigBestScore = -Infinity;
       state.infHorizonTicks = 2000;
       state.bestScore = 0;
       state.bestGenome = null;
@@ -6356,7 +6426,7 @@
     }
 
     // IA cria, otimização fecha: o código aceito da IA passa por N gerações só de números.
-    var CAMPOS_LINHAGEM = ['generation', 'stagnantGens', 'infHorizonTicks', 'bestScore', 'bestGenome', 'elitePool', 'completed',
+    var CAMPOS_LINHAGEM = ['generation', 'stagnantGens', 'bestErrors', 'bestGen', 'perfectStreak', 'lastSigBestScore', 'infHorizonTicks', 'bestScore', 'bestGenome', 'elitePool', 'completed',
       'maxWpReached', 'wpTotal', 'bestSensors', 'bestDriveId', 'apiAddedSensors', 'championHw', 'evolveCode', 'params',
       'eliteVec', 'bestAiCode', 'trainFrom', 'trainedGens', 'bestOrigin', 'diagText', 'otimHw'];
     async function polirAprimorado(gens, onGen, cancelado) {
@@ -6868,6 +6938,10 @@
       stopLiveSwarm();
       state.generation = 1;
       state.stagnantGens = 0;
+      state.bestErrors = Infinity;
+      state.bestGen = 0;
+      state.perfectStreak = 0;
+      state.lastSigBestScore = -Infinity;
       state.infHorizonTicks = 2000;
       state.baseScore = 0;
       state.bestScore = 0;
@@ -7003,6 +7077,10 @@
     });
     if (ui.speedSelect) ui.speedSelect.addEventListener('change', function () {
       applyLiveSpeed(this.value);
+    });
+    if (ui.stopSelect) ui.stopSelect.addEventListener('change', function () {
+      state.stopMode = STOP_PRESETS[this.value] ? this.value : 'auto';
+      renderUI();
     });
     if (ui.btnReset) ui.btnReset.addEventListener('click', resetTraining);
     if (ui.btnGemini) ui.btnGemini.addEventListener('click', function () { if (!state.cicloAtivo) runGeminiImprovement(); });
