@@ -266,6 +266,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sf-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none}
 .sf-vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 30%,rgba(4,9,17,.88) 100%)}
 .sf-topbar,.sf-vstrip,.sf-hero,.sf-dock{position:relative;z-index:2}
+.sf-topbar,.sf-vstrip,.sf-dock{flex-shrink:0}
 .sf-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 10px;background:rgba(9,17,30,.82);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(8px)}
 .sf-top-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sf-top-lbl{font:800 10px var(--mono);color:#94a3b8;letter-spacing:.9px;text-transform:uppercase}
@@ -290,7 +291,7 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,1
 .sf-side.p2.picking{border-color:rgba(255,90,31,.52);background:rgba(9,17,30,.36)}
 .sf-tag{font:800 10.5px var(--mono);letter-spacing:1.2px;padding:3px 9px;background:#38BDF8;color:#05101d;text-transform:uppercase}
 .sf-side.p2 .sf-tag{background:#FF5A1F;color:#fff}
-.sf-stage{width:180px;height:136px;display:flex;align-items:center;justify-content:center;position:relative}
+.sf-stage{width:176px;height:126px;display:flex;align-items:center;justify-content:center;position:relative}
 .sf-glow{position:absolute;bottom:10px;width:150px;height:24px;border-radius:50%;filter:blur(12px);background:rgba(56,189,248,.45)}
 .sf-side.p2 .sf-glow{background:rgba(255,90,31,.48)}
 .sf-name{font:900 21px var(--disp);color:#fff;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.85)}
@@ -4594,27 +4595,36 @@ match /robostorm/{allPaths=**} {
         id: 'resgate', nome: 'Resgate OBR', cls: 'cyan',
         cats: ['resgate', 'segue-linha'],
         versoes: [
-          { id: 'rg-fixa', nome: 'Arena OBR', preset: 'resgate', modo: 'fixa' },
-          { id: 'rg-rand', nome: '🎲 Aleatória', preset: 'resgate', modo: 'aleatoria' },
-          { id: 'rg-inf', nome: '∞ Infinita', preset: 'resgate', modo: 'infinita' }
+          { id: 'rg-fixa', nome: 'Regional OBR', preset: 'resgate', modo: 'fixa', extras: {} },
+          { id: 'rg-verde', nome: 'Interseções Verdes', preset: 'resgate', modo: 'fixa', extras: { verde: true, cruzamento: true, prioridade: 'verde' } },
+          { id: 'rg-rampa', nome: 'Rampa & Sombra', preset: 'resgate', modo: 'fixa', extras: { rampa: true, sombra: true, falha: true, prioridade: 'rampa' } },
+          { id: 'rg-gargalo', nome: 'Desvio & Gargalo', preset: 'resgate', modo: 'fixa', extras: { obst: true, gargalo: true, prioridade: 'obst' } },
+          { id: 'rg-rand', nome: '🎲 Circuito Aleatório', preset: 'resgate', modo: 'aleatoria', extras: { verde: true, obst: true } },
+          { id: 'rg-inf', nome: '∞ Maratona OBR', preset: 'resgate', modo: 'infinita', extras: {} }
         ]
       },
       {
         id: 'labirinto', nome: 'Labirinto', cls: '',
         cats: ['resgate', 'futebol', 'segue-linha'],
         versoes: [
-          { id: 'lb-fixa', nome: 'Paredes Fixas', preset: 'labirinto', modo: 'fixa' },
-          { id: 'lb-rand', nome: '🎲 Aleatória', preset: 'labirinto', modo: 'aleatoria' },
-          { id: 'lb-inf', nome: '∞ Infinita', preset: 'labirinto', modo: 'infinita' }
+          { id: 'lb-fixa', nome: 'Micromouse Clássico', preset: 'labirinto', modo: 'fixa', extras: {} },
+          { id: 'lb-beco', nome: 'Becos Falsos', preset: 'labirinto', modo: 'fixa', extras: { beco: true, labirinto: true, prioridade: 'beco' } },
+          { id: 'lb-gargalo', nome: 'Corredor Gargalo', preset: 'labirinto', modo: 'fixa', extras: { gargalo: true, obst: true, prioridade: 'gargalo' } },
+          { id: 'lb-rampa', nome: 'Piso Instável', preset: 'labirinto', modo: 'fixa', extras: { rampa: true, labirinto: true, prioridade: 'rampa' } },
+          { id: 'lb-rand', nome: '🎲 Labirinto Aleatório', preset: 'labirinto', modo: 'aleatoria', extras: { beco: true } },
+          { id: 'lb-inf', nome: '∞ Labirinto Infinito', preset: 'labirinto', modo: 'infinita', extras: {} }
         ]
       },
       {
         id: 'slalom', nome: 'Slalom', cls: 'cyan',
         cats: ['segue-linha', 'futebol', 'resgate'],
         versoes: [
-          { id: 'slm-fixa', nome: 'Cones Fixos', preset: 'slalom', modo: 'fixa' },
-          { id: 'slm-rand', nome: '🎲 Aleatória', preset: 'slalom', modo: 'aleatoria' },
-          { id: 'slm-inf', nome: '∞ Infinita', preset: 'slalom', modo: 'infinita' }
+          { id: 'slm-fixa', nome: 'Cones Clássico', preset: 'slalom', modo: 'fixa', extras: {} },
+          { id: 'slm-chicane', nome: 'Chicane Apertada', preset: 'slalom', modo: 'fixa', extras: { gargalo: true, obst: true, prioridade: 'gargalo' } },
+          { id: 'slm-lab', nome: 'Slalom c/ Paredes', preset: 'slalom', modo: 'fixa', extras: { labirinto: true, obst: true, prioridade: 'labirinto' } },
+          { id: 'slm-rampa', nome: 'Pista Escorregadia', preset: 'slalom', modo: 'fixa', extras: { rampa: true, obst: true, prioridade: 'rampa' } },
+          { id: 'slm-rand', nome: '🎲 Slalom Aleatório', preset: 'slalom', modo: 'aleatoria', extras: { obst: true } },
+          { id: 'slm-inf', nome: '∞ Slalom Infinito', preset: 'slalom', modo: 'infinita', extras: {} }
         ]
       }
     ];
@@ -4643,13 +4653,35 @@ match /robostorm/{allPaths=**} {
           '<polygon points="1100,0 1020,380 760,380" fill="rgba(255,255,255,0.04)"/>' +
         '</svg>';
       }
-      if (modId === 'labirinto' || modId === 'slalom') {
+      if (modId === 'resgate') {
         return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
-          '<defs><radialGradient id="sfSpotM" cx="50%" cy="24%" r="66%"><stop offset="0%" stop-color="#a855f7" stop-opacity="0.24"/><stop offset="55%" stop-color="#110e24" stop-opacity="0.76"/><stop offset="100%" stop-color="#05060f" stop-opacity="1"/></radialGradient></defs>' +
+          '<defs><radialGradient id="sfSpotR" cx="50%" cy="24%" r="66%"><stop offset="0%" stop-color="#14b8a6" stop-opacity="0.24"/><stop offset="55%" stop-color="#0a1e24" stop-opacity="0.74"/><stop offset="100%" stop-color="#040b10" stop-opacity="1"/></radialGradient></defs>' +
+          '<rect width="1280" height="720" fill="url(#sfSpotR)"/>' +
+          '<polygon points="40,720 330,360 950,360 1240,720" fill="rgba(226,232,240,0.08)" stroke="rgba(20,184,166,0.28)" stroke-width="2"/>' +
+          '<polyline points="260,720 440,515 800,515 880,360" fill="none" stroke="rgba(15,23,42,0.85)" stroke-width="22"/>' +
+          '<rect x="415" y="485" width="38" height="24" fill="rgba(16,185,129,0.45)"/>' +
+          '<polygon points="840,545 1010,545 1075,650 885,650" fill="rgba(148,163,184,0.16)" stroke="rgba(148,163,184,0.38)" stroke-width="2"/>' +
+        '</svg>';
+      }
+      if (modId === 'labirinto') {
+        return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
+          '<defs><radialGradient id="sfSpotM" cx="50%" cy="24%" r="66%"><stop offset="0%" stop-color="#a855f7" stop-opacity="0.24"/><stop offset="55%" stop-color="#110e24" stop-opacity="0.78"/><stop offset="100%" stop-color="#05060f" stop-opacity="1"/></radialGradient></defs>' +
           '<rect width="1280" height="720" fill="url(#sfSpotM)"/>' +
           '<polygon points="0,720 320,360 960,360 1280,720" fill="rgba(15,23,42,0.72)"/>' +
-          '<polygon points="360,540 440,390 465,390 390,540" fill="rgba(148,163,184,0.24)" stroke="rgba(168,85,247,0.4)" stroke-width="1.5"/>' +
-          '<polygon points="820,580 770,410 795,410 855,580" fill="rgba(148,163,184,0.24)" stroke="rgba(168,85,247,0.4)" stroke-width="1.5"/>' +
+          '<polygon points="340,560 435,385 462,385 375,560" fill="rgba(148,163,184,0.26)" stroke="rgba(168,85,247,0.45)" stroke-width="1.5"/>' +
+          '<polygon points="865,585 785,395 812,395 902,585" fill="rgba(148,163,184,0.26)" stroke="rgba(168,85,247,0.45)" stroke-width="1.5"/>' +
+          '<path d="M510,505 A150,45 0 0,1 770,505" fill="none" stroke="rgba(56,189,248,0.28)" stroke-width="2" stroke-dasharray="6 6"/>' +
+        '</svg>';
+      }
+      if (modId === 'slalom') {
+        return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
+          '<defs><radialGradient id="sfSpotSl" cx="50%" cy="24%" r="66%"><stop offset="0%" stop-color="#f97316" stop-opacity="0.22"/><stop offset="55%" stop-color="#0f172a" stop-opacity="0.78"/><stop offset="100%" stop-color="#040812" stop-opacity="1"/></radialGradient></defs>' +
+          '<rect width="1280" height="720" fill="url(#sfSpotSl)"/>' +
+          '<polygon points="0,720 340,360 940,360 1280,720" fill="rgba(15,23,42,0.68)"/>' +
+          '<path d="M230,720 Q470,580 560,520 T740,420 T830,360" fill="none" stroke="rgba(56,189,248,0.32)" stroke-width="10" stroke-dasharray="18 14"/>' +
+          '<circle cx="490" cy="560" r="14" fill="rgba(255,90,31,0.58)" stroke="#fff" stroke-width="2"/>' +
+          '<circle cx="640" cy="485" r="11" fill="rgba(255,90,31,0.58)" stroke="#fff" stroke-width="2"/>' +
+          '<circle cx="755" cy="425" r="9" fill="rgba(255,90,31,0.58)" stroke="#fff" stroke-width="2"/>' +
         '</svg>';
       }
       return '<svg width="100%" height="100%" viewBox="0 0 1280 720" preserveAspectRatio="none">' +
@@ -4869,16 +4901,58 @@ match /robostorm/{allPaths=**} {
           : '<circle cx="34" cy="26" r="3.8" fill="#38BDF8"/><circle cx="86" cy="26" r="3.8" fill="' + (verId === 'ft-pro' ? '#EF4444' : '#FF5A1F') + '"/>';
         return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#064e3b"/><rect x="8" y="6" width="104" height="40" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.4"/><line x1="60" y1="6" x2="60" y2="46" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><circle cx="60" cy="26" r="8" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><rect x="4" y="17" width="4" height="18" fill="none" stroke="#fff" stroke-width="1.2"/><rect x="112" y="17" width="4" height="18" fill="none" stroke="#fff" stroke-width="1.2"/>' + players + '<circle cx="60" cy="26" r="2.5" fill="#FACC15"/></svg>';
       }
-      if (verId.indexOf('rg-') === 0) {
-        var rgTag = verId === 'rg-inf' ? '∞' : (verId === 'rg-rand' ? '?' : '');
-        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><polyline points="12,38 38,38 38,14 78,14 78,36" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="29" y="34" width="6" height="6" fill="#10B981"/><rect x="52" y="9" width="10" height="10" fill="#FF5A1F"/><rect x="86" y="18" width="24" height="24" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/><circle cx="98" cy="30" r="3.5" fill="#475569"/>' + (rgTag ? '<rect x="4" y="4" width="16" height="12" fill="#0f172a"/><text x="12" y="13" fill="#38BDF8" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">' + rgTag + '</text>' : '') + '</svg>';
+      if (verId === 'rg-fixa') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><polyline points="12,38 38,38 38,14 78,14 78,36" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="52" y="9" width="10" height="10" fill="#FF5A1F"/><rect x="86" y="18" width="24" height="24" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/><circle cx="98" cy="30" r="3.5" fill="#475569"/></svg>';
       }
-      if (verId.indexOf('lb-') === 0) {
-        var lbTag = verId === 'lb-inf' ? '∞' : (verId === 'lb-rand' ? '?' : '');
-        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><path d="M30,6 V30 M56,22 V46 M82,6 V28 M82,28 H100 M30,30 H44" fill="none" stroke="#cbd5e1" stroke-width="2"/><circle cx="16" cy="18" r="3.5" fill="#38BDF8"/><circle cx="102" cy="36" r="3.5" fill="#FF5A1F"/>' + (lbTag ? '<rect x="96" y="6" width="18" height="12" fill="#0f172a"/><text x="105" y="15" fill="#A855F7" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">' + lbTag + '</text>' : '') + '</svg>';
+      if (verId === 'rg-verde') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M12,26 H108 M44,8 V44 M80,8 V44" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="35" y="29" width="7" height="7" fill="#10B981"/><rect x="71" y="16" width="7" height="7" fill="#10B981"/><rect x="82" y="29" width="7" height="7" fill="#10B981"/></svg>';
       }
-      var slmTag = verId === 'slm-inf' ? '∞' : (verId === 'slm-rand' ? '?' : '');
-      return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><path d="M10,36 Q28,10 46,36 T82,36 T112,20" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/><circle cx="28" cy="26" r="4" fill="#FF5A1F"/><circle cx="60" cy="26" r="4" fill="#FF5A1F"/><circle cx="92" cy="26" r="4" fill="#FF5A1F"/>' + (slmTag ? '<rect x="4" y="4" width="16" height="12" fill="#0f172a"/><text x="12" y="13" fill="#FF5A1F" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">' + slmTag + '</text>' : '') + '</svg>';
+      if (verId === 'rg-rampa') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><ellipse cx="48" cy="26" rx="14" ry="12" fill="rgba(100,116,139,0.35)"/><polygon points="74,14 88,14 82,38 68,38" fill="rgba(245,158,11,0.45)"/><path d="M10,26 H54 M66,26 H110" fill="none" stroke="#0f172a" stroke-width="3"/><polyline points="75,21 81,26 75,31" fill="none" stroke="#b45309" stroke-width="2"/></svg>';
+      }
+      if (verId === 'rg-gargalo') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M10,28 H34 C40,14 54,14 60,28 H110" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="42" y="24" width="10" height="10" fill="#FF5A1F"/><polygon points="72,8 96,18 96,21 72,15" fill="#475569"/><polygon points="72,44 96,34 96,31 72,37" fill="#475569"/></svg>';
+      }
+      if (verId === 'rg-rand') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M10,36 L34,36 L34,16 C48,16 54,34 68,34 L84,16 L108,16" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="25" y="27" width="6" height="6" fill="#10B981"/><rect x="96" y="4" width="18" height="13" fill="#0f172a"/><text x="105" y="13.5" fill="#38BDF8" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">?</text></svg>';
+      }
+      if (verId === 'rg-inf') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M8,36 H30 V16 H56 V36 H84 C94,36 96,18 112,20" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="21" y="28" width="6" height="6" fill="#10B981"/><rect x="48" y="11" width="9" height="9" fill="#FF5A1F"/><path d="M107,15 L115,20 L107,26" fill="none" stroke="#FF5A1F" stroke-width="2"/><rect x="4" y="4" width="18" height="13" fill="#0f172a"/><text x="13" y="13.5" fill="#FF5A1F" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">∞</text></svg>';
+      }
+      if (verId === 'lb-fixa') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><path d="M30,6 V30 M56,22 V46 M82,6 V28 M82,28 H100 M30,30 H44" fill="none" stroke="#cbd5e1" stroke-width="2"/><circle cx="16" cy="18" r="3.5" fill="#38BDF8"/><circle cx="102" cy="36" r="3.5" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'lb-beco') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><path d="M32,6 V24 H52 M52,24 V38 M76,46 V20 H96" fill="none" stroke="#cbd5e1" stroke-width="2"/><text x="42" y="34" fill="#EF4444" font-size="10" font-weight="bold" font-family="monospace">×</text><path d="M14,34 H26 V16 H68 V34 H104" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-dasharray="3 2"/></svg>';
+      }
+      if (verId === 'lb-gargalo') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><polygon points="36,6 64,20 90,6" fill="#334155" stroke="#cbd5e1" stroke-width="1.6"/><polygon points="36,46 64,32 90,46" fill="#334155" stroke="#cbd5e1" stroke-width="1.6"/><rect x="86" y="21" width="9" height="10" fill="#FF5A1F"/><line x1="14" y1="26" x2="108" y2="26" stroke="#38BDF8" stroke-width="1.6" stroke-dasharray="3 2"/></svg>';
+      }
+      if (verId === 'lb-rampa') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><polygon points="40,12 64,12 56,40 32,40" fill="rgba(245,158,11,0.35)"/><polyline points="42,20 49,26 42,32" fill="none" stroke="#FBBF24" stroke-width="2"/><path d="M26,6 V22 M84,26 V46" fill="none" stroke="#cbd5e1" stroke-width="2"/><circle cx="16" cy="28" r="3.4" fill="#38BDF8"/><circle cx="102" cy="18" r="3.4" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'lb-rand') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><path d="M28,16 V46 M54,6 V28 H72 M90,18 V36" fill="none" stroke="#cbd5e1" stroke-width="2"/><circle cx="16" cy="36" r="3.4" fill="#38BDF8"/><rect x="96" y="6" width="18" height="12" fill="#0f172a"/><text x="105" y="15" fill="#A855F7" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">?</text></svg>';
+      }
+      if (verId === 'lb-inf') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><line x1="6" y1="8" x2="114" y2="8" stroke="#94a3b8" stroke-width="2"/><line x1="6" y1="44" x2="114" y2="44" stroke="#94a3b8" stroke-width="2"/><path d="M28,8 V28 M54,24 V44 M80,8 V30 M14,34 L108,20" fill="none" stroke="#cbd5e1" stroke-width="2"/><path d="M14,34 H42 V16 H68 V36 H108" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-dasharray="3 2"/><rect x="4" y="4" width="18" height="12" fill="#0f172a"/><text x="13" y="13" fill="#A855F7" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">∞</text></svg>';
+      }
+      if (verId === 'slm-fixa') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><path d="M10,36 Q28,10 46,36 T82,36 T112,20" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/><circle cx="28" cy="26" r="4" fill="#FF5A1F"/><circle cx="60" cy="26" r="4" fill="#FF5A1F"/><circle cx="92" cy="26" r="4" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'slm-chicane') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><line x1="6" y1="8" x2="114" y2="8" stroke="#64748b" stroke-width="2"/><line x1="6" y1="44" x2="114" y2="44" stroke="#64748b" stroke-width="2"/><path d="M10,26 C24,10 34,42 48,14 C62,42 74,10 88,38 C98,24 106,24 114,26" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="3 2"/><circle cx="26" cy="22" r="3.5" fill="#FF5A1F"/><circle cx="44" cy="30" r="3.5" fill="#FF5A1F"/><circle cx="62" cy="20" r="3.5" fill="#FF5A1F"/><circle cx="80" cy="30" r="3.5" fill="#FF5A1F"/><circle cx="98" cy="22" r="3.5" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'slm-lab') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><path d="M36,6 V28 M68,24 V46 M96,6 V26" fill="none" stroke="#cbd5e1" stroke-width="2.2"/><path d="M10,36 C22,36 26,12 46,16 C60,18 62,38 80,34 C94,30 100,18 112,24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 2"/><circle cx="24" cy="24" r="3.8" fill="#FF5A1F"/><circle cx="54" cy="26" r="3.8" fill="#FF5A1F"/><circle cx="84" cy="18" r="3.8" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'slm-rampa') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><polygon points="44,10 68,10 60,42 36,42" fill="rgba(245,158,11,0.34)"/><polyline points="47,20 54,26 47,32" fill="none" stroke="#FBBF24" stroke-width="2"/><path d="M10,34 Q30,12 52,32 T92,28 L112,24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/><circle cx="30" cy="26" r="4" fill="#FF5A1F"/><circle cx="82" cy="26" r="4" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'slm-rand') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><path d="M10,32 Q36,12 58,34 T108,22" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/><circle cx="34" cy="18" r="4" fill="#FF5A1F"/><circle cx="62" cy="34" r="4" fill="#FF5A1F"/><circle cx="88" cy="18" r="4" fill="#FF5A1F"/><rect x="96" y="4" width="18" height="12" fill="#0f172a"/><text x="105" y="13" fill="#38BDF8" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">?</text></svg>';
+      }
+      return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><path d="M8,36 Q28,12 46,34 T84,32 T112,20" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/><path d="M106,15 L114,20 L106,25" fill="none" stroke="#FF5A1F" stroke-width="2"/><circle cx="28" cy="26" r="4" fill="#FF5A1F"/><circle cx="62" cy="26" r="4" fill="#FF5A1F"/><circle cx="94" cy="26" r="4" fill="#FF5A1F"/><rect x="4" y="4" width="16" height="12" fill="#0f172a"/><text x="12" y="13" fill="#FF5A1F" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">∞</text></svg>';
     }
 
     function renderSF() {
@@ -4902,10 +4976,10 @@ match /robostorm/{allPaths=**} {
       }).join('');
 
       var p1Html = p1
-        ? '<span class="sf-tag">P1 · Principal</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#38BDF8', '#FF5A1F', p1.kind, 142, 130) + '</div><div class="sf-name">' + escHtml(p1.nome) + '</div><div class="sf-sub">' + escHtml(p1.sub) + '</div>'
+        ? '<span class="sf-tag">P1 · Principal</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#38BDF8', '#FF5A1F', p1.kind, 134, 122) + '</div><div class="sf-name">' + escHtml(p1.nome) + '</div><div class="sf-sub">' + escHtml(p1.sub) + '</div>'
         : '<span class="sf-tag">P1 · Vazio</span><div class="sf-name">Selecione P1</div>';
       var p2Html = p2
-        ? '<span class="sf-tag">P2 · Desafiante</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#FF5A1F', '#38BDF8', p2.kind, 142, 130) + '</div><div class="sf-name">' + escHtml(p2.nome) + '</div><div class="sf-sub">' + escHtml(p2.sub) + '</div>'
+        ? '<span class="sf-tag">P2 · Desafiante</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#FF5A1F', '#38BDF8', p2.kind, 134, 122) + '</div><div class="sf-name">' + escHtml(p2.nome) + '</div><div class="sf-sub">' + escHtml(p2.sub) + '</div>'
         : '<span class="sf-tag" style="background:rgba(255,90,31,.25);color:#FDBA74">P2 · Modo Solo</span><div class="sf-stage"><div class="sf-glow" style="opacity:.25"></div><span style="font:700 12px var(--mono);color:#94a3b8;text-align:center">Clique num 2º robô<br>para duelo P1 × P2</span></div><div class="sf-name" style="opacity:.45">Sem P2</div><div class="sf-sub">Opcional p/ otimizar duelo</div>';
 
       heroEl.innerHTML =
@@ -4978,6 +5052,9 @@ match /robostorm/{allPaths=**} {
         }
         if (simInstance.setModoPista && ver.modo) {
           simInstance.setModoPista(ver.modo);
+        }
+        if (simInstance.setInfExtras) {
+          simInstance.setInfExtras(ver.extras || {});
         }
         if (ver.jogoCfg && simInstance.setJogoConfig) {
           simInstance.setJogoConfig(ver.jogoCfg);
