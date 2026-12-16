@@ -260,31 +260,37 @@ dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(8,16,28,.65)}
 .modal.modal-cod{width:min(1480px,97vw);height:min(96vh,860px);max-height:96vh;overflow:hidden}
 .modal.modal-cod[open]{display:flex;flex-direction:column}
-.modal.modal-seletor{width:min(1160px,96vw);height:min(660px,90vh);max-height:92vh;padding:0;overflow:hidden;background:#060d18;color:#eef4fc;border:1px solid var(--linha);border-top:2px solid var(--rs-accent);border-radius:0}
+.modal.modal-seletor{width:min(1160px,96vw);height:min(690px,92vh);max-height:94vh;padding:0;overflow:hidden;background:#060d18;color:#eef4fc;border:1px solid var(--linha);border-top:2px solid var(--rs-accent);border-radius:0}
 .modal.modal-seletor[open]{display:flex;flex-direction:column}
-.sf-screen{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px 20px;gap:10px;overflow:hidden}
+.sf-screen{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;padding:10px 18px;gap:8px;overflow:hidden}
 .sf-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none}
 .sf-vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 30%,rgba(4,9,17,.88) 100%)}
-.sf-topbar,.sf-hero,.sf-dock{position:relative;z-index:2}
-.sf-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:7px 10px;background:rgba(9,17,30,.78);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(8px)}
-.sf-mods,.sf-vers{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.sf-topbar,.sf-vstrip,.sf-hero,.sf-dock{position:relative;z-index:2}
+.sf-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 10px;background:rgba(9,17,30,.82);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(8px)}
+.sf-top-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sf-top-lbl{font:800 10px var(--mono);color:#94a3b8;letter-spacing:.9px;text-transform:uppercase}
+.sf-mods{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .sf-mbtn{height:28px;padding:0 11px;background:transparent;border:1px solid transparent;color:#94a3b8;font:800 11px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
 .sf-mbtn:hover{color:#fff;border-color:rgba(148,163,184,.3)}
 .sf-mbtn.on{background:#FF5A1F;color:#fff}
 .sf-mbtn.on.cyan{background:#0EA5E9;color:#05101d}
 .sf-mbtn.on.green{background:#10B981;color:#051812}
-.sf-vbtn{height:26px;padding:0 9px;background:rgba(7,14,26,.78);border:1px solid rgba(148,163,184,.22);color:#cbd5e1;font:700 10.5px var(--mono);cursor:pointer;white-space:nowrap;border-radius:0}
-.sf-vbtn:hover{border-color:#94a3b8;color:#fff}
-.sf-vbtn.on{border-color:#FF5A1F;color:#fff;background:rgba(255,90,31,.24)}
+.sf-vstrip{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:6px 10px;background:rgba(9,17,30,.78);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(8px);scrollbar-width:thin}
+.sf-vcard{flex:0 0 132px;display:flex;flex-direction:column;gap:4px;padding:5px;background:rgba(6,13,24,.92);border:1px solid #1e293b;color:#cbd5e1;cursor:pointer;text-align:left;border-radius:0;transition:border-color .15s,background .15s}
+.sf-vcard:hover{border-color:#64748b;color:#fff}
+.sf-vcard.on{border:2px solid #FF5A1F;background:rgba(255,90,31,.16);color:#fff}
+.sf-vthumb{width:100%;height:48px;background:#070f1d;border:1px solid rgba(148,163,184,.2);overflow:hidden;display:block}
+.sf-vthumb svg{width:100%;height:100%;display:block}
+.sf-vtitle{display:block;font:800 10.5px var(--mono);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sf-close{width:28px;height:28px;background:rgba(7,14,26,.85);border:1px solid rgba(148,163,184,.25);color:#cbd5e1;font:700 13px var(--mono);cursor:pointer;border-radius:0;flex-shrink:0}
 .sf-close:hover{border-color:#FF5A1F;color:#fff}
 .sf-hero{flex:1;min-height:0;display:grid;grid-template-columns:1fr 120px 1fr;align-items:center;padding:0 18px;gap:10px}
-.sf-side{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border:1px solid transparent;transition:border-color .15s,background .15s;background:transparent}
+.sf-side{display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;padding:8px 10px;border:1px solid transparent;transition:border-color .15s,background .15s;background:transparent}
 .sf-side.picking{border-color:rgba(56,189,248,.48);background:rgba(9,17,30,.36)}
 .sf-side.p2.picking{border-color:rgba(255,90,31,.52);background:rgba(9,17,30,.36)}
 .sf-tag{font:800 10.5px var(--mono);letter-spacing:1.2px;padding:3px 9px;background:#38BDF8;color:#05101d;text-transform:uppercase}
 .sf-side.p2 .sf-tag{background:#FF5A1F;color:#fff}
-.sf-stage{width:190px;height:165px;display:flex;align-items:center;justify-content:center;position:relative}
+.sf-stage{width:180px;height:136px;display:flex;align-items:center;justify-content:center;position:relative}
 .sf-glow{position:absolute;bottom:10px;width:150px;height:24px;border-radius:50%;filter:blur(12px);background:rgba(56,189,248,.45)}
 .sf-side.p2 .sf-glow{background:rgba(255,90,31,.48)}
 .sf-name{font:900 21px var(--disp);color:#fff;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.85)}
@@ -1741,10 +1747,13 @@ match /robostorm/{allPaths=**} {
     <div class="sf-backdrop" id="sfBackdrop"></div>
     <div class="sf-vignette"></div>
     <div class="sf-topbar">
-      <div class="sf-mods" id="sfMods" role="tablist" aria-label="Escolher mapa"></div>
-      <div class="sf-vers" id="sfVers" role="tablist" aria-label="Versão do mapa"></div>
+      <div class="sf-top-left">
+        <span class="sf-top-lbl">Mapa:</span>
+        <div class="sf-mods" id="sfMods" role="tablist" aria-label="Escolher mapa"></div>
+      </div>
       <button type="button" class="sf-close" id="sfFechar" aria-label="Fechar seletor">✕</button>
     </div>
+    <div class="sf-vstrip" id="sfVers" role="tablist" aria-label="Versão do mapa"></div>
     <div class="sf-hero" id="sfHero"></div>
     <div class="sf-dock">
       <div class="sf-dock-head">
@@ -4830,6 +4839,48 @@ match /robostorm/{allPaths=**} {
       renderSF();
     }
 
+    function sfVersionThumbSvg(verId) {
+      if (verId === 'sl-classica') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M22,38 C12,38 12,14 26,14 L62,14 C72,14 70,26 82,26 L98,26 C108,26 108,38 96,38 Z" fill="none" stroke="#0f172a" stroke-width="3.2" stroke-linejoin="round"/><circle cx="28" cy="38" r="2.6" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'sl-8') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M36,12 C14,12 14,40 36,40 C52,40 68,12 84,12 C106,12 106,40 84,40 C68,40 52,12 36,12 Z" fill="none" stroke="#0f172a" stroke-width="3.2"/><circle cx="60" cy="26" r="2.4" fill="#0EA5E9"/></svg>';
+      }
+      if (verId === 'sl-90') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><polyline points="14,38 40,38 40,14 76,14 76,38 106,38" fill="none" stroke="#0f172a" stroke-width="3.2"/><circle cx="14" cy="38" r="2.6" fill="#FF5A1F"/></svg>';
+      }
+      if (verId === 'sl-gap') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M12,34 L36,34 M48,34 C58,34 58,16 70,16 L84,16 M96,16 L110,16" fill="none" stroke="#0f172a" stroke-width="3.2"/><line x1="37" y1="34" x2="47" y2="34" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 2"/><line x1="85" y1="16" x2="95" y2="16" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 2"/></svg>';
+      }
+      if (verId === 'sl-rand') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M10,36 C24,10 38,44 54,18 C68,38 84,10 110,28" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="94" y="6" width="20" height="14" fill="#0f172a"/><text x="104" y="16" fill="#38BDF8" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">?</text></svg>';
+      }
+      if (verId === 'sl-inf') {
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><path d="M6,34 C22,34 26,16 42,16 C56,16 62,38 76,36 C90,34 94,16 114,22" fill="none" stroke="#0f172a" stroke-width="3"/><path d="M108,16 L116,22 L108,28" fill="none" stroke="#FF5A1F" stroke-width="2.2"/><rect x="4" y="4" width="20" height="13" fill="#0f172a"/><text x="14" y="13.5" fill="#FF5A1F" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">∞</text></svg>';
+      }
+      if (verId.indexOf('sm-') === 0) {
+        var rivalCol = verId === 'sm-facil' ? '#10B981' : (verId === 'sm-forte' ? '#EF4444' : '#FF5A1F');
+        var hasRival = verId !== 'sm-livre';
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b111e"/><circle cx="60" cy="26" r="21" fill="#050810" stroke="#f8fafc" stroke-width="2.4"/><line x1="51" y1="22" x2="51" y2="30" stroke="#94a3b8" stroke-width="1.4"/><line x1="69" y1="22" x2="69" y2="30" stroke="#94a3b8" stroke-width="1.4"/><circle cx="46" cy="26" r="4" fill="#38BDF8"/>' + (hasRival ? '<circle cx="74" cy="26" r="4" fill="' + rivalCol + '"/>' : '') + '</svg>';
+      }
+      if (verId.indexOf('ft-') === 0) {
+        var players = verId === 'ft-2x2'
+          ? '<circle cx="32" cy="18" r="3.4" fill="#38BDF8"/><circle cx="32" cy="34" r="3.4" fill="#38BDF8"/><circle cx="88" cy="18" r="3.4" fill="#FF5A1F"/><circle cx="88" cy="34" r="3.4" fill="#FF5A1F"/>'
+          : '<circle cx="34" cy="26" r="3.8" fill="#38BDF8"/><circle cx="86" cy="26" r="3.8" fill="' + (verId === 'ft-pro' ? '#EF4444' : '#FF5A1F') + '"/>';
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#064e3b"/><rect x="8" y="6" width="104" height="40" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.4"/><line x1="60" y1="6" x2="60" y2="46" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><circle cx="60" cy="26" r="8" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/><rect x="4" y="17" width="4" height="18" fill="none" stroke="#fff" stroke-width="1.2"/><rect x="112" y="17" width="4" height="18" fill="none" stroke="#fff" stroke-width="1.2"/>' + players + '<circle cx="60" cy="26" r="2.5" fill="#FACC15"/></svg>';
+      }
+      if (verId.indexOf('rg-') === 0) {
+        var rgTag = verId === 'rg-inf' ? '∞' : (verId === 'rg-rand' ? '?' : '');
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#e2e8f0"/><polyline points="12,38 38,38 38,14 78,14 78,36" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="29" y="34" width="6" height="6" fill="#10B981"/><rect x="52" y="9" width="10" height="10" fill="#FF5A1F"/><rect x="86" y="18" width="24" height="24" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/><circle cx="98" cy="30" r="3.5" fill="#475569"/>' + (rgTag ? '<rect x="4" y="4" width="16" height="12" fill="#0f172a"/><text x="12" y="13" fill="#38BDF8" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">' + rgTag + '</text>' : '') + '</svg>';
+      }
+      if (verId.indexOf('lb-') === 0) {
+        var lbTag = verId === 'lb-inf' ? '∞' : (verId === 'lb-rand' ? '?' : '');
+        return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><rect x="6" y="6" width="108" height="40" fill="none" stroke="#94a3b8" stroke-width="2"/><path d="M30,6 V30 M56,22 V46 M82,6 V28 M82,28 H100 M30,30 H44" fill="none" stroke="#cbd5e1" stroke-width="2"/><circle cx="16" cy="18" r="3.5" fill="#38BDF8"/><circle cx="102" cy="36" r="3.5" fill="#FF5A1F"/>' + (lbTag ? '<rect x="96" y="6" width="18" height="12" fill="#0f172a"/><text x="105" y="15" fill="#A855F7" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">' + lbTag + '</text>' : '') + '</svg>';
+      }
+      var slmTag = verId === 'slm-inf' ? '∞' : (verId === 'slm-rand' ? '?' : '');
+      return '<svg viewBox="0 0 120 52"><rect width="120" height="52" fill="#0b1322"/><path d="M10,36 Q28,10 46,36 T82,36 T112,20" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3"/><circle cx="28" cy="26" r="4" fill="#FF5A1F"/><circle cx="60" cy="26" r="4" fill="#FF5A1F"/><circle cx="92" cy="26" r="4" fill="#FF5A1F"/>' + (slmTag ? '<rect x="4" y="4" width="16" height="12" fill="#0f172a"/><text x="12" y="13" fill="#FF5A1F" font-size="9" font-weight="bold" text-anchor="middle" font-family="monospace">' + slmTag + '</text>' : '') + '</svg>';
+    }
+
     function renderSF() {
       var mod = SF_MODS.find(function (x) { return x.id === sfState.modId; }) || SF_MODS[0];
       var ver = mod.versoes.find(function (v) { return v.id === sfState.verId; }) || mod.versoes[0];
@@ -4844,14 +4895,17 @@ match /robostorm/{allPaths=**} {
         return '<button type="button" class="sf-mbtn' + onCls + '" data-sf-mod="' + m.id + '">' + escHtml(m.nome) + '</button>';
       }).join('');
       versEl.innerHTML = mod.versoes.map(function (v) {
-        return '<button type="button" class="sf-vbtn' + (v.id === ver.id ? ' on' : '') + '" data-sf-ver="' + v.id + '">' + escHtml(v.nome) + '</button>';
+        return '<button type="button" class="sf-vcard' + (v.id === ver.id ? ' on' : '') + '" data-sf-ver="' + v.id + '">' +
+          '<span class="sf-vthumb">' + sfVersionThumbSvg(v.id) + '</span>' +
+          '<span class="sf-vtitle">' + escHtml(v.nome) + '</span>' +
+        '</button>';
       }).join('');
 
       var p1Html = p1
-        ? '<span class="sf-tag">P1 · Principal</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#38BDF8', '#FF5A1F', p1.kind, 165, 150) + '</div><div class="sf-name">' + escHtml(p1.nome) + '</div><div class="sf-sub">' + escHtml(p1.sub) + '</div>'
+        ? '<span class="sf-tag">P1 · Principal</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#38BDF8', '#FF5A1F', p1.kind, 142, 130) + '</div><div class="sf-name">' + escHtml(p1.nome) + '</div><div class="sf-sub">' + escHtml(p1.sub) + '</div>'
         : '<span class="sf-tag">P1 · Vazio</span><div class="sf-name">Selecione P1</div>';
       var p2Html = p2
-        ? '<span class="sf-tag">P2 · Desafiante</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#FF5A1F', '#38BDF8', p2.kind, 165, 150) + '</div><div class="sf-name">' + escHtml(p2.nome) + '</div><div class="sf-sub">' + escHtml(p2.sub) + '</div>'
+        ? '<span class="sf-tag">P2 · Desafiante</span><div class="sf-stage"><div class="sf-glow"></div>' + sfRoboSvg('#FF5A1F', '#38BDF8', p2.kind, 142, 130) + '</div><div class="sf-name">' + escHtml(p2.nome) + '</div><div class="sf-sub">' + escHtml(p2.sub) + '</div>'
         : '<span class="sf-tag" style="background:rgba(255,90,31,.25);color:#FDBA74">P2 · Modo Solo</span><div class="sf-stage"><div class="sf-glow" style="opacity:.25"></div><span style="font:700 12px var(--mono);color:#94a3b8;text-align:center">Clique num 2º robô<br>para duelo P1 × P2</span></div><div class="sf-name" style="opacity:.45">Sem P2</div><div class="sf-sub">Opcional p/ otimizar duelo</div>';
 
       heroEl.innerHTML =
