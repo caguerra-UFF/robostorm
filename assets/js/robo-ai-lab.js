@@ -339,7 +339,7 @@
   var FORA_LINHA_PX = 23;          // = 28 px do eixo (pistas infinitas) − meia largura da linha
   var GRADE_LINHA = 5;             // px por célula
   var gradesLinha = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
-  function tempoForaLinha(preset) { return preset === 'resgate' ? 4 : 2; }
+  function tempoForaLinha(preset, env) { return (preset === 'resgate' || arenaHasObstacles(preset, env)) ? 4.2 : 2; }
   function gradeLinha(env) {
     var f = env && env.sampleFloor;
     if (!f || !gradesLinha) return null;
@@ -775,14 +775,15 @@
     var pin = proximoPino(cp.ecoPool, pinosUsados(list, cp));
     if (!pin) return false;
     var ds = list.filter(ehDist);
-    var diag = preset === 'slalom' ? 42 : (preset === 'labirinto' ? 66 : 55);
+    var diag = isLinePreset(preset) ? 18 : (preset === 'slalom' ? 42 : (preset === 'labirinto' ? 66 : 55));
+    var latDiag = isLinePreset(preset) ? 10 : 16;
     var temC = ds.some(function (d) { return Math.abs(Number(d.angleDeg) || 0) <= 10; });
     var temE = ds.some(function (d) { return (Number(d.angleDeg) || 0) < -10; });
     var temD = ds.some(function (d) { return (Number(d.angleDeg) || 0) > 10; });
     var p;
     if (!temC) p = { fwd: 24, lat: 0, angleDeg: 0 };
-    else if (!temE) p = { fwd: 24, lat: -16, angleDeg: -diag };
-    else if (!temD) p = { fwd: 24, lat: 16, angleDeg: diag };
+    else if (!temE) p = { fwd: 24, lat: -latDiag, angleDeg: -diag };
+    else if (!temD) p = { fwd: 24, lat: latDiag, angleDeg: diag };
     else {
       var lado = (rnd ? rnd() : 0.5) < 0.5 ? -1 : 1;
       var angN = Math.round(20 + (rnd ? rnd() : 0.5) * 80); // até 100°: inclui ultrassom olhando a lateral
@@ -1173,6 +1174,36 @@
       });
     }
     if (orc) list = ajustarOrcamento(list, orc, cp, preset);
+    return garantirVisaoFrontalDist(list, preset, env);
+  }
+
+  // Garante que provas de linha com obstáculos nunca percam cobertura frontal de distância
+  // (evita cone cego em "V" aberto onde frente fica sempre 999).
+  function garantirVisaoFrontalDist(list, preset, env) {
+    if (!Array.isArray(list) || !isLinePreset(preset) || !arenaHasObstacles(preset, env)) return list;
+    var ds = list.filter(function (s) { return ehDist(s) && !ehTras(s); });
+    if (!ds.length) return list;
+    var cobreFrente = ds.some(function (s) {
+      return Math.abs(angNorm(s.angleDeg)) <= 20 && Math.abs(Number(s.lat) || 0) <= 13;
+    });
+    if (cobreFrente) return list;
+    if (ds.length === 1) {
+      ds[0].lat = 0;
+      ds[0].angleDeg = 0;
+      encaixarDistNaBorda(ds[0]);
+      return list;
+    }
+    var ord = ds.slice().sort(function (a, b) {
+      return (Math.abs(angNorm(a.angleDeg)) + Math.abs(Number(a.lat) || 0)) - (Math.abs(angNorm(b.angleDeg)) + Math.abs(Number(b.lat) || 0));
+    });
+    var s1 = ord[0], s2 = ord[1];
+    var sign = (Number(s1.lat) || 0) <= (Number(s2.lat) || 0) ? -1 : 1;
+    var ang = clamp(Math.round((Math.abs(angNorm(s1.angleDeg)) + Math.abs(angNorm(s2.angleDeg))) / 2), 12, 18);
+    var lat = clamp(Math.round(((Math.abs(Number(s1.lat) || 0) + Math.abs(Number(s2.lat) || 0)) / 2) * 10) / 10, 6, 10);
+    s1.lat = sign * lat; s2.lat = -sign * lat;
+    s1.angleDeg = sign * ang; s2.angleDeg = -sign * ang;
+    encaixarDistNaBorda(s1);
+    encaixarDistNaBorda(s2);
     return list;
   }
 
@@ -1196,11 +1227,16 @@
     });
     return { f: f, e: temE ? e : null, d: temD ? d : null };
   }
-  // Lado do desvio: gene −1/1 fixo; gene 0 = o lado mais livre pelos sensores, e sem pista, alterna.
+  // Lado do desvio: se um lado estiver apertado perto de parede/borda, escolhe o lado mais livre;
+  // fora isso usa gene −1/1, ou o lado mais livre (>5 cm), ou alterna sem pista.
   function ladoDesvio(g, agent, fl) {
+    if (fl.e !== null && fl.d !== null) {
+      var minL = Math.min(fl.e, fl.d);
+      if (minL < 35 && Math.abs(fl.e - fl.d) > 8) return fl.d > fl.e ? 1 : -1;
+    }
     var lb = Math.round(Number(g.evadeLado) || 0);
     if (lb !== 0) return lb < 0 ? -1 : 1;
-    if (fl.e !== null && fl.d !== null && Math.abs(fl.e - fl.d) > 10) return fl.d > fl.e ? 1 : -1;
+    if (fl.e !== null && fl.d !== null && Math.abs(fl.e - fl.d) > 5) return fl.d > fl.e ? 1 : -1;
     agent._alternaDesvio = -(agent._alternaDesvio || 1);
     return agent._alternaDesvio;
   }
@@ -1717,10 +1753,13 @@
           '  bool obsFrente = frente > 0 && frente < distObsCm;',
           '  unsigned long agora = millis();',
           '  if (desvio == 0 && obsFrente) {',
-          '    // lado: fixo pelo gene, ou o mais livre pelos sensores; sem pista, alterna',
-          '    if (ladoDesvioGene != 0) ladoDesvio = ladoDesvioGene;',
+          '    // lado: se um lado estiver perto de parede/obstaculo (<35 cm), escolhe sempre o mais livre; fora isso usa gene ou diferenca >5 cm',
           (cE.length && cD.length)
-            ? '    else if (abs(livreE - livreD) > 10) ladoDesvio = livreD > livreE ? 1 : -1;'
+            ? '    if (min(livreE, livreD) < 35 && abs(livreE - livreD) > 8) ladoDesvio = livreD > livreE ? 1 : -1;'
+            : '    if (false) {}',
+          '    else if (ladoDesvioGene != 0) ladoDesvio = ladoDesvioGene;',
+          (cE.length && cD.length)
+            ? '    else if (abs(livreE - livreD) > 5) ladoDesvio = livreD > livreE ? 1 : -1;'
             : '    // (sem ultrassom dos dois lados: não há lado mais livre para comparar)',
           '    else { alternaDesvio = -alternaDesvio; ladoDesvio = alternaDesvio; }',
           '    desvio = 1; desvioFim = agora + giroDesvioMs;',
@@ -2294,6 +2333,7 @@
     if (simetrico && (allowSensorPos || allowCount || alturaMax > 0)) {
       eliteSensorsSpec = simetrizarSensores(cloneSensorSpecs(eliteSensorsSpec), { orc: orc, cp: cp, rnd: Math.random });
     }
+    eliteSensorsSpec = garantirVisaoFrontalDist(eliteSensorsSpec, preset, optsF.env);
     var baseDriveId = (hwCfg && hwCfg.driveId) || '2wd-traseira';
     var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
 
@@ -2381,6 +2421,7 @@
         if (simetrico && mutHwHere && (allowSensorPos || allowCount || alturaMax)) {
           agentSensors = simetrizarSensores(agentSensors, { orc: orc, cp: cp, rnd: Math.random });
         }
+        agentSensors = garantirVisaoFrontalDist(agentSensors, preset, optsF.env);
       }
 
       var agentDriveId = baseDriveId;
@@ -2789,6 +2830,46 @@
     agent.viesLado = { esq: agent.decLivreE || 0, dir: agent.decLivreD || 0, vies: r.vies };
   }
 
+  // Pontua progresso em 4 etapas ao contornar um bloco sem colidir:
+  // (1) sair da frente, (2) desfazer ângulo ficando paralelo ao lado, (3) ultrapassar o bloco, (4) reengatar na linha.
+  function pontuarContornoObstaculo(agent, obsList, onTrack, obsHit, wallHit, v, advMult) {
+    if (onTrack && !obsHit && !wallHit) agent._rumoLinha = agent.theta;
+    if (!obsList || !obsList.length) return;
+    var mapProg = agent._obsProg || (agent._obsProg = {});
+    for (var oi = 0; oi < obsList.length; oi++) {
+      var ob = obsList[oi];
+      var key = Math.round(ob.x) + ':' + Math.round(ob.y);
+      var st = mapProg[key] || (mapProg[key] = { hit: false, s1: false, s2: false, s3: false, s4: false, rumo: null });
+      var distCenter = Math.hypot(agent.x - ob.x, agent.y - ob.y);
+      var half = Math.max(ob.w || 30, ob.h || 30) * 0.5;
+      if (obsHit && distCenter <= half + 24) st.hit = true;
+      if (st.hit || distCenter > 115 || agent._rumoLinha === undefined) continue;
+      var rumo = st.rumo !== null ? st.rumo : agent._rumoLinha;
+      var ux = Math.cos(rumo), uy = Math.sin(rumo);
+      var rx = agent.x - ob.x, ry = agent.y - ob.y;
+      var lon = rx * ux + ry * uy;
+      var latOff = Math.abs(-rx * uy + ry * ux);
+      var dAng = Math.abs(Math.atan2(Math.sin(agent.theta - rumo), Math.cos(agent.theta - rumo)));
+      if (!st.s1 && !wallHit && lon > -82 && lon < 12 && latOff >= 15 && latOff <= 80 && dAng >= 0.24) {
+        st.s1 = true;
+        st.rumo = rumo;
+        agent.score += 35 * advMult;
+      }
+      if (st.s1 && !st.s2 && !wallHit && lon >= -28 && lon <= 38 && latOff >= 20 && latOff <= 84 && dAng <= 0.42 && v > 15) {
+        st.s2 = true;
+        agent.score += 80 * advMult;
+      }
+      if ((st.s1 || st.s2) && !st.s3 && !wallHit && lon > half + 8 && latOff <= 88) {
+        st.s3 = true;
+        agent.score += (st.s2 ? 95 : 55) * advMult;
+      }
+      if (st.s3 && !st.s4 && onTrack) {
+        st.s4 = true;
+        agent.score += 70 * advMult;
+      }
+    }
+  }
+
   function stepVirtualAgent(agent, dtSec, env, preset) {
     var rc = (env && env.rewardCfg) || DEFAULT_REWARD_CFG;
     var dtMs = dtSec * 1000;
@@ -2939,10 +3020,11 @@
       }
       agent.prevOnLine = onTrack;
       if (wallHit || obsHit) agent.score -= rc.penColisao * 0.75;
+      pontuarContornoObstaculo(agent, obsList, onTrack, obsHit, wallHit, v, advMult);
       var dLinha = distLinha(env, agent.x, agent.y);
       if (dLinha !== null) {
         agent._tFora = dLinha > FORA_LINHA_PX ? (agent._tFora || 0) + dtSec : 0;
-        if (agent._tFora > tempoForaLinha(preset)) {
+        if (agent._tFora > tempoForaLinha(preset, env)) {
           agent.morto = 'saiu da linha';
           agent.aborted = true;
         }
@@ -3040,9 +3122,15 @@
         agent.score += (agent.prevWpDist - dWp) * 0.55 * advMult;
       }
       var captureRadius = isLinePreset(preset) ? 46 : 56;
+      var wpBloqueado = Boolean(isLinePreset(preset) && obsList && obsList.length && obsList.some(function (ob) {
+        return Math.hypot(curWp[0] - ob.x, curWp[1] - ob.y) <= Math.max(ob.w || 30, ob.h || 30) * 0.5 + 26;
+      }));
       var lineOk = !isLinePreset(preset) || lum < 0.42 || dWp <= 34;
+      var nextAfter = wps[(agent.wpIdx + 1) % wps.length];
+      var bypassNextOk = wpBloqueado && !obsHit && !wallHit && lum < 0.42 && Math.hypot(agent.x - nextAfter[0], agent.y - nextAfter[1]) <= captureRadius + 16;
+      var bypassSideOk = wpBloqueado && !obsHit && !wallHit && dWp <= 76;
       var canAdvanceWp = (!agent.completed || /^segue-linha/.test(preset));
-      if (canAdvanceWp && dWp <= captureRadius && lineOk) {
+      if (canAdvanceWp && !obsHit && ((dWp <= captureRadius && lineOk) || bypassSideOk || bypassNextOk)) {
         agent.wpIdx++;
         if (agent.wpIdx > agent.maxWpReached) agent.maxWpReached = agent.wpIdx;
         agent.score += rc.rewCheckpoint;
@@ -3072,7 +3160,11 @@
   // percurso desviando direito seria impossível e a evolução não teria como ser premiada por isso).
   var TICKS_PADRAO = 700;
   var TICKS_POR_PROVA = { resgate: 1500 };
-  function ticksDaProva(preset) { return TICKS_POR_PROVA[preset] || TICKS_PADRAO; }
+  function ticksDaProva(preset, env) {
+    if (TICKS_POR_PROVA[preset]) return TICKS_POR_PROVA[preset];
+    if (isLinePreset(preset) && arenaHasObstacles(preset, env)) return 1200;
+    return TICKS_PADRAO;
+  }
 
   // ==================== 2b. PASSO DO KERNEL (compartilhado: treino, enxame ao vivo, avaliação do LLM) ====================
 
@@ -3252,7 +3344,7 @@
     var speedPx = opts.speedPx || 142;
     var axleFwd = opts.axleFwd || -10;
     var hybridMode = Boolean(opts.hybridMode);
-    var totalTicks = opts.ticks || ticksDaProva(preset);
+    var totalTicks = opts.ticks || ticksDaProva(preset, env);
     var dtSec = 0.04;
     var evolveSource = opts.evolveCode || baseCode;
 
@@ -3429,7 +3521,7 @@
   // pela mesma regra da avaliação lado a lado. Leva milissegundos: dá para testar várias versões da IA.
   async function avaliarCodigoDetalhado(codigo, hw, env, eps, o) {
     var cfg = o || {};
-    var ticks = cfg.ticks || ticksDaProva(env.preset);
+    var ticks = cfg.ticks || ticksDaProva(env.preset, env);
     var dt = 0.04;
     var preset = env.preset;
     var t0 = Date.now();
@@ -4321,7 +4413,7 @@
 
     function buildEnv() {
       var info = sim.getArenaInfo();
-      AVAL_TICKS = ticksDaProva(info.preset); // avaliação da IA dura o mesmo que o treino desta prova
+      AVAL_TICKS = ticksDaProva(info.preset, info); // avaliação da IA dura o mesmo que o treino desta prova
       var two = sim.isSecondRobotEnabled ? Boolean(sim.isSecondRobotEnabled()) : false;
       var rwCfg = Object.assign({}, state.rewardCfg || DEFAULT_REWARD_CFG);
       if (info.infinito && global.RoboStormPista && global.RoboStormPista.ambienteInfinito) {
@@ -4727,7 +4819,7 @@
       var fr = getFreedomTreino();
       var isHybridMode = (fr.logic !== false);
       if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
-      var runTicks = env.infinito ? (state.infHorizonTicks || 2000) : ticksDaProva(env.preset);
+      var runTicks = env.infinito ? (state.infHorizonTicks || 2000) : ticksDaProva(env.preset, env);
       var res = await runGenerationHeadless(state.baseCodeSnapshot, state.params, state.baseVec, state.eliteVec, {
         evolveCode: evolveSource,
         popCount: popCount,
@@ -5069,7 +5161,7 @@
         isHybridGen = (fr.logic !== false);
         liveMaxTicks = env.infinito
           ? (kind === 'live' ? Infinity : (state.infHorizonTicks || 2000))
-          : ticksDaProva(env.preset);
+          : ticksDaProva(env.preset, env);
         if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         state.liveAgents = buildVirtualAgents(
           baseCompile.ok ? baseCompile : evolveCompile,
