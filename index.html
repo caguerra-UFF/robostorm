@@ -1304,6 +1304,8 @@ match /robostorm/{allPaths=**} {
               <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>
               <span>Aplicar</span>
             </button>
+            <button type="button" class="sim-btn" id="simImportarIno" data-tip="Importar arquivo .ino (inclusive treinado em RL GPU)">↑ .ino</button>
+            <input type="file" id="simFileIno" accept=".ino,.cpp,.c,.txt" hidden>
             <button type="button" class="sim-btn sim-adv-btn" id="btnCodeAdv" aria-expanded="false" data-tip="Restaurar original e Auto-aplicar">⚙ Avançado</button>
           </div>
           <div class="sim-adv-drawer" id="simCodeAdvDrawer" hidden>
@@ -1430,7 +1432,7 @@ match /robostorm/{allPaths=**} {
             <div class="ai-orc" id="aiOrcamento" role="group" aria-label="Quantidade de sensores permitida" hidden>
               <span class="ai-orc-tit">Quantidade</span>
               <span class="ai-orc-par" data-tip="Sensores IR de linha/borda (TCRT5000) · mínimo e máximo · iguais = quantidade fixa"><b>IR</b><input type="number" id="aiOrcIrMin" min="0" max="8" step="1" aria-label="Mínimo de sensores IR"><i>–</i><input type="number" id="aiOrcIrMax" min="0" max="8" step="1" aria-label="Máximo de sensores IR"></span>
-              <span class="ai-orc-par" data-tip="Ultrassons HC-SR04 · mínimo e máximo · iguais = quantidade fixa"><b>Ultrassom</b><input type="number" id="aiOrcUsMin" min="0" max="4" step="1" aria-label="Mínimo de ultrassons"><i>–</i><input type="number" id="aiOrcUsMax" min="0" max="4" step="1" aria-label="Máximo de ultrassons"></span>
+              <span class="ai-orc-par" data-tip="Ultrassons HC-SR04 · mínimo e máximo · iguais = quantidade fixa"><b>Ultrassom</b><input type="number" id="aiOrcUsMin" min="0" max="6" step="1" aria-label="Mínimo de ultrassons"><i>–</i><input type="number" id="aiOrcUsMax" min="0" max="6" step="1" aria-label="Máximo de ultrassons"></span>
               <small class="ai-orc-info" id="aiOrcInfo"></small>
             </div>
 
@@ -1788,7 +1790,7 @@ match /robostorm/{allPaths=**} {
 </div>
 
 <script src="assets/js/robo-sim.js?v=20261214g"></script>
-<script src="assets/js/robo-ai-lab.js?v=20261216e"></script>
+<script src="assets/js/robo-ai-lab.js?v=20261216f"></script>
 <script src="assets/js/robo-lab.js?v=20261210b"></script>
 <script src="assets/js/robo-meta.js?v=20261214a"></script>
 
@@ -4099,6 +4101,27 @@ match /robostorm/{allPaths=**} {
   document.getElementById('simAplicar').addEventListener('click', function () {
     clearTimeout(editorTimer);
     if (simInstance) simInstance.applyCode(dlgCodigoEditor.value);
+  });
+
+  var simFileInoEl = document.getElementById('simFileIno');
+  document.getElementById('simImportarIno').addEventListener('click', function () {
+    simFileInoEl.value = '';
+    simFileInoEl.click();
+  });
+  simFileInoEl.addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || '');
+      dlgCodigoEditor.value = text;
+      dlgCodigoEditor.dispatchEvent(new Event('input'));
+      clearTimeout(editorTimer);
+      if (simInstance) simInstance.applyCode(text);
+      var st = document.getElementById('simStatus');
+      if (st) st.textContent = 'Arquivo importado: ' + file.name;
+    };
+    reader.readAsText(file);
   });
 
   document.getElementById('simRestaurar').addEventListener('click', function () {

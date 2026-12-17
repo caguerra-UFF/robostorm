@@ -552,7 +552,7 @@
 
   var ORCAMENTO_PADRAO = { irMin: 2, irMax: 5, usMin: 0, usMax: 3 };
   var IR_MAX_PINOS = 8; // A0..A7
-  var US_MAX = 4;
+  var US_MAX = 6;
   var LAT_MAX_SENSOR = 20; // largura da barra frontal de sensores
   var MOTOR_PINOS_PONTE_H = ['D5', 'D6', 'D9', 'D10'];
   var MOTOR_PINOS_AF = ['D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D11', 'D12']; // shield L293D: PWM + 74HC595
@@ -606,6 +606,15 @@
       s.fwd = BORDA_TRAS;
       s.lat = r1(clamp(l, -BORDA_LAT_TRAS, BORDA_LAT_TRAS));
       s.angleDeg = Math.round((ang < 0 ? -1 : 1) * clamp(Math.abs(ang), 180 - BORDA_FOLGA_ANG, 180));
+      return s;
+    }
+    if (Math.abs(ang) >= 55 && Math.abs(ang) < 120) {
+      // laterais do chassi ou do para-choque, apontando para o lado (55°..110°)
+      var ladoLat = ang < 0 ? -1 : 1;
+      var fLat = clamp(f, BORDA_TRAS + 4, BORDA_FRENTE - 4);
+      s.fwd = r1(fLat);
+      s.lat = ladoLat * (fLat >= BARRA_IR_FWD_MIN ? BORDA_LAT_FRENTE : BORDA_LAT_TRAS);
+      s.angleDeg = Math.round(ladoLat * clamp(Math.abs(ang), 55, 110));
       return s;
     }
     // frente (fwd 24) ou laterais do para-choque (lat ±18, fwd 18..24): ponto mais perto
@@ -709,7 +718,7 @@
     return {
       af: Boolean(af),
       trig: af ? 'D9' : 'D11',
-      ecoPool: af ? ['D2', 'D13', 'D10'] : ['D12', 'D7', 'D8', 'D13', 'D4', 'D3', 'D2'],
+      ecoPool: af ? ['D2', 'D13', 'D10', 'A5', 'A4', 'A3'] : ['D12', 'D7', 'D8', 'D13', 'D4', 'D3', 'D2'],
       irPool: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7']
     };
   }
@@ -778,24 +787,31 @@
     var diag = isLinePreset(preset) ? 18 : (preset === 'slalom' ? 42 : (preset === 'labirinto' ? 66 : 55));
     var latDiag = isLinePreset(preset) ? 10 : 16;
     var temC = ds.some(function (d) { return Math.abs(Number(d.angleDeg) || 0) <= 10; });
-    var temE = ds.some(function (d) { return (Number(d.angleDeg) || 0) < -10; });
-    var temD = ds.some(function (d) { return (Number(d.angleDeg) || 0) > 10; });
+    var temE = ds.some(function (d) { var a = Number(d.angleDeg) || 0; return a < -10 && a > -55; });
+    var temD = ds.some(function (d) { var a = Number(d.angleDeg) || 0; return a > 10 && a < 55; });
+    var temLatE = ds.some(function (d) { var a = Number(d.angleDeg) || 0; return a <= -55 && a > -120; });
+    var temLatD = ds.some(function (d) { var a = Number(d.angleDeg) || 0; return a >= 55 && a < 120; });
     var p;
+    var tentarPar = function (p1, p2) {
+      if (!simetrico) return false;
+      var pin2 = proximoPino(cp.ecoPool, Object.assign(pinosUsados(list, cp), (function () { var u = {}; u[pin] = true; return u; })()));
+      if (!pin2) return false;
+      list.push({ typeId: 'hcsr04', pin: pin, mode: 'pulse', fwd: p1.fwd, lat: p1.lat, angleDeg: p1.angleDeg });
+      list.push({ typeId: 'hcsr04', pin: pin2, mode: 'pulse', fwd: p2.fwd, lat: p2.lat, angleDeg: p2.angleDeg });
+      return true;
+    };
     if (!temC) p = { fwd: 24, lat: 0, angleDeg: 0 };
+    else if (!temE && !temD && tentarPar({ fwd: 24, lat: -latDiag, angleDeg: -diag }, { fwd: 24, lat: latDiag, angleDeg: diag })) return true;
     else if (!temE) p = { fwd: 24, lat: -latDiag, angleDeg: -diag };
     else if (!temD) p = { fwd: 24, lat: latDiag, angleDeg: diag };
+    else if (!temLatE && !temLatD && tentarPar({ fwd: 4, lat: -15, angleDeg: -85 }, { fwd: 4, lat: 15, angleDeg: 85 })) return true;
+    else if (!temLatE) p = { fwd: 4, lat: -15, angleDeg: -85 };
+    else if (!temLatD) p = { fwd: 4, lat: 15, angleDeg: 85 };
     else {
       var lado = (rnd ? rnd() : 0.5) < 0.5 ? -1 : 1;
-      var angN = Math.round(20 + (rnd ? rnd() : 0.5) * 80); // até 100°: inclui ultrassom olhando a lateral
-      p = { fwd: 24, lat: lado * (angN > 30 ? 16 : 10), angleDeg: lado * angN };
-      if (simetrico) {
-        // par novo (dois pinos): um de cada lado, espelhados
-        var pin2 = proximoPino(cp.ecoPool, Object.assign(pinosUsados(list, cp), (function () { var u = {}; u[pin] = true; return u; })()));
-        if (!pin2) return false;
-        list.push({ typeId: 'hcsr04', pin: pin, mode: 'pulse', fwd: p.fwd, lat: p.lat, angleDeg: p.angleDeg });
-        list.push({ typeId: 'hcsr04', pin: pin2, mode: 'pulse', fwd: p.fwd, lat: -p.lat, angleDeg: -p.angleDeg });
-        return true;
-      }
+      var angN = Math.round(25 + (rnd ? rnd() : 0.5) * 75);
+      p = angN >= 55 ? { fwd: 4, lat: lado * 15, angleDeg: lado * angN } : { fwd: 24, lat: lado * (angN > 30 ? 16 : 10), angleDeg: lado * angN };
+      if (tentarPar(p, { fwd: p.fwd, lat: -p.lat, angleDeg: -p.angleDeg })) return true;
     }
     list.push({ typeId: 'hcsr04', pin: pin, mode: 'pulse', fwd: p.fwd, lat: p.lat, angleDeg: p.angleDeg });
     return true;
@@ -972,7 +988,8 @@
         if (ehDist(s) && sinal) s.angleDeg = sinal * Math.round(clamp(Math.abs(angNorm(s.angleDeg)) + dA, 150, 180));
         return;
       }
-      s.fwd = Math.round(clamp((Number(s.fwd) || 0) + fwdDelta + dF, 10, 32) * 10) / 10;
+      var ehLatDist = ehDist(s) && Math.abs(angNorm(s.angleDeg)) >= 55;
+      s.fwd = Math.round(clamp((Number(s.fwd) || 0) + fwdDelta + dF, ehLatDist ? -10 : 10, ehLatDist ? 16 : 32) * 10) / 10;
       if (sinal) {
         var L = Math.abs(Number(s.lat) || 0) * spreadMult + dL;
         s.lat = sinal * Math.round(clamp(L, 0, 28) * 10) / 10;
@@ -1005,14 +1022,16 @@
   }
 
   // Leva a lista para dentro do orçamento (tira acima do máximo, põe até o mínimo).
-  function ajustarOrcamento(list, orc, cp, preset) {
+  function ajustarOrcamento(list, orc, cp, preset, simetrico) {
     var out = cloneSensorSpecs(list);
     if (!orc) return out;
     var guarda = 0;
     while (contarSensores(out).ir > orc.irMax && guarda++ < 30) removerDaFamilia(out, ehIR, null);
     while (contarSensores(out).dist > orc.usMax && guarda++ < 60) removerDaFamilia(out, ehDist, null);
     while (contarSensores(out).ir < orc.irMin && guarda++ < 90) { if (!adicionarIR(out, cp, null)) break; }
-    while (contarSensores(out).dist < orc.usMin && guarda++ < 120) { if (!adicionarDist(out, cp, preset, null)) break; }
+    while (contarSensores(out).dist < orc.usMin && guarda++ < 120) {
+      if (!adicionarDist(out, cp, preset, null, Boolean(simetrico && contarSensores(out).dist + 2 <= orc.usMax))) break;
+    }
     return out;
   }
 
@@ -1146,15 +1165,16 @@
       if (pin) list.push(Object.assign({ typeId: 'hcsr04', pin: pin, mode: 'pulse' }, spec));
     }
     var distSensors = list.filter(ehDist);
-    if (isObstaclePreset(preset)) {
-      if (distSensors.length < 3) {
-        var hasLeft = distSensors.some(function (s) { return (s.angleDeg || 0) < -10; });
-        var hasCenter = distSensors.some(function (s) { return Math.abs(s.angleDeg || 0) <= 10; });
-        var hasRight = distSensors.some(function (s) { return (s.angleDeg || 0) > 10; });
-        var diagAng = preset === 'slalom' ? 42 : 66;
+    if (isObstaclePreset(preset) || (isLinePreset(preset) && hasObs)) {
+      if (distSensors.length < 3 && capUs >= 3) {
+        var hasLeft = distSensors.some(function (s) { var a = Number(s.angleDeg) || 0; return a < -10 && a > -55; });
+        var hasCenter = distSensors.some(function (s) { return Math.abs(Number(s.angleDeg) || 0) <= 10; });
+        var hasRight = distSensors.some(function (s) { var a = Number(s.angleDeg) || 0; return a > 10 && a < 55; });
+        var diagAng = isLinePreset(preset) ? 18 : (preset === 'slalom' ? 42 : 66);
+        var diagLat = isLinePreset(preset) ? 10 : 16;
         if (!hasCenter) pushDist({ fwd: 24, lat: 0, angleDeg: 0 });
-        if (!hasLeft) pushDist({ fwd: 24, lat: -16, angleDeg: -diagAng });
-        if (!hasRight) pushDist({ fwd: 24, lat: 16, angleDeg: diagAng });
+        if (!hasLeft) pushDist({ fwd: 24, lat: -diagLat, angleDeg: -diagAng });
+        if (!hasRight) pushDist({ fwd: 24, lat: diagLat, angleDeg: diagAng });
       }
     } else if (preset === 'futebol') {
       // bola: um ultrassom de cada lado da frente, levemente abertos (o lado mais perto diz para onde virar)
@@ -1173,7 +1193,7 @@
         }
       });
     }
-    if (orc) list = ajustarOrcamento(list, orc, cp, preset);
+    if (orc) list = ajustarOrcamento(list, orc, cp, preset, simetriaObrigatoria(env && env.rewardCfg));
     return garantirVisaoFrontalDist(list, preset, env);
   }
 
@@ -1213,32 +1233,38 @@
   var CORREDOR_CM = 12;   // meia largura do robô (≈ 8 cm) + folga
   var CM_POR_UNID = 0.45; // posição dos sensores no chassi → cm
   function frenteLados(beams) {
-    var f = 999, e = Infinity, d = Infinity, temE = false, temD = false;
+    var f = 999, e = Infinity, d = Infinity, temE = false, temD = false, latE = 999, latD = 999;
     beams.forEach(function (b) {
       var cm = (typeof b.cm === 'number' && b.cm > 0) ? b.cm : 999;
-      if (cm < 999) {
-        var a = (Number(b.ang) || 0) * Math.PI / 180;
+      var ang = Number(b.ang) || 0;
+      var angAbs = Math.abs(ang);
+      if (cm < 999 && angAbs < 55) {
+        var a = ang * Math.PI / 180;
         var frente = cm * Math.cos(a);
         var lado = (Number(b.lat) || 0) * CM_POR_UNID + cm * Math.sin(a);
         if (frente > 0 && Math.abs(lado) < CORREDOR_CM && frente < f) f = frente;
       }
-      if (b.lat < 0 || (b.lat === 0 && b.ang < 0)) { temE = true; e = Math.min(e, cm); }
-      else if (b.lat > 0 || (b.lat === 0 && b.ang > 0)) { temD = true; d = Math.min(d, cm); }
+      if (b.lat < 0 || (b.lat === 0 && ang < 0)) {
+        temE = true; e = Math.min(e, cm);
+        if (ang <= -55 && ang > -120) latE = Math.min(latE, cm);
+      } else if (b.lat > 0 || (b.lat === 0 && ang > 0)) {
+        temD = true; d = Math.min(d, cm);
+        if (ang >= 55 && ang < 120) latD = Math.min(latD, cm);
+      }
     });
-    return { f: f, e: temE ? e : null, d: temD ? d : null };
+    return { f: f, e: temE ? e : null, d: temD ? d : null, latE: latE, latD: latD };
   }
   // Lado do desvio: se um lado estiver apertado perto de parede/borda, escolhe o lado mais livre;
-  // fora isso usa gene −1/1, ou o lado mais livre (>5 cm), ou alterna sem pista.
+  // fora isso usa gene −1/1, ou o lado mais livre (>5 cm), ou 1 (determinístico entre voltas).
   function ladoDesvio(g, agent, fl) {
     if (fl.e !== null && fl.d !== null) {
       var minL = Math.min(fl.e, fl.d);
-      if (minL < 35 && Math.abs(fl.e - fl.d) > 8) return fl.d > fl.e ? 1 : -1;
+      if (minL < 55 && Math.abs(fl.e - fl.d) > 12) return fl.d > fl.e ? 1 : -1;
     }
     var lb = Math.round(Number(g.evadeLado) || 0);
     if (lb !== 0) return lb < 0 ? -1 : 1;
     if (fl.e !== null && fl.d !== null && Math.abs(fl.e - fl.d) > 5) return fl.d > fl.e ? 1 : -1;
-    agent._alternaDesvio = -(agent._alternaDesvio || 1);
-    return agent._alternaDesvio;
+    return 1;
   }
 
   function stepHybridAgent(agent, dtSec, env, preset) {
@@ -1301,25 +1327,41 @@
         agent._evadeSide = ladoDesvio(g, agent, fl);
         agent._evadeStep = 1;
         agent._evadeMs = turnMs;
+        agent._evadeViuLado = 0;
+        agent._evadePassElapsed = 0;
       }
       if (agent._evadeStep) {
         var side = agent._evadeSide || 1;
         var st = agent._evadeStep;
+        var passoMs = g.evadePassoMs || 820;
         // indo para fora ou no trecho paralelo: outro obstáculo à frente → vira mais para o lado do desvio;
         // voltando para a linha e o bloco ainda à frente → voltou cedo: retoma o paralelo e anda mais
-        if ((st === 2 || st === 4) && obsFrente) { agent._evadeStep = st = 1; agent._evadeMs = turnMs; }
+        if ((st === 2 || st === 4) && obsFrente) { agent._evadeStep = st = 1; agent._evadeMs = turnMs; agent._evadeViuLado = 0; }
         else if (st === 6 && obsFrente) { agent._evadeStep = st = 7; agent._evadeMs = turnMs; }
-        if ((st === 4 && agent._evadeMs < (g.evadePassoMs || 820) * 0.6 && ativos > 0) || ((st === 5 || st === 6) && ativos > 0)) {
+        if ((st === 4 && agent._evadeMs < passoMs * 0.6 && ativos > 0) || ((st === 5 || st === 6) && ativos > 0)) {
           agent._evadeStep = 0; agent._ultimoLado = side; // volta cruzando a linha: alinhar girando para o lado do desvio
         } else {
           agent._evadeMs -= dtMs;
           var fim = agent._evadeMs <= 0;
           if (st === 1) { vE = side * 160; vD = -side * 160; if (fim) { agent._evadeStep = 2; agent._evadeMs = g.evadeSaidaMs || 500; } }
           else if (st === 2) { vE = 170; vD = 170; if (fim) { agent._evadeStep = 3; agent._evadeMs = turnMs; } }
-          else if (st === 3) { vE = -side * 160; vD = side * 160; if (fim) { agent._evadeStep = 4; agent._evadeMs = g.evadePassoMs || 820; } }
-          else if (st === 4) { vE = 170; vD = 170; if (fim) { agent._evadeStep = 5; agent._evadeMs = Math.round(turnMs * 0.9); } }
+          else if (st === 3) { vE = -side * 160; vD = side * 160; if (fim) { agent._evadeStep = 4; agent._evadeMs = passoMs; agent._evadeViuLado = 0; agent._evadePassElapsed = 0; } }
+          else if (st === 4) {
+            agent._evadePassElapsed = (agent._evadePassElapsed || 0) + dtMs;
+            var cmLado = side > 0 ? fl.latE : fl.latD;
+            if (!agent._evadeViuLado && cmLado < 34) agent._evadeViuLado = 1;
+            if (agent._evadeViuLado === 1 && cmLado > 38 && agent._evadePassElapsed >= 200) {
+              agent._evadeViuLado = 2;
+              if (agent._evadeMs > 110) { agent._evadeMs = 110; fim = false; }
+            } else if (agent._evadeViuLado === 1 && cmLado < 30 && agent._evadePassElapsed < passoMs + 600 && agent._evadeMs < 140) {
+              agent._evadeMs = 140;
+              fim = false;
+            }
+            vE = 170; vD = 170;
+            if (fim) { agent._evadeStep = 5; agent._evadeMs = Math.round(turnMs * 0.9); }
+          }
           else if (st === 5) { vE = -side * 155; vD = side * 155; if (fim) { agent._evadeStep = 6; agent._evadeMs = 1200; } }
-          else if (st === 7) { vE = side * 160; vD = -side * 160; if (fim) { agent._evadeStep = 4; agent._evadeMs = Math.round((g.evadePassoMs || 820) / 2); } }
+          else if (st === 7) { vE = side * 160; vD = -side * 160; if (fim) { agent._evadeStep = 4; agent._evadeMs = Math.round(passoMs / 2); agent._evadeViuLado = 0; agent._evadePassElapsed = 0; } }
           else { vE = 160; vD = 160; if (fim) { agent._evadeStep = 0; agent._ultimoLado = -side; } }
           agent.leftPower = clamp(vE / 255, -1, 1);
           agent.rightPower = clamp(vD / 255, -1, 1);
@@ -1708,10 +1750,11 @@
           'int giroDesvioMs = ' + (g.evadeGiroMs || 300) + ';',
           'int saidaDesvioMs = ' + (g.evadeSaidaMs || 500) + ';',
           'int passoDesvioMs = ' + (g.evadePassoMs || 820) + ';',
-          'int ladoDesvioGene = ' + (evLb < 0 ? -1 : (evLb > 0 ? 1 : 0)) + '; // -1 esquerda, 1 direita, 0 lado mais livre (sem pista: alterna)',
+          'int ladoDesvioGene = ' + (evLb < 0 ? -1 : (evLb > 0 ? 1 : 0)) + '; // -1 esquerda, 1 direita, 0 lado mais livre (determinístico)',
           'int desvio = 0;          // etapa do contorno (0 = seguindo linha)',
           'int ladoDesvio = 1;',
-          'int alternaDesvio = 1;',
+          'int desvioViuLado = 0;',
+          'unsigned long desvioInicio4 = 0;',
           'unsigned long desvioFim = 0;'
         );
       }
@@ -1736,13 +1779,17 @@
         };
         var cE = usL.filter(function (x) { var l = Number(x.u.lat) || 0, a = Number(x.u.angleDeg) || 0; return l < 0 || (l === 0 && a < 0); });
         var cD = usL.filter(function (x) { var l = Number(x.u.lat) || 0, a = Number(x.u.angleDeg) || 0; return !(l < 0 || (l === 0 && a < 0)) && (l > 0 || a > 0); });
+        var cLatE = usL.filter(function (x) { var a = Number(x.u.angleDeg) || 0; return a <= -55 && a > -120; });
+        var cLatD = usL.filter(function (x) { var a = Number(x.u.angleDeg) || 0; return a >= 55 && a < 120; });
         lines.push(
           '  // obstáculo NO CAMINHO: cada eco vira um ponto (à frente, ao lado) pela direção do sensor;',
           '  // conta se cair dentro da largura do robô (corredorCm)',
           '  float frente = 999;');
         usL.forEach(function (x) {
-          var a = (Number(x.u.angleDeg) || 0) * Math.PI / 180;
-          var cosA = Math.round(Math.cos(a) * 1000) / 1000, sinA = Math.round(Math.sin(a) * 1000) / 1000;
+          var a = Number(x.u.angleDeg) || 0;
+          if (Math.abs(a) >= 55) return;
+          var rad = a * Math.PI / 180;
+          var cosA = Math.round(Math.cos(rad) * 1000) / 1000, sinA = Math.round(Math.sin(rad) * 1000) / 1000;
           var latCm = Math.round((Number(x.u.lat) || 0) * CM_POR_UNID * 10) / 10;
           lines.push('  if (' + x.v + ' < 999) { float fr = ' + x.v + ' * ' + cosA.toFixed(3) + '; float la = ' + latCm.toFixed(1) + ' + ' + x.v + ' * ' + sinA.toFixed(3) +
             '; if (fr > 0 && abs(la) < corredorCm && fr < frente) frente = fr; }');
@@ -1750,23 +1797,25 @@
         lines.push(
           '  int livreE = ' + (cE.length ? minDe(cE) : '999') + ';',
           '  int livreD = ' + (cD.length ? minDe(cD) : '999') + ';',
+          '  int latE = ' + (cLatE.length ? minDe(cLatE) : '999') + ';',
+          '  int latD = ' + (cLatD.length ? minDe(cLatD) : '999') + ';',
           '  bool obsFrente = frente > 0 && frente < distObsCm;',
           '  unsigned long agora = millis();',
           '  if (desvio == 0 && obsFrente) {',
-          '    // lado: se um lado estiver perto de parede/obstaculo (<35 cm), escolhe sempre o mais livre; fora isso usa gene ou diferenca >5 cm',
+          '    // lado: se um lado estiver perto de parede/obstaculo (<55 cm), escolhe sempre o mais livre; fora isso usa gene ou diferenca >5 cm',
           (cE.length && cD.length)
-            ? '    if (min(livreE, livreD) < 35 && abs(livreE - livreD) > 8) ladoDesvio = livreD > livreE ? 1 : -1;'
+            ? '    if (min(livreE, livreD) < 55 && abs(livreE - livreD) > 12) ladoDesvio = livreD > livreE ? 1 : -1;'
             : '    if (false) {}',
           '    else if (ladoDesvioGene != 0) ladoDesvio = ladoDesvioGene;',
           (cE.length && cD.length)
             ? '    else if (abs(livreE - livreD) > 5) ladoDesvio = livreD > livreE ? 1 : -1;'
             : '    // (sem ultrassom dos dois lados: não há lado mais livre para comparar)',
-          '    else { alternaDesvio = -alternaDesvio; ladoDesvio = alternaDesvio; }',
-          '    desvio = 1; desvioFim = agora + giroDesvioMs;',
+          '    else { ladoDesvio = 1; }',
+          '    desvio = 1; desvioFim = agora + giroDesvioMs; desvioViuLado = 0;',
           '  }',
           '  if (desvio > 0) {',
           '    // indo para fora ou no trecho paralelo: outro obstáculo à frente -> vira mais para o lado do desvio',
-          '    if ((desvio == 2 || desvio == 4) && obsFrente) { desvio = 1; desvioFim = agora + giroDesvioMs; }',
+          '    if ((desvio == 2 || desvio == 4) && obsFrente) { desvio = 1; desvioFim = agora + giroDesvioMs; desvioViuLado = 0; }',
           '    // voltando para a linha e o bloco ainda à frente: voltou cedo; retoma o paralelo e anda mais',
           '    else if (desvio == 6 && obsFrente) { desvio = 7; desvioFim = agora + giroDesvioMs; }',
           '    if (((desvio == 4 && desvioFim > agora && (desvioFim - agora) < (unsigned long)((passoDesvioMs * 6) / 10)) || desvio == 5 || desvio == 6) && ativos > 0) {',
@@ -1775,10 +1824,10 @@
           '      bool fim = agora >= desvioFim;',
           '      if (desvio == 1) { mover(ladoDesvio * 160, -ladoDesvio * 160); if (fim) { desvio = 2; desvioFim = agora + saidaDesvioMs; } }',
           '      else if (desvio == 2) { mover(170, 170); if (fim) { desvio = 3; desvioFim = agora + giroDesvioMs; } }',
-          '      else if (desvio == 3) { mover(-ladoDesvio * 160, ladoDesvio * 160); if (fim) { desvio = 4; desvioFim = agora + passoDesvioMs; } }',
-          '      else if (desvio == 4) { mover(170, 170); if (fim) { desvio = 5; desvioFim = agora + (giroDesvioMs * 9) / 10; } }',
+          '      else if (desvio == 3) { mover(-ladoDesvio * 160, ladoDesvio * 160); if (fim) { desvio = 4; desvioFim = agora + passoDesvioMs; desvioViuLado = 0; desvioInicio4 = agora; } }',
+          '      else if (desvio == 4) { int cmLado = ladoDesvio > 0 ? latE : latD; unsigned long passElapsed = agora - desvioInicio4; if (desvioViuLado == 0 && cmLado < 34) desvioViuLado = 1; if (desvioViuLado == 1 && cmLado > 38 && passElapsed >= 200) { desvioViuLado = 2; if (desvioFim > agora + 110) { desvioFim = agora + 110; fim = false; } } else if (desvioViuLado == 1 && cmLado < 30 && passElapsed < (unsigned long)passoDesvioMs + 600 && desvioFim < agora + 140) { desvioFim = agora + 140; fim = false; } mover(170, 170); if (fim) { desvio = 5; desvioFim = agora + (giroDesvioMs * 9) / 10; } }',
           '      else if (desvio == 5) { mover(-ladoDesvio * 155, ladoDesvio * 155); if (fim) { desvio = 6; desvioFim = agora + 1200; } }',
-          '      else if (desvio == 7) { mover(ladoDesvio * 160, -ladoDesvio * 160); if (fim) { desvio = 4; desvioFim = agora + passoDesvioMs / 2; } }',
+          '      else if (desvio == 7) { mover(ladoDesvio * 160, -ladoDesvio * 160); if (fim) { desvio = 4; desvioFim = agora + passoDesvioMs / 2; desvioViuLado = 0; desvioInicio4 = agora; } }',
           '      else { mover(160, 160); if (fim) { desvio = 0; ultimoLado = -ladoDesvio; } }',
           '      return;',
           '    }',
@@ -2413,8 +2462,15 @@
         agentSensors = (allowSensorPos && mutHwHere)
           ? mutateSensorSpecs(eliteSensorsSpec, mutRate, isWildBand ? mutStrength : mutStrength * 0.7, simetrico)
           : cloneSensorSpecs(eliteSensorsSpec);
-        if (allowCount && mutHwHere && Math.random() < (isWildBand ? 0.45 : 0.25)) {
+        if (allowCount && mutHwHere && Math.random() < (isWildBand ? 0.55 : 0.30)) {
           agentSensors = mutarQuantidade(agentSensors, orc, cp, preset, usaDist, simetrico);
+        }
+        if (allowCount && isWildBand && usaDist && orc && orc.usMax >= 5 && (i % 2 === 0)) {
+          var temLatPar = agentSensors.some(function (s) { return ehDist(s) && Math.abs(angNorm(s.angleDeg)) >= 55 && !ehTras(s); });
+          if (!temLatPar && contarSensores(agentSensors).dist + (simetrico ? 2 : 1) <= orc.usMax) {
+            adicionarDist(agentSensors, cp, preset, Math.random, simetrico);
+            agentSensors = encaixarNoChassi(agentSensors);
+          }
         }
         if (alturaMax && mutHwHere) agentSensors = mutarAltura(agentSensors, alturaMax, mutRate, mutStrength);
         // pares espelhados ou central: o que muda de um lado muda igual do outro
@@ -2838,7 +2894,7 @@
     var mapProg = agent._obsProg || (agent._obsProg = {});
     for (var oi = 0; oi < obsList.length; oi++) {
       var ob = obsList[oi];
-      var key = Math.round(ob.x) + ':' + Math.round(ob.y);
+      var key = (agent.laps || 0) + ':' + Math.round(ob.x) + ':' + Math.round(ob.y);
       var st = mapProg[key] || (mapProg[key] = { hit: false, s1: false, s2: false, s3: false, s4: false, rumo: null });
       var distCenter = Math.hypot(agent.x - ob.x, agent.y - ob.y);
       var half = Math.max(ob.w || 30, ob.h || 30) * 0.5;
@@ -2862,6 +2918,9 @@
       if ((st.s1 || st.s2) && !st.s3 && !wallHit && lon > half + 8 && latOff <= 88) {
         st.s3 = true;
         agent.score += (st.s2 ? 95 : 55) * advMult;
+        var temParLat = Boolean(agent.sensors && agent.sensors.some(function (s) { return ehDist(s) && angNorm(s.angleDeg) <= -55 && !ehTras(s); }) &&
+          agent.sensors.some(function (s) { return ehDist(s) && angNorm(s.angleDeg) >= 55 && !ehTras(s); }));
+        if (agent._evadeViuLado === 2 || temParLat) agent.score += 25 * advMult;
       }
       if (st.s3 && !st.s4 && onTrack) {
         st.s4 = true;
@@ -3162,7 +3221,7 @@
   var TICKS_POR_PROVA = { resgate: 1500 };
   function ticksDaProva(preset, env) {
     if (TICKS_POR_PROVA[preset]) return TICKS_POR_PROVA[preset];
-    if (isLinePreset(preset) && arenaHasObstacles(preset, env)) return 1200;
+    if (isLinePreset(preset) && arenaHasObstacles(preset, env)) return 1550;
     return TICKS_PADRAO;
   }
 
@@ -3388,7 +3447,8 @@
 
     await prepararAgentes(agents, ctx);
     await simularEpisodio(agents, totalTicks, dtSec, env0, preset);
-    await episodiosExtras(agents, eps.slice(1), ctx, totalTicks, dtSec, preset);
+    var extraHeadlessTicks = env.infinito ? totalTicks : Math.min(totalTicks, 1000);
+    await episodiosExtras(agents, eps.slice(1), ctx, extraHeadlessTicks, dtSec, preset);
 
     var baseAg = agents[0];
     var bestAg = melhorAgente(agents, evolveSource !== baseCode);
@@ -5267,8 +5327,9 @@
           lote.forEach(function (ag) { ag.aborted = true; });
           // Cenários extras (desvio de motor para o outro lado...) rodam sem desenhar; nota = média.
           var extraTicks = Number.isFinite(liveMaxTicks) ? liveMaxTicks : Math.max(2000, state.liveTickIdx);
+          var extraCap = env.infinito ? extraTicks : Math.min(extraTicks, 1000);
           if (liveEps.length > 1 && liveCtx) {
-            await episodiosExtras(lote, liveEps.slice(1), liveCtx, extraTicks, 0.04, env.preset);
+            await episodiosExtras(lote, liveEps.slice(1), liveCtx, extraCap, 0.04, env.preset);
             if (!state.liveMode || state.liveAgents !== lote) return;
           }
           var bAg = lote[0];
