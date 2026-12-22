@@ -1,5 +1,10 @@
 HANDOFF.md
 preview-animacoes.html
+preview-*.html
 *.backup*.html
+output/
+video_sandbox/
+__pycache__/
+*.pyc
 .DS_Store
 Thumbs.db

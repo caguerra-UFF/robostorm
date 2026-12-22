@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>RoboStorm · Cenas de Apresentação</title>
+<style>
+:root{
+  --bg-0:#050b16;
+  --bg-1:#09101a;
+  --bg-2:#0f192b;
+  --line:#1f2d44;
+  --ink-1:#f8fafc;
+  --ink-2:#cbd5e1;
+  --ink-3:#94a3b8;
+  --accent:#ff5a1f;
+  --accent-soft:rgba(255,90,31,0.16);
+  --cyan:#38bdf8;
+  --cyan-soft:rgba(56,189,248,0.14);
+  --green:#34d399;
+  --green-soft:rgba(52,211,153,0.14);
+  --amber:#fbbf24;
+  --red:#f87171;
+  --font-display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --font-body:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Mono","Consolas",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;transition:none!important;animation:none!important}
+html,body{
+  width:1920px;height:1080px;overflow:hidden;
+  background:radial-gradient(ellipse 80% 60% at 50% -10%, #142544 0%, #09101a 55%, #050b16 100%);
+  font-family:var(--font-body);color:var(--ink-1);
+  -webkit-font-smoothing:antialiased;
+}
+.bg-grid{
+  position:absolute;inset:0;pointer-events:none;opacity:0.24;
+  background-image:
+    linear-gradient(to right, rgba(56,189,248,0.11) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56,189,248,0.11) 1px, transparent 1px);
+  background-size:48px 48px;
+}
+.mono{font-family:var(--font-mono)}
+.scene-full{position:absolute;inset:0;width:1920px;height:1080px;opacity:0;visibility:hidden}
+
+/* TÍTULO DE ABERTURA */
+#title{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;z-index:20;
+  background:radial-gradient(ellipse 75% 65% at 50% 42%, #13223e 0%, #09101a 60%, #050b16 100%);
+}
+#title .logo-wrap{width:118px;height:118px;margin-bottom:22px;border:2px solid var(--accent);padding:10px;background:#0a1322;display:grid;place-items:center}
+#title .logo-wrap img{max-width:100%;max-height:100%;object-fit:contain}
+#title .tag-top{font:700 16px var(--mono);letter-spacing:0.24em;text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+#title h1{font:800 72px/1.08 var(--font-display);letter-spacing:-0.03em;color:var(--ink-1)}
+#title p{font:400 25px/1.35 var(--font-body);color:var(--ink-2);margin-top:16px;max-width:1100px}
+#title .bar{height:4px;width:0;background:linear-gradient(90deg, var(--accent), var(--cyan));margin-top:28px}
+
+/* CABEÇALHO EDITORIAL */
+.kicker{
+  position:absolute;left:90px;top:46px;display:inline-flex;align-items:center;gap:12px;
+  font:700 15px var(--mono);letter-spacing:0.20em;text-transform:uppercase;color:var(--ink-3);
+}
+.kdot{width:10px;height:10px;background:var(--accent);box-shadow:0 0 12px rgba(255,90,31,0.8)}
+.kdot.cyan{background:var(--cyan);box-shadow:0 0 12px rgba(56,189,248,0.8)}
+.kdot.green{background:var(--green);box-shadow:0 0 12px rgba(52,211,153,0.8)}
+.head{position:absolute;left:90px;right:90px;top:78px;display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px}
+.head h2{font:800 44px/1.1 var(--font-display);letter-spacing:-0.025em}
+.head .sub{font:400 20px/1.3 var(--font-body);color:var(--ink-3);margin-top:6px}
+.head .pill{padding:8px 16px;border:1px solid var(--cyan);background:var(--cyan-soft);font:700 15px var(--mono);color:var(--cyan)}
+
+/* CENA 1A: PROBLEMA & FLUXO */
+.hub-grid{
+  position:absolute;left:90px;right:90px;top:220px;bottom:135px;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:24px;align-items:center;
+}
+.hub-card{
+  background:var(--bg-2);border:1px solid var(--line);border-top:4px solid var(--accent);
+  padding:34px 28px;height:390px;display:flex;flex-direction:column;justify-content:space-between;
+}
+.hub-card.cyan{border-top-color:var(--cyan)}
+.hub-card.green{border-top-color:var(--green)}
+.hub-card.amber{border-top-color:var(--amber)}
+.hub-num{font:700 14px var(--mono);color:var(--ink-3);letter-spacing:0.14em}
+.hub-card h3{font:700 30px/1.18 var(--font-display);margin:14px 0 10px}
+.hub-card p{font:400 19px/1.45 var(--font-body);color:var(--ink-2)}
+.hub-tag{display:inline-block;align-self:flex-start;padding:6px 12px;background:#07101c;border:1px solid var(--line);font:600 15px var(--mono);color:var(--cyan)}
+
+/* CENA 6A: 7 MAPAS INFINITOS */
+.map-table{
+  position:absolute;left:90px;right:90px;top:206px;bottom:145px;
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.map-row{
+  display:grid;grid-template-columns:240px 1fr 220px 210px 150px;gap:20px;align-items:center;
+  padding:13px 22px;background:rgba(15,25,43,0.92);border:1px solid var(--line);border-left:4px solid var(--cyan);
+}
+.map-row.star{border-left-color:var(--accent);background:rgba(24,29,44,0.96)}
+.map-name{font:700 22px var(--font-display);color:var(--ink-1)}
+.map-type{font:500 13px var(--mono);color:var(--ink-3);text-transform:uppercase;margin-top:2px}
+.bars-wrap{display:flex;flex-direction:column;gap:7px}
+.bar-track{position:relative;height:14px;background:#060c16;border:1px solid #1a273c;overflow:hidden}
+.bar-fill{height:100%}
+.bar-fill.base{background:#475569}
+.bar-fill.ia{background:linear-gradient(90deg, var(--accent), #fb923c)}
+.bar-fill.ia.cyan{background:linear-gradient(90deg, #0284c7, var(--cyan))}
+.map-scores{font:600 16px var(--mono);color:var(--ink-2)}
+.map-scores b{color:var(--ink-1);font-size:18px}
+.map-gain{font:800 26px var(--mono);color:var(--green);text-align:right}
+.map-dist{font:600 17px var(--mono);color:var(--cyan);text-align:right}
+
+/* CENA 6B: METODOS (SO PARAMETROS vs LOGICA EVOLUTIVA) */
+.cmp-grid{
+  position:absolute;left:90px;right:90px;top:210px;bottom:195px;
+  display:grid;grid-template-columns:1fr 1fr;gap:34px;
+}
+.cmp-box{
+  background:rgba(15,25,43,0.94);border:1px solid var(--line);padding:34px 36px;
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.cmp-title{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:16px}
+.cmp-title h3{font:800 32px var(--font-display)}
+.cmp-title span{font:600 15px var(--mono);color:var(--ink-3)}
+.cmp-item{margin-top:20px}
+.cmp-lbl{display:flex;justify-content:space-between;font:600 20px var(--font-body);margin-bottom:10px}
+.cmp-lbl .val{font:800 24px var(--mono)}
+.cmp-bar-bg{height:34px;background:#060c16;border:1px solid var(--line)}
+.cmp-bar-in{height:100%;display:flex;align-items:center;padding-left:14px;font:700 15px var(--mono);color:#04080f}
+.cmp-bar-in.par{background:#64748b;color:#f8fafc}
+.cmp-bar-in.log{background:linear-gradient(90deg, var(--accent), #fb923c);color:#fff}
+.cmp-bar-in.log-c{background:linear-gradient(90deg, #0284c7, var(--green));color:#04121b}
+.cmp-note{margin-top:16px;padding:12px 16px;background:#07101c;border-left:3px solid var(--cyan);font:500 17px/1.4 var(--font-body);color:var(--ink-2)}
+.bottom-strip{
+  position:absolute;left:90px;right:90px;bottom:106px;padding:16px 24px;
+  background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.40);
+  font:600 21px var(--font-body);color:var(--ink-1);text-align:center;
+}
+
+/* CENA 6C: POPULACAO E MUTACAO */
+.sweep-grid{
+  position:absolute;left:90px;right:90px;top:210px;bottom:135px;
+  display:grid;grid-template-columns:1fr 1fr;gap:34px;
+}
+.sw-card{background:rgba(15,25,43,0.94);border:1px solid var(--line);padding:32px 34px;display:flex;flex-direction:column;gap:20px}
+.sw-card h3{font:800 28px var(--font-display);border-bottom:1px solid var(--line);padding-bottom:14px}
+.sw-row{padding:18px 20px;background:#07101c;border:1px solid var(--line);display:grid;grid-template-columns:180px 1fr 165px;align-items:center;gap:16px}
+.sw-row.best{border-color:var(--accent);background:rgba(255,90,31,0.10)}
+.sw-k{font:700 20px var(--font-display)}
+.sw-k small{display:block;font:500 14px var(--mono);color:var(--ink-3);margin-top:3px}
+.sw-nums{font:600 17px var(--mono);color:var(--ink-2);line-height:1.45}
+.sw-badge{text-align:right;font:800 22px var(--mono);color:var(--green)}
+
+/* CENA 7A: VANTAGENS */
+.adv-grid{
+  position:absolute;left:90px;right:90px;top:225px;bottom:150px;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:28px;align-items:stretch;
+}
+.adv-card{
+  background:rgba(15,25,43,0.94);border:1px solid var(--line);border-top:5px solid var(--accent);
+  padding:42px 34px;display:flex;flex-direction:column;justify-content:space-between;
+}
+.adv-card.c2{border-top-color:var(--cyan)}
+.adv-card.c3{border-top-color:var(--green)}
+.adv-tag{font:700 14px var(--mono);letter-spacing:0.16em;color:var(--accent);text-transform:uppercase}
+.adv-card.c2 .adv-tag{color:var(--cyan)}
+.adv-card.c3 .adv-tag{color:var(--green)}
+.adv-card h3{font:800 34px/1.15 var(--font-display);margin:16px 0 14px}
+.adv-card p{font:400 21px/1.48 var(--font-body);color:var(--ink-2)}
+.adv-kpi{padding:12px 16px;background:#07101c;border:1px solid var(--line);font:700 17px var(--mono);color:var(--ink-1)}
+
+/* CENA 7B: FECHAMENTO */
+.end-wrap{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+}
+.end-logo{width:132px;height:132px;border:2px solid var(--accent);padding:12px;background:#0a1322;display:grid;place-items:center;margin-bottom:26px}
+.end-logo img{max-width:100%;max-height:100%;object-fit:contain}
+.end-wrap h2{font:800 68px/1.08 var(--font-display);letter-spacing:-0.03em}
+.end-wrap p{font:400 26px var(--font-body);color:var(--ink-2);margin-top:16px}
+#fim-bar{height:4px;width:0;background:linear-gradient(90deg, var(--accent), var(--cyan), var(--green));margin-top:28px}
+
+/* LEGENDA INTEGRADA (#cap) PARA CENAS HTML */
+#cap{
+  position:absolute;left:50%;bottom:32px;transform:translateX(-50%);
+  max-width:1360px;padding:12px 26px;background:rgba(5,11,22,0.90);
+  border:1px solid rgba(56,189,248,0.34);color:#f8fafc;
+  font:600 25px/1.35 var(--font-body);text-align:center;white-space:pre-line;z-index:30;display:none;
+}
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<!-- TÍTULO (primeiros 3s do Bloco 1) -->
+<div id="title">
+  <div class="logo-wrap"><img src="../../assets/img/logo_robostorm.png" alt="RoboStorm"></div>
+  <div class="tag-top">EQUIPE ROBOSTORM · PORTAL E SIMULADOR 2D</div>
+  <h1>Do Acervo ao Código Evoluído</h1>
+  <p>Modelos 3D, editor Arduino ao vivo, pista infinita em paisagem e treino evolutivo com validação quantitativa</p>
+  <div class="bar"></div>
+</div>
+
+<!-- CENA 1A: PROBLEMA UNIFICADO -->
+<section class="scene-full" id="sc-abertura" data-block="b1_abertura" data-in="b1_1-0.2" data-out="b1_1+12">
+  <div class="kicker"><span class="kdot"></span>01 · O PROBLEMA QUE O PORTAL RESOLVE</div>
+  <div class="head">
+    <div>
+      <h2>Tudo do robô em um único fluxo</h2>
+      <div class="sub">Sem arquivos soltos entre pastas, versões perdidas ou testes sem registro</div>
+    </div>
+    <span class="pill">ACERVO + SIMULADOR + IA</span>
+  </div>
+  <div class="hub-grid">
+    <div class="hub-card" data-in="b1_1@0.02" data-dur="0.38">
+      <div><div class="hub-num">ETAPA 01</div><h3>Modelos 3D</h3><p>Chassi, suportes e conjuntos separados por categoria e visualização interativa.</p></div>
+      <span class="hub-tag">Peças e montagens</span>
+    </div>
+    <div class="hub-card cyan" data-in="b1_1@0.12" data-dur="0.38">
+      <div><div class="hub-num">ETAPA 02</div><h3>Código e Esquema</h3><p>Editor ao vivo, leitura comentada linha a linha e diagrama elétrico automático.</p></div>
+      <span class="hub-tag">Versões documentadas</span>
+    </div>
+    <div class="hub-card amber" data-in="b1_1@0.22" data-dur="0.38">
+      <div><div class="hub-num">ETAPA 03</div><h3>Arena e Pista Infinita</h3><p>Nove modalidades com traçado por semente e dificuldade crescente até o nível oito.</p></div>
+      <span class="hub-tag">Prova determinística</span>
+    </div>
+    <div class="hub-card green" data-in="b1_1@0.32" data-dur="0.38">
+      <div><div class="hub-num">ETAPA 04</div><h3>Treino Evolutivo</h3><p>Otimização de parâmetros, lógica de controle e sensores com duelo ao vivo.</p></div>
+      <span class="hub-tag">Dados reais de ganho</span>
+    </div>
+  </div>
+</section>
+
+<!-- CENA 6A: EVOLUÇÃO NOS 7 MAPAS -->
+<section class="scene-full" id="sc-mapas" data-block="b6_estatisticas" data-in="b6_1-0.2" data-out="b6_2">
+  <div class="kicker"><span class="kdot"></span>06 · ESTATÍSTICAS ALCANÇADAS POR MAPA</div>
+  <div class="head">
+    <div>
+      <h2>Evolução nos 7 mapas infinitos (15 gerações)</h2>
+      <div class="sub">Lógica evolutiva · População 20 · Mutação média · Todos os mapas validados até o Nível 8</div>
+    </div>
+    <span class="pill">BASE × MELHOR IA</span>
+  </div>
+  <div class="map-table">
+    <div class="map-row star" data-in="b6_1@0.02" data-dur="0.30">
+      <div><div class="map-name">Segue-Linha 90°</div><div class="map-type">Linha · Nível 3</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.05" data-w="11.6"></div></div>
+        <div class="bar-track"><div class="bar-fill ia" data-bar="b6_1@0.10" data-w="99.3"></div></div>
+      </div>
+      <div class="map-scores">317 → <b>2707 pts</b></div>
+      <div class="map-dist">1,43 m → 12,18 m</div>
+      <div class="map-gain">+753,9%</div>
+    </div>
+    <div class="map-row star" data-in="b6_1@0.06" data-dur="0.30">
+      <div><div class="map-name">Resgate</div><div class="map-type">Linha + Obs · 4 sens.</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.09" data-w="11.9"></div></div>
+        <div class="bar-track"><div class="bar-fill ia" data-bar="b6_1@0.14" data-w="79.8"></div></div>
+      </div>
+      <div class="map-scores">324 → <b>2174 pts</b></div>
+      <div class="map-dist">1,46 m → 9,78 m</div>
+      <div class="map-gain">+571,0%</div>
+    </div>
+    <div class="map-row" data-in="b6_1@0.10" data-dur="0.30">
+      <div><div class="map-name">Slalom</div><div class="map-type">Obstáculos · 0 colisões</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.13" data-w="33.3"></div></div>
+        <div class="bar-track"><div class="bar-fill ia cyan" data-bar="b6_1@0.18" data-w="92.3"></div></div>
+      </div>
+      <div class="map-scores">907 → <b>2515 pts</b></div>
+      <div class="map-dist">4,08 m → 11,32 m</div>
+      <div class="map-gain">+177,3%</div>
+    </div>
+    <div class="map-row" data-in="b6_1@0.14" data-dur="0.30">
+      <div><div class="map-name">Segue-Linha 8</div><div class="map-type">Linha · Nível 2</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.17" data-w="46.2"></div></div>
+        <div class="bar-track"><div class="bar-fill ia" data-bar="b6_1@0.22" data-w="100.0"></div></div>
+      </div>
+      <div class="map-scores">1260 → <b>2726 pts</b></div>
+      <div class="map-dist">5,67 m → 12,27 m</div>
+      <div class="map-gain">+116,3%</div>
+    </div>
+    <div class="map-row" data-in="b6_1@0.18" data-dur="0.30">
+      <div><div class="map-name">Segue-Linha</div><div class="map-type">Linha · Nível 2</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.21" data-w="47.7"></div></div>
+        <div class="bar-track"><div class="bar-fill ia" data-bar="b6_1@0.26" data-w="97.8"></div></div>
+      </div>
+      <div class="map-scores">1300 → <b>2666 pts</b></div>
+      <div class="map-dist">5,85 m → 12,00 m</div>
+      <div class="map-gain">+105,1%</div>
+    </div>
+    <div class="map-row" data-in="b6_1@0.22" data-dur="0.30">
+      <div><div class="map-name">Segue-Linha Gap</div><div class="map-type">Linha c/ falhas · Nível 2</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.25" data-w="51.9"></div></div>
+        <div class="bar-track"><div class="bar-fill ia" data-bar="b6_1@0.30" data-w="99.7"></div></div>
+      </div>
+      <div class="map-scores">1414 → <b>2718 pts</b></div>
+      <div class="map-dist">6,36 m → 12,23 m</div>
+      <div class="map-gain">+92,2%</div>
+    </div>
+    <div class="map-row" data-in="b6_1@0.26" data-dur="0.30">
+      <div><div class="map-name">Labirinto</div><div class="map-type">Obstáculos · 3 ultrassons</div></div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill base" data-bar="b6_1@0.29" data-w="57.4"></div></div>
+        <div class="bar-track"><div class="bar-fill ia cyan" data-bar="b6_1@0.34" data-w="94.7"></div></div>
+      </div>
+      <div class="map-scores">1565 → <b>2582 pts</b></div>
+      <div class="map-dist">7,04 m → 11,62 m</div>
+      <div class="map-gain">+65,0%</div>
+    </div>
+  </div>
+</section>
+
+<!-- CENA 6B: COMPARAÇÃO DE MÉTODOS -->
+<section class="scene-full" id="sc-metodos" data-block="b6_estatisticas" data-in="b6_2" data-out="b6_3">
+  <div class="kicker"><span class="kdot cyan"></span>06 · COMPARATIVO ENTRE MÉTODOS DE TREINO</div>
+  <div class="head">
+    <div>
+      <h2>Só Parâmetros × Lógica Evolutiva</h2>
+      <div class="sub">Mesmas pistas-semente · 12 gerações · População 20 · Ganho sobre o código original</div>
+    </div>
+    <span class="pill">IMPACTO DA ARQUITETURA</span>
+  </div>
+  <div class="cmp-grid">
+    <div class="cmp-box" data-in="b6_2@0.05" data-dur="0.40">
+      <div>
+        <div class="cmp-title"><h3>Segue-Linha Infinito</h3><span>Base: 1203 pts (5,41 m)</span></div>
+        <div class="cmp-item">
+          <div class="cmp-lbl"><span>Só parâmetros</span><span class="val" style="color:#94a3b8">+32,0% (1588 pts · 7,15 m)</span></div>
+          <div class="cmp-bar-bg"><div class="cmp-bar-in par" data-bar="b6_2@0.15" data-w="32">Nível 1</div></div>
+        </div>
+        <div class="cmp-item" style="margin-top:30px">
+          <div class="cmp-lbl"><span>Lógica evolutiva</span><span class="val" style="color:var(--accent)">+108,9% (2513 pts · 11,31 m)</span></div>
+          <div class="cmp-bar-bg"><div class="cmp-bar-in log" data-bar="b6_2@0.28" data-w="96">Nível 2 · PD + controle de lacuna</div></div>
+        </div>
+      </div>
+      <div class="cmp-note">Trocar apenas constantes numéricas limita o ganho de curva e velocidade.</div>
+    </div>
+    <div class="cmp-box" data-in="b6_2@0.15" data-dur="0.40">
+      <div>
+        <div class="cmp-title"><h3>Labirinto Infinito</h3><span>Base: 1228 pts (5,53 m)</span></div>
+        <div class="cmp-item">
+          <div class="cmp-lbl"><span>Só parâmetros</span><span class="val" style="color:var(--red)">0,0% (1228 pts · 2 colisões)</span></div>
+          <div class="cmp-bar-bg"><div class="cmp-bar-in par" data-bar="b6_2@0.25" data-w="18">Estagnado com 1 sensor</div></div>
+        </div>
+        <div class="cmp-item" style="margin-top:30px">
+          <div class="cmp-lbl"><span>Lógica evolutiva</span><span class="val" style="color:var(--green)">+90,4% (2338 pts · 0 colisões)</span></div>
+          <div class="cmp-bar-bg"><div class="cmp-bar-in log-c" data-bar="b6_2@0.38" data-w="90">Nível 2 · 10,52 m · 3 sensores</div></div>
+        </div>
+      </div>
+      <div class="cmp-note">Quando o robô pode ganhar sensores laterais e mudar a lógica, as colisões caem a zero.</div>
+    </div>
+  </div>
+  <div class="bottom-strip" data-in="b6_2@0.48" data-dur="0.40">Conclusão: evoluir lógica e sensores supera o ajuste isolado de parâmetros tanto em linha quanto em obstáculos.</div>
+</section>
+
+<!-- CENA 6C: VARIAÇÃO DE POPULAÇÃO E MUTAÇÃO -->
+<section class="scene-full" id="sc-parametros" data-block="b6_estatisticas" data-in="b6_3" data-out="b6_3+15">
+  <div class="kicker"><span class="kdot green"></span>06 · VARIAÇÃO DE POPULAÇÃO E MUTAÇÃO</div>
+  <div class="head">
+    <div>
+      <h2>Calibrando enxame e taxa de mutação</h2>
+      <div class="sub">12 gerações na Lógica Evolutiva · Comparação de pontuação, convergência e tempo</div>
+    </div>
+    <span class="pill">PONTO ÓTIMO: 24 ROBÔS</span>
+  </div>
+  <div class="sweep-grid">
+    <div class="sw-card" data-in="b6_3@0.05" data-dur="0.40">
+      <h3>Tamanho do enxame (12 vs 24 vs 36)</h3>
+      <div class="sw-row">
+        <div class="sw-k">12 robôs<small>Mais rápido</small></div>
+        <div class="sw-nums">Linha: +108,7% (294 ms)<br>Labirinto: +89,3% (3,05 s)</div>
+        <div class="sw-badge">Gen 10</div>
+      </div>
+      <div class="sw-row best">
+        <div class="sw-k" style="color:var(--accent)">24 robôs<small>Melhor custo-benefício</small></div>
+        <div class="sw-nums">Linha: +108,6% (573 ms)<br>Labirinto: +90,4% (6,25 s · 10,52 m)</div>
+        <div class="sw-badge" style="color:var(--accent)">RECOMENDADO</div>
+      </div>
+      <div class="sw-row">
+        <div class="sw-k">36 robôs<small>Custo computacional maior</small></div>
+        <div class="sw-nums">Linha: +109,0% (843 ms)<br>Labirinto: +90,1% (9,07 s)</div>
+        <div class="sw-badge" style="color:var(--ink-3)">+45% tempo</div>
+      </div>
+    </div>
+    <div class="sw-card" data-in="b6_3@0.20" data-dur="0.40">
+      <h3>Taxa de mutação (Baixa vs Média vs Alta)</h3>
+      <div class="sw-row">
+        <div class="sw-k">Baixa (0,15)<small>Exploração conservadora</small></div>
+        <div class="sw-nums">Linha: +103,2% (2444 pts)<br>Labirinto: +89,6% (2328 pts)</div>
+        <div class="sw-badge" style="color:var(--ink-2)">Gen 12</div>
+      </div>
+      <div class="sw-row best">
+        <div class="sw-k" style="color:var(--cyan)">Média (0,28)<small>Equilíbrio estável</small></div>
+        <div class="sw-nums">Linha: +108,9% (2513 pts · 11,31 m)<br>Labirinto: +90,2% (2336 pts)</div>
+        <div class="sw-badge" style="color:var(--cyan)">Gen 11</div>
+      </div>
+      <div class="sw-row best">
+        <div class="sw-k" style="color:var(--green)">Alta (0,45)<small>Convergência antecipada</small></div>
+        <div class="sw-nums">Linha: +108,9% (2513 pts · pico Gen 8)<br>Labirinto: +90,4% (2338 pts · 10,52 m)</div>
+        <div class="sw-badge">PICO RÁPIDO</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CENA 7A: VANTAGENS -->
+<section class="scene-full" id="sc-vantagens" data-block="b7_vantagens_fim" data-in="b7_1-0.2" data-out="b7_2">
+  <div class="kicker"><span class="kdot"></span>07 · VANTAGENS PARA A EQUIPE</div>
+  <div class="head">
+    <div>
+      <h2>Por que validar no RoboStorm antes da pista</h2>
+      <div class="sub">Economia de tempo de bancada, repetibilidade e rastreabilidade técnica</div>
+    </div>
+    <span class="pill">BENEFÍCIOS COMPROVADOS</span>
+  </div>
+  <div class="adv-grid">
+    <div class="adv-card" data-in="b7_1@0.04" data-dur="0.40">
+      <div>
+        <div class="adv-tag">VANTAGEM 01</div>
+        <h3>Menos desgaste físico em bancada</h3>
+        <p>Testes contínuos sem queimar baterias, motores ou bater protótipos antes de validar a lógica.</p>
+      </div>
+      <div class="adv-kpi">Centenas de corridas em segundos</div>
+    </div>
+    <div class="adv-card c2" data-in="b7_1@0.18" data-dur="0.40">
+      <div>
+        <div class="adv-tag">VANTAGEM 02</div>
+        <h3>Comparação justa por semente</h3>
+        <p>Todas as versões disputam exatamente o mesmo traçado e obstáculos, eliminando achismo.</p>
+      </div>
+      <div class="adv-kpi">Duelo ao vivo entre versões</div>
+    </div>
+    <div class="adv-card c3" data-in="b7_1@0.32" data-dur="0.40">
+      <div>
+        <div class="adv-tag">VANTAGEM 03</div>
+        <h3>Código pronto para a pista real</h3>
+        <p>O algoritmo vencedor gera código Arduino limpo, esquema de ligação atualizado e histórico salvo.</p>
+      </div>
+      <div class="adv-kpi">Do simulador para o microcontrolador</div>
+    </div>
+  </div>
+</section>
+
+<!-- CENA 7B: FECHAMENTO -->
+<section class="scene-full" id="sc-fim" data-block="b7_vantagens_fim" data-in="b7_2" data-out="b7_2+20">
+  <div class="end-wrap">
+    <div class="end-logo" data-in="b7_2@0.05" data-pop="1"><img src="../../assets/img/logo_robostorm.png" alt="RoboStorm"></div>
+    <h2 data-in="b7_2@0.15" data-dur="0.45">RoboStorm</h2>
+    <p data-in="b7_2@0.30" data-dur="0.45">Do projeto em peças ao código evoluído, tudo em um só lugar.</p>
+    <div id="fim-bar"></div>
+  </div>
+</section>
+
+<div id="cap"></div>
+
+<script>
+(() => {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+
+  const allScenes = [...document.querySelectorAll('.scene-full')];
+  const allEls = [...document.querySelectorAll('[data-in]')].filter(el => !el.classList.contains('scene-full'));
+  const allBars = [...document.querySelectorAll('[data-bar]')];
+  const titleEl = document.getElementById('title');
+  const capEl = document.getElementById('cap');
+
+  let TL = null, B = {}, END = 0;
+  let activeScenes = [], activeEls = [], activeBars = [];
+
+  function T(spec) {
+    spec = String(spec).trim();
+    if (/^-?[\d.]+$/.test(spec)) return parseFloat(spec);
+    const m = spec.match(/^(\w+)(?:([+-@])(-?[\d.]+))?$/);
+    if (!m) return null;
+    const base = m[1] === 'END' ? { start: END, slot: 0 } : B[m[1]];
+    if (!base) return null;
+    if (!m[2]) return base.start;
+    const v = parseFloat(m[3]);
+    if (m[2] === '@') return base.start + v * base.slot;
+    return base.start + (m[2] === '+' ? v : -v);
+  }
+
+  window.setTimeline = function(tl) {
+    TL = tl;
+    B = {};
+    TL.beats.forEach(b => { B[b.id] = b; });
+    const lastB = TL.beats[TL.beats.length - 1];
+    END = lastB ? (lastB.start + lastB.slot) : (TL.total || 0);
+
+    activeScenes = [];
+    allScenes.forEach(s => {
+      if (s.dataset.block === TL.block_id) activeScenes.push(s);
+      else { s.style.opacity = 0; s.style.visibility = 'hidden'; }
+    });
+    const inBlock = el => activeScenes.some(sc => sc.contains(el));
+    activeEls = allEls.filter(inBlock);
+    activeBars = allBars.filter(inBlock);
+  };
+
+  window.render = function(t) {
+    if (!TL) return;
+    if (TL.has_title) {
+      const fadeStart = TL.title_fade_start ?? 2.80;
+      const tf = 1 - ease((t - fadeStart) / 0.55);
+      titleEl.style.opacity = tf;
+      titleEl.style.display = tf <= 0.001 ? 'none' : 'flex';
+      if (tf > 0.001) {
+        const tag = titleEl.querySelector('.tag-top');
+        const tk = easeOut((t - 0.05) / 0.5);
+        tag.style.opacity = tk;
+        titleEl.querySelectorAll('h1,p,.logo-wrap').forEach((e, i) => {
+          const k = easeOut((t - 0.15 - i * 0.18) / 0.55);
+          e.style.opacity = k;
+          e.style.transform = `translateY(${(1 - k) * 16}px)`;
+        });
+        titleEl.querySelector('.bar').style.width = (easeOut((t - 0.35) / 1.4) * 520) + 'px';
+      }
+    } else {
+      titleEl.style.display = 'none';
+    }
+
+    activeScenes.forEach(s => {
+      const a = T(s.dataset.in), b = T(s.dataset.out);
+      if (a === null || b === null) { s.style.opacity = 0; s.style.visibility = 'hidden'; return; }
+      const k = Math.min(ease((t - a) / 0.35), 1 - ease((t - b) / 0.35));
+      s.style.opacity = k;
+      s.style.visibility = k <= 0.001 ? 'hidden' : 'visible';
+    });
+
+    activeEls.forEach(e => {
+      const a = T(e.dataset.in);
+      if (a === null) return;
+      const dur = parseFloat(e.dataset.dur || 0.45);
+      const k = easeOut((t - a) / dur);
+      e.style.opacity = k;
+      if (e.dataset.pop) {
+        const sc = 1.18 - 0.18 * k;
+        e.style.transform = `scale(${sc.toFixed(4)})`;
+      } else {
+        e.style.translate = `0 ${((1 - k) * 16).toFixed(1)}px`;
+      }
+    });
+
+    activeBars.forEach(b => {
+      const a = T(b.dataset.bar);
+      if (a === null) return;
+      const w = parseFloat(b.dataset.w || 100);
+      const k = easeOut((t - a) / 0.70);
+      b.style.width = (w * k).toFixed(2) + '%';
+    });
+
+    if (TL.block_id === 'b7_vantagens_fim' && B['b7_2']) {
+      const fbar = document.getElementById('fim-bar');
+      fbar.style.width = (easeOut((t - T('b7_2@0.20')) / 1.1) * 520) + 'px';
+    }
+
+    const inTitle = TL.has_title && t < ((TL.title_fade_start ?? 2.80) + 0.35);
+    let curChunk = null;
+    if (!inTitle) {
+      for (const b of TL.beats) {
+        for (const c of (b.chunks || [])) {
+          if (t >= c.t0 && t < c.t1) { curChunk = c; break; }
+        }
+        if (curChunk) break;
+      }
+    }
+    if (curChunk) {
+      capEl.style.display = 'block';
+      if (capEl.textContent !== curChunk.txt) capEl.textContent = curChunk.txt;
+    } else {
+      capEl.style.display = 'none';
+    }
+  };
+
+  window.__ready = true;
+})();
+</script>
+</body>
+</html>

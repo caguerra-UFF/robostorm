@@ -1,0 +1,63 @@
+/* Proposta de estilo da janela de código (card do robô).
+   Só aparência: mesmas posições, mesmos botões. Escopo: #dlgCodigo. */
+#dlgCodigo{--ui:"Inter","Segoe UI",system-ui,sans-serif;--sky:#7DD3FC;--painel:#12223A;--painel-2:#0A1322;--borda:#24405F}
+
+/* Cabeçalho */
+#dlgCodigo .sim-modal-head{background:var(--painel);border-bottom:3px solid var(--rs-accent)}
+#dlgCodigo #dlgCodigoTitulo{font:700 19px var(--disp);letter-spacing:-.01em;color:#fff}
+
+/* Abas em pílula: a ativa fica laranja cheia */
+#dlgCodigo .sim-code-tabs{gap:4px;padding-bottom:4px}
+#dlgCodigo .sim-tab{padding:6px 14px;font:700 13px var(--ui);color:#A9BCD6;background:#16263D;border:1px solid var(--borda);border-radius:999px;margin:0}
+#dlgCodigo .sim-tab:hover{color:#fff;border-color:var(--sky)}
+#dlgCodigo .sim-tab.ativo{background:var(--rs-accent);border-color:var(--rs-accent);color:#0B1220}
+
+/* Barras e painéis: cartões com cantos arredondados */
+#dlgCodigo .sim-bar{background:var(--painel);border-color:var(--borda);border-radius:8px;padding:6px 8px;gap:6px}
+
+/* Botões, seletores e campos */
+#dlgCodigo .sim-btn,#dlgCodigo .sim-select,#dlgCodigo .ai-input,#dlgCodigo .sim-robo-pill{height:28px;font:600 12.5px var(--ui);background:#16263D;color:#E6EEF9;border:1px solid var(--borda);border-radius:6px}
+#dlgCodigo .sim-btn:hover,#dlgCodigo .sim-ico-btn:hover{border-color:var(--sky);color:#fff}
+#dlgCodigo .sim-btn-prim{height:28px;padding:0 14px;font:800 12.5px var(--ui);color:#0B1220;border-radius:6px;box-shadow:0 2px 0 #B83A0E}
+#dlgCodigo .sim-ico-btn{border-radius:6px;background:#16263D;border-color:var(--borda)}
+#dlgCodigo .sim-robo-pill{border-radius:999px}
+#dlgCodigo input[type="checkbox"]{accent-color:var(--rs-accent);width:15px;height:15px}
+
+/* Editor de código */
+#dlgCodigo .sim-editor{font:400 13.5px/1.7 var(--mono);background:var(--painel-2);color:#E6EEF9;padding:12px 16px;border:1px solid var(--borda);border-left:4px solid var(--rs-accent);border-radius:8px;caret-color:var(--rs-accent)}
+#dlgCodigo .sim-status{font:600 12.5px var(--ui);color:#D1FAE5;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.45);border-left:4px solid #10B981;border-radius:8px}
+
+/* Treino: cada etapa vira uma faixa de título */
+#dlgCodigo .ai-step-lbl{font:800 13px var(--ui);color:#fff;text-transform:none;letter-spacing:0;padding:6px 10px;margin-top:4px;background:rgba(125,211,252,.12);border-left:4px solid var(--sky);border-radius:6px}
+#dlgCodigo .ai-chk{font:600 12.5px var(--ui);color:#E6EEF9}
+#dlgCodigo .ai-mode-badge{font:700 11.5px var(--ui);border-radius:999px;padding:3px 10px}
+#dlgCodigo .ai-kpi{background:var(--painel-2);border:1px solid var(--borda);border-radius:8px;padding:4px 10px}
+#dlgCodigo .ai-kpi small{font:600 10.5px var(--ui);color:#A9BCD6;text-transform:none}
+#dlgCodigo .ai-kpi b{font:800 17px var(--mono);color:#fff}
+#dlgCodigo #aiKpiBase{color:#FDBA74}
+#dlgCodigo #aiKpiBest{color:var(--sky)}
+#dlgCodigo .ai-chart-canvas{border-radius:8px;border-color:var(--borda)}
+#dlgCodigo .ai-causas-table{font:500 12px/1.3 var(--ui);border-radius:8px;overflow:hidden;border-color:var(--borda)}
+#dlgCodigo .ai-causas-table th,#dlgCodigo .ai-causas-table td{padding:2px 8px}
+#dlgCodigo .ai-causas-table th{font:700 11.5px var(--ui);color:#A9BCD6;background:#16263D}
+#dlgCodigo .ai-causas-table tbody tr:nth-child(odd){background:rgba(255,255,255,.035)}
+#dlgCodigo .ai-diag-box{font:500 12.5px/1.5 var(--ui);color:#E6EEF9;border-radius:8px;border-left-width:4px}
+#dlgCodigo .ai-api-foot{font:500 11.5px var(--ui);color:#A9BCD6}
+#dlgCodigo .ai-target-bar,#dlgCodigo .ai-freedom-bar,#dlgCodigo .ai-freedom-lbl,#dlgCodigo .ai-target-bar span{font-family:var(--ui)!important;text-transform:none}
+
+/* Coluna direita e rodapé da arena */
+#dlgCodigo .sim-sensor-row{font:600 12px var(--ui);background:var(--painel-2);border-color:var(--borda);border-radius:6px;padding:2px 6px}
+#dlgCodigo .sim-sensor-row select,#dlgCodigo .sim-mini-btn{height:23px;font:600 12px var(--ui);border-radius:5px}
+#dlgCodigo .sim-serial{font:400 12.5px/1.5 var(--mono);color:#E6EEF9;border-radius:8px}
+#dlgCodigo .sim-hud-dock{border-radius:10px;border-color:var(--borda);background:rgba(18,34,58,.95)}
+#dlgCodigo .sim-xray-wrap,#dlgCodigo .sim-canvas-wrap{border-radius:8px}
+
+/* Compactação vertical da coluna de Treino: os botões finais continuam visíveis */
+#dlgCodigo .sim-ai-wrap .sim-btn,#dlgCodigo .sim-ai-wrap .sim-select,#dlgCodigo .sim-ai-wrap .ai-input,#dlgCodigo .sim-ai-wrap .sim-btn-prim{height:25px}
+#dlgCodigo .ai-step-lbl{padding:3px 8px;margin-top:1px;font-size:12.5px}
+#dlgCodigo .ai-kpi{padding:2px 8px}
+#dlgCodigo .ai-kpi b{font-size:15px;line-height:1.2}
+#dlgCodigo .ai-chart-canvas{height:80px}
+#dlgCodigo .ai-causas-table{line-height:1.15}
+#dlgCodigo .ai-causas-table th,#dlgCodigo .ai-causas-table td{padding:1px 8px}
+#dlgCodigo .ai-diag-box{padding:4px 8px;line-height:1.35}

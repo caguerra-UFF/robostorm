@@ -1,0 +1,30 @@
+data,area,mudanca,metrica,antes,depois,delta_pp,delta_pct,selo,fonte
+2026-12-17,RL GPU,Raiz obstaculos (memoria de desvio + leque US + bonus retorno + PPO 64/0.995),superacao de obstaculos %,16.6,92.9,76.3,459.6,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-17,RL GPU,Raiz obstaculos,mortes em obstaculos %,97.9,16.0,-81.9,-83.7,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-17,RL GPU,CUDAGraph + reset parcial,velocidade de treino (x),1.0,2.4,,140.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,E memoria temporal (slalom),superacao slalom %,42.5,53.8,11.3,26.6,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,F fecha brecha da contramao (slalom sem memoria),superacao slalom %,26.4,42.5,16.1,61.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,F fecha brecha da contramao (slalom com memoria),superacao slalom %,33.3,42.0,8.7,26.1,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,F fecha brecha da contramao (labirinto),superacao labirinto %,20.0,22.0,2.0,10.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,G ultrassom fiel as paredes (labirinto),superacao labirinto %,22.0,38.7,16.7,75.9,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,G ultrassom fiel as paredes (slalom),superacao slalom %,42.0,55.0,13.0,31.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,G custo de velocidade,passos por segundo relativo,100,88,,-12.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,H center_pen=0 em linha livre (labirinto),superacao labirinto % (media 2 sementes),38.7,75.9,37.2,96.1,C,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,H center_pen=0 em linha livre (slalom),superacao slalom % (media 2 sementes),55.05,84.5,29.45,53.5,C,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,H mortes no labirinto,mortes por avaliacao,32000,7600,,-76.3,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,I memoria longa (labirinto),superacao labirinto %,75.9,80.6,4.7,6.2,C,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,I memoria longa (slalom),superacao slalom %,84.5,90.3,5.8,6.9,C,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,M 6M para 60M passos (labirinto),superacao labirinto %,45.0,79.5,34.5,76.7,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,M 6M para 60M passos (slalom),superacao slalom %,60.2,90.3,30.1,50.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,M 2048 para 8192 robos paralelos,tempo de treino 60M (min),10,3,,-70.0,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-18,RL GPU,K 120M passos (descartado),superacao labirinto %,80.6,64.2,-16.4,-20.3,M,docs/RL-GPU-OBSTACULOS.md
+2026-12-17,RL GPU,Treino A pico para ultimo update (ESP32),retorno medio,458.0,318.6,,-30.4,P,captura de tela
+2026-12-19,RL GPU,Treino B ESP32 pico (u40) para final (u916),retorno medio,309.8,54.0,,-82.6,M,output/rl/line/esp32/history.json
+2026-12-19,RL GPU,Treino B ESP32 pico (u40) para final (u916),na pista %,74.4,92.2,17.8,23.9,M,output/rl/line/esp32/history.json
+2026-12-19,RL GPU,Treino B Arduino pico (u40) para final (u916),retorno medio,297.3,24.8,,-91.7,M,output/rl/line/arduino/history.json
+2026-12-19,RL GPU,Treino B Arduino pico (u40) para final (u916),na pista %,73.5,0.7,-72.8,-99.0,M,output/rl/line/arduino/history.json
+2026-12-19,RL GPU,Ambiente com ultrassom + obstaculos (ESP32),FPS,167019,131001,,-21.6,P/M,captura + esp32 json
+2026-12-19,RL GPU,Ambiente com ultrassom + obstaculos (Arduino),FPS,167019,126402,,-24.3,P/M,captura + arduino json
+2026-12-17,Simulador,Correcao pinos do motor (hw.exportPins),Motor E/D ao aplicar RL em robo meta %,0,66,,,M,navegador
+2026-12-14,Robo meta,lf-42bots vs robo base,tempo de pista (s),15.6,11.2,,-28.2,M,assets/js/robo-meta.js
+2026-12-17,Interface,Log PowerShell RL (altura),altura px,11.6,44.05,,279.7,M,navegador

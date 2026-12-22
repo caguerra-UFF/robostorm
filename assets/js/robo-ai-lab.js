@@ -238,16 +238,19 @@
         return Math.min(d, raioAteBolaCm(bolaAg, x, y, th, maxCm));
       };
     }
+    var yawDeg = ((agent.theta - (typeof agent._gyroZeroRad === 'number' ? agent._gyroZeroRad : agent.theta)) * 180) / Math.PI;
     var out = global.RoboStormSensorModel.ler(s, wp, {
       lum: env.sampleFloor,
       dist: distFn,
       obstaculos: (env && env.obstaculosPerto) ? env.obstaculosPerto(agent.x) : (env.obstacles || []),
       limites: (env && (env.limitesToque || env.limites)) || null,
+      yawDeg: yawDeg,
       rand: agent.rand || Math.random,
       ruido: ((env.rewardCfg && env.rewardCfg.simNoisePct) || 0) / 100
     });
     // última leitura fica no sensor: o Raio-X ao vivo (prévia do líder) acende com ela
     s.lastAnalog = out.analog; s.lastDigital = out.digital; s.lastCm = out.cm;
+    if (s.typeId === 'mpu6050') s.lastYawDeg = out.yawDeg;
     return out;
   }
 
@@ -258,7 +261,7 @@
         typeId: s.typeId,
         pin: s.pin,
         mode: s.mode,
-        fwd: Number(s.fwd) || 20,
+        fwd: typeof s.fwd === 'number' && isFinite(s.fwd) ? s.fwd : (s.typeId === 'mpu6050' ? 0 : 20),
         lat: Number(s.lat) || 0,
         angleDeg: Number(s.angleDeg) || 0,
         alturaCm: typeof s.alturaCm === 'number' ? s.alturaCm : (s.altura === 'alto' ? 10 : undefined)
@@ -279,6 +282,7 @@
     var forceAsym = Math.random() < 0.55;
     var asymTargetIdx = forceAsym ? Math.floor(Math.random() * cloned.length) : -1;
     cloned.forEach(function (s, idx) {
+      if (ehGyro(s)) { s.fwd = 0; s.lat = 0; s.angleDeg = 0; return; }
       if (Math.random() < mutRate || cloned.length <= 4 || idx === asymTargetIdx) {
         var indivFwd = (Math.random() * 2 - 1) * 4.5 * ms;
         var indivLat = (Math.random() * 2 - 1) * 4.5 * ms + (idx === asymTargetIdx ? ((Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 2.5)) : 0);
@@ -470,7 +474,8 @@
       { k: 'evadePassoMs', min: 420, max: 1450, def: 820 },
       { k: 'evadeLado', min: -1, max: 1, def: 0 }, // −1 esquerda · 1 direita · 0 lado mais livre (sem pista: alterna)
       { k: 'bifLado', min: -1, max: 1, def: 1 },
-      { k: 'travaCurva', min: 0, max: 1, def: 0 } // 1: só o IR de um lado vê a linha (quina de 90°) -> gira até o do meio achar
+      { k: 'travaCurva', min: 0, max: 1, def: 0 }, // 1: só o IR de um lado vê a linha (quina de 90°) -> gira até o do meio achar
+      { k: 'giroMaxGraus', min: 90, max: 165, def: 135 } // limite de guinada (MPU-6050) para não acumular 180° e voltar pela linha
     ],
     maze: [
       { k: 'velBase', min: 145, max: 225, def: 185 },
@@ -559,6 +564,7 @@
 
   function ehIR(s) { return Boolean(s) && (s.typeId === 'tcrt5000' || s.typeId === 'qtr1a'); }
   function ehDist(s) { return Boolean(s) && (s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'); }
+  function ehGyro(s) { return Boolean(s) && s.typeId === 'mpu6050'; }
   // Sensor na TRASEIRA: IR de borda atrás do eixo (fwd < 0) ou ultrassom olhando para trás (|ângulo| >= 120).
   function ehTras(s) {
     if (ehIR(s)) return (Number(s.fwd) || 0) < 0;
@@ -673,7 +679,10 @@
       }
       irs.forEach(function (s) { s.lat = r1(s.lat); });
     }
-    list.forEach(function (s) { if (ehDist(s)) encaixarDistNaBorda(s); });
+    list.forEach(function (s) {
+      if (ehDist(s)) encaixarDistNaBorda(s);
+      else if (ehGyro(s)) { s.pin = 'I2C'; s.mode = 'gyro'; s.fwd = 0; s.lat = 0; s.angleDeg = 0; }
+    });
     return list;
   }
 
@@ -860,6 +869,7 @@
     return a;
   }
   function ehCentral(s) {
+    if (ehGyro(s)) return true;
     var a = Math.abs(angNorm(s.angleDeg));
     return Math.abs(Number(s.lat) || 0) <= SIM_TOL_LAT && (a <= SIM_TOL_ANG || a >= 180 - SIM_TOL_ANG);
   }
@@ -1015,6 +1025,7 @@
     p.centrais.concat(p.orfaos).forEach(function (i) {
       if (!(Math.random() < mutRate || pequeno)) return;
       var s = list[i];
+      if (ehGyro(s)) return;
       var sinal = ehCentral(s) ? 0 : ((Number(s.lat) || 0) < 0 ? -1 : 1);
       mexer(s, sinal, (Math.random() * 2 - 1) * 4.5 * ms, (Math.random() * 2 - 1) * 4.5 * ms, (Math.random() * 2 - 1) * 6 * ms);
     });
@@ -1305,6 +1316,12 @@
     var vE = 0, vD = 0;
     if (g._kind === 'line') {
       if (agent._evadeCooldownMs > 0) agent._evadeCooldownMs -= dtMs;
+      var gyroSen = null;
+      for (var gi = 0; gi < agent.sensors.length; gi++) {
+        if (ehGyro(agent.sensors[gi])) { gyroSen = agent.sensors[gi]; break; }
+      }
+      var giroDeg = gyroSen ? (lerSensorKernel(agent, gyroSen, env).yawDeg || 0) : 0;
+      var giroMax = g.giroMaxGraus || 135;
       var ativos = 0, somaPesos = 0, hasLeft = false, hasCenter = false, hasRight = false;
       for (var k = 0; k < irList.length; k++) {
         if (irList[k].val > g.limite) {
@@ -1374,7 +1391,14 @@
       if (travaCurvaAtiva(g, irList)) {
         if (agent._curva) {
           agent._curvaMs -= dtMs;
-          if (hasCenter || agent._curvaMs <= 0) { agent._curva = 0; agent._prevErr = 0; }
+          if (gyroSen && Math.abs(giroDeg) >= giroMax) {
+            agent._ultimoLado = giroDeg > 0 ? -1 : 1;
+            agent._curva = 0;
+            agent._prevErr = 0;
+          } else if (hasCenter || agent._curvaMs <= 0) {
+            agent._curva = 0;
+            agent._prevErr = 0;
+          }
         }
         if (!agent._curva && !hasCenter && hasLeft !== hasRight) {
           agent._curva = hasRight ? 1 : -1;
@@ -1391,6 +1415,7 @@
       if (ativos > 0) {
         agent._emGap = false;
         agent._lostMs = 0;
+        if (gyroSen) agent._gyroZeroRad = agent.theta;
         var err = (hasLeft && hasRight && !hasCenter)
           ? (((g.bifLado !== undefined ? g.bifLado : 1) >= 0 ? 1 : -1) * 55)
           : (somaPesos / ativos);
@@ -1405,10 +1430,15 @@
         agent._lostMs += dtMs;
         if (agent._lostMs <= g.tempoGapMs) {
           vE = g.velBase; vD = g.velBase;
-        } else if ((agent._ultimoLado || 1) >= 0) {
-          vE = g.velPivoFrente; vD = -g.velPivoRe;
         } else {
-          vE = -g.velPivoRe; vD = g.velPivoFrente;
+          if (gyroSen && Math.abs(giroDeg) >= giroMax) {
+            agent._ultimoLado = giroDeg > 0 ? -1 : 1;
+          }
+          if ((agent._ultimoLado || 1) >= 0) {
+            vE = g.velPivoFrente; vD = -g.velPivoRe;
+          } else {
+            vE = -g.velPivoRe; vD = g.velPivoFrente;
+          }
         }
       }
     } else if (g._kind === 'maze') {
@@ -1652,7 +1682,7 @@
       ];
     }
 
-    return { irPins: irPins, usPin: usPin, usList: usList, trigPin: trigPin, echoNum: echoNum, decls: decls, setupLines: setupLines, moverFn: moverFn };
+    return { irPins: irPins, usPin: usPin, usList: usList, hasGyro: (sensors || []).some(ehGyro), trigPin: trigPin, echoNum: echoNum, decls: decls, setupLines: setupLines, moverFn: moverFn };
   }
 
   // Trechos comuns do código gerado.
@@ -1739,6 +1769,7 @@
       );
       var comTrava = travaCurvaAtiva(g, hw.irPins);
       if (comTrava) lines.push('int curva = 0;            // trava de curva: -1 girando à esquerda, 1 à direita', 'unsigned long curvaFim = 0;');
+      if (hw.hasGyro) lines.push('int giroMaxGraus = ' + (g.giroMaxGraus || 135) + '; // MPU-6050: impede acumular 180° e voltar pela mesma linha');
       var allowLineUs = Boolean(hw.usPin && arenaHasObstacles(preset, env));
       var ecosLinha = allowLineUs ? nomearEcos(hw.usList, 'ECHO') : [];
       if (allowLineUs) {
@@ -1837,7 +1868,9 @@
       if (comTrava) {
         lines.push(
           '  // trava de curva (quina de 90°): só o IR de um lado vê a linha -> gira até o do meio achar',
-          '  if (curva != 0 && (temCen || millis() >= curvaFim)) { curva = 0; erroAnterior = 0; }',
+          hw.hasGyro
+            ? '  if (curva != 0) { float gCurva = lerGiroGraus(); if (abs(gCurva) >= giroMaxGraus) { ultimoLado = gCurva > 0 ? -1 : 1; curva = 0; erroAnterior = 0; } else if (temCen || millis() >= curvaFim) { curva = 0; erroAnterior = 0; } }'
+            : '  if (curva != 0 && (temCen || millis() >= curvaFim)) { curva = 0; erroAnterior = 0; }',
           '  if (curva == 0 && !temCen && temEsq != temDir) { curva = temDir ? 1 : -1; ultimoLado = curva; curvaFim = millis() + 1500; }',
           '  if (curva != 0) {',
           '    if (curva > 0) mover(velPivoFrente, -velPivoRe); else mover(-velPivoRe, velPivoFrente);',
@@ -1848,6 +1881,7 @@
       lines.push(
         '  if (ativos > 0) {',
         '    emGap = 0;',
+        hw.hasGyro ? '    zerarGiro();' : '',
         '    int erro = (temEsq && temDir && !temCen) ? (bifLado * 55) : (soma / ativos);',
         '    if (abs(erro) >= 5) ultimoLado = erro > 0 ? 1 : -1;',
         '    int deriv = erro - erroAnterior;',
@@ -1858,10 +1892,17 @@
         '    if (emGap == 0) { emGap = 1; semLinhaDesde = millis(); }',
         '    if (millis() - semLinhaDesde <= tempoGapMs) {',
         '      mover(velBase, velBase);',
-        '    } else if (ultimoLado >= 0) {',
-        '      mover(velPivoFrente, -velPivoRe);',
-        '    } else {',
-        '      mover(-velPivoRe, velPivoFrente);',
+        '    } else {'
+      );
+      if (hw.hasGyro) {
+        lines.push(
+          '      float giroAtual = lerGiroGraus();',
+          '      if (abs(giroAtual) >= giroMaxGraus) ultimoLado = giroAtual > 0 ? -1 : 1;'
+        );
+      }
+      lines.push(
+        '      if (ultimoLado >= 0) mover(velPivoFrente, -velPivoRe);',
+        '      else mover(-velPivoRe, velPivoFrente);',
         '    }',
         '  }',
         '}'
@@ -2334,6 +2375,7 @@
     if (pinArg === undefined || pinArg === null || pinArg === false) return null;
     if (typeof pinArg === 'string') {
       var up = pinArg.trim().toUpperCase();
+      if (up === 'I2C' || up === 'SDA' || up === 'SCL') return 'I2C';
       if (/^A[0-7]$/.test(up)) return up;
       if (/^D([0-9]|1[0-3])$/.test(up)) return up;
       var asNum = Number(up);
@@ -2525,6 +2567,8 @@
       x: pose.x,
       y: pose.y,
       theta: pose.theta,
+      _gyroZeroRad: pose.theta,
+      _gyroLastOmega: 0,
       startX: pose.x,
       startY: pose.y,
       maxProgressX: pose.x,
@@ -2775,6 +2819,30 @@
         var lim = (typeof timeoutUs === 'number' && timeoutUs > 0) ? timeoutUs : 1000000;
         return pulso > lim ? 0 : pulso;
       },
+      lerGiroGraus: function () {
+        var gSen = null;
+        for (var i = 0; i < agent.sensors.length; i++) {
+          if (ehGyro(agent.sensors[i])) { gSen = agent.sensors[i]; break; }
+        }
+        if (!gSen) return 0;
+        var out = lerSensorKernel(agent, gSen, env);
+        var deg = Math.round((out.yawDeg || 0) * 10) / 10;
+        agent.leituras['I2C'] = (deg >= 0 ? '+' : '') + deg + '°';
+        return deg;
+      },
+      gyroYaw: function () { return hw.lerGiroGraus(); },
+      lerGiroVel: function () {
+        var hasG = agent.sensors.some(ehGyro);
+        if (!hasG) return 0;
+        return Math.round((((agent._gyroLastOmega || 0) * 180) / Math.PI) * 10) / 10;
+      },
+      zerarGiro: function () {
+        agent._gyroZeroRad = agent.theta;
+        for (var i = 0; i < agent.sensors.length; i++) {
+          if (ehGyro(agent.sensors[i])) lerSensorKernel(agent, agent.sensors[i], env);
+        }
+      },
+      gyroReset: function () { hw.zerarGiro(); },
       delay: function (ms) {
         if (agent.aborted) return Promise.reject(new Error('__ABORT__'));
         var waitMs = Math.max(0, Number(ms) || 0);
@@ -2959,6 +3027,7 @@
     var vR = agent._vR;
     var v = (vL + vR) * 0.5;
     var omega = (vL - vR) / WHEELBASE;
+    agent._gyroLastOmega = omega;
     var efPisoFn = env && ((env.infinito && env.infinito.efeitoPiso) || env.efeitoPiso);
     if (efPisoFn) {
       var efPiso = efPisoFn(agent.x, agent.y);
@@ -3717,8 +3786,8 @@
     return L.join('\n');
   }
 
-  // Só o estoque da equipe (TCRT5000 e HC-SR04); sensor fora do estoque precisa ser aprovado para compra antes.
-  var TIPOS_NOVOS_IA = { tcrt5000: true, hcsr04: true };
+  // Só o estoque da equipe (TCRT5000, HC-SR04 e MPU-6050); sensor fora do estoque precisa ser aprovado para compra antes.
+  var TIPOS_NOVOS_IA = { tcrt5000: true, hcsr04: true, mpu6050: true };
 
   function faixaTxt(a, b) { return a === b ? String(a) : (a + ' a ' + b); }
 
@@ -3769,6 +3838,7 @@
       if (pin && !proibidos[pin]) pedido[pin] = it;
     });
     function posicionar(s, it, novo) {
+      if (ehGyro(s)) { s.pin = 'I2C'; s.mode = 'gyro'; s.fwd = 0; s.lat = 0; s.angleDeg = 0; return s; }
       if (it && hMax && ehDist(s) && isFinite(Number(it.altura))) s.alturaCm = Math.round(clamp(Number(it.altura), 1, hMax));
       if (!it || !(fr.sensorPos || novo)) return s;
       var f = Number(it.fwd);
@@ -3799,9 +3869,11 @@
         s = Object.assign({}, ex);
       } else {
         var tipoIa = it ? String(it.tipo || it.typeId || '').toLowerCase() : '';
-        var tipo = TIPOS_NOVOS_IA[tipoIa] ? tipoIa : (det.mode === 'pulse' ? 'hcsr04' : (/^A/.test(pin) ? 'tcrt5000' : (det.typeId || 'tcrt5000')));
+        var tipo = TIPOS_NOVOS_IA[tipoIa] ? tipoIa : (pin === 'I2C' || det.typeId === 'mpu6050' ? 'mpu6050' : (det.mode === 'pulse' ? 'hcsr04' : (/^A/.test(pin) ? 'tcrt5000' : (det.typeId || 'tcrt5000'))));
         var t = pinos.length <= 1 ? 0 : (idx / (pinos.length - 1)) - 0.5;
-        s = { typeId: tipo, pin: pin, mode: tipo === 'hcsr04' ? 'pulse' : (det.mode === 'digital' ? 'digital' : 'analog'), fwd: 22, lat: Math.round(t * 32 * 10) / 10, angleDeg: 0 };
+        s = tipo === 'mpu6050'
+          ? { typeId: 'mpu6050', pin: 'I2C', mode: 'gyro', fwd: 0, lat: 0, angleDeg: 0 }
+          : { typeId: tipo, pin: pin, mode: tipo === 'hcsr04' ? 'pulse' : (det.mode === 'digital' ? 'digital' : 'analog'), fwd: 22, lat: Math.round(t * 32 * 10) / 10, angleDeg: 0 };
       }
       return posicionar(s, it, !ex);
     });
@@ -3978,7 +4050,8 @@
         ? '- ATENÇÃO ARENA SEM PAREDES: NÃO adicione nem leia sensores ultrassônicos (HC-SR04/pulseIn) nesta prova; use apenas os sensores IR de linha/borda.'
         : '- DESVIO CONTÍNUO COM PAREDES: evite dar ré por padrão; use sensores angulados (ex.: -38°/0°/+38°) para esterçar em frente pelo lado mais aberto.'),
       '- Se o código usa AFMotor, mantenha `#include <AFMotor.h>` e `AF_DCMotor`. Se usa Ponte H L298N (`IN1..IN4`), mantenha os pinos digitais/PWM.',
-      '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
+      '- Funções suportadas: setup(), loop(), pinMode, digitalWrite, analogWrite, analogRead, digitalRead, pulseIn, lerGiroGraus(), lerGiroVel(), zerarGiro(), delay, millis, constrain, map, abs, min, max, Serial.print/println, tone.',
+      '- GIROSCÓPIO MPU-6050 (pino "I2C", tipo "mpu6050"): `lerGiroGraus()` retorna o ângulo acumulado em graus desde `zerarGiro()`. Em Segue-Linha, chame `zerarGiro()` quando estiver na linha e limite buscas/curvas (ex.: `abs(lerGiroGraus()) < 135`) para nunca acumular 180° e voltar pela mesma linha.',
       '- Evite delay() dentro de setup() e mantenha o código .ino direto (até ~120 linhas, comentários curtos) para caber no JSON sem truncar. Declare os números ajustáveis como variáveis globais `int nome = valor;` no topo: eles serão otimizados automaticamente depois.',
       '- Pinos ativos neste robô: ' + sensorDesc + '. Tração: ' + (hw.driveId || '2wd-traseira') + '.',
       pedeSensores

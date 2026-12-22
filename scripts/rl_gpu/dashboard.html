@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoboStorm · Treino RL em GPU ao Vivo</title>
+<style>
+  :root {
+    --bg: #090d14; --panel: #111826; --card: #161f30; --border: #253248;
+    --text: #e6edf7; --muted: #8ea0b8; --accent: #38bdf8; --accent2: #22c55e;
+    --warn: #f59e0b; --bad: #ef4444; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); }
+  .layout { display: grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .main { padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow-x: hidden; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+  .badge { display: inline-block; font: 600 11px var(--mono); padding: 3px 8px; border-radius: 999px; background: #1e293b; color: var(--accent); border: 1px solid var(--border); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 7px 9px; border-radius: 7px; font: 500 12px var(--mono); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  button { border: 0; border-radius: 8px; padding: 9px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .btn-start { background: var(--accent); color: #051320; }
+  .btn-start:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-stop { background: #2a1820; color: #fca5a5; border: 1px solid #7f1d1d; }
+  .btn-stop:disabled { opacity: .45; cursor: not-allowed; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+  .kpi .lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .kpi .val { font: 700 18px var(--mono); margin-top: 4px; }
+  .progress-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .progress-head { display: flex; justify-content: space-between; font: 500 12px var(--mono); margin-bottom: 6px; color: var(--muted); }
+  .bar-bg { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+  .bar-fg { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .2s; }
+  .grid-vis { display: grid; grid-template-columns: 420px 1fr; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .card-title { font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 8px; display: flex; justify-content: space-between; }
+  canvas.arena { width: 100%; height: 390px; background: #070a10; border-radius: 8px; display: block; }
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  canvas.chart { width: 100%; height: 180px; display: block; }
+  .exports { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .exp-item { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; display: flex; flex-direction: column; gap: 4px; }
+  .exp-links { display: flex; gap: 8px; }
+  .exp-links a { color: var(--accent); text-decoration: none; font: 600 11px var(--mono); }
+  .exp-links a:hover { text-decoration: underline; }
+  .err { background: #3b1318; border: 1px solid #ef4444; color: #fecaca; border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .grid-vis { grid-template-columns: 1fr; } .charts-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div>
+      <h1>RoboStorm RL GPU</h1>
+      <div class="badge" id="gpuBadge">Detectando GPU...</div>
+    </div>
+
+    <div class="row2">
+      <label>Modalidade
+        <select id="cfgEnv">
+          <option value="line">Segue-Linha</option>
+          <option value="sumo">Sumô Self-Play</option>
+        </select>
+      </label>
+      <label>Alvo (.ino)
+        <select id="cfgTarget">
+          <option value="both">Ambos</option>
+          <option value="arduino">Arduino</option>
+          <option value="esp32">ESP32</option>
+        </select>
+      </label>
+    </div>
+
+    <label>Camadas Arduino (ex: 20,12 ou 16,12,8)
+      <input id="cfgArduinoLayers" value="20,12">
+    </label>
+    <label>Camadas ESP32 (ex: 32,16 ou 64,32)
+      <input id="cfgEsp32Layers" value="32,16">
+    </label>
+    <label>Camadas Crítico na GPU (ex: 64,64)
+      <input id="cfgCriticLayers" value="64,64">
+    </label>
+
+    <div class="row2">
+      <label>Envs paralelos
+        <input id="cfgNumEnvs" type="number" value="2048" min="64" max="8192" step="64">
+      </label>
+      <label>Passos por alvo
+        <input id="cfgSteps" type="number" value="6000000" min="10000" step="200000">
+      </label>
+    </div>
+
+    <div class="row2">
+      <label>Learning Rate
+        <input id="cfgLr" value="0.0005">
+      </label>
+      <label>Seed
+        <input id="cfgSeed" type="number" value="42">
+      </label>
+    </div>
+
+    <label class="check"><input id="cfgRand" type="checkbox" checked> Randomização sim-to-real</label>
+
+    <div class="btns">
+      <button class="btn-start" id="btnStart">▶ Iniciar Treino</button>
+      <button class="btn-stop" id="btnStop" disabled>■ Parar</button>
+    </div>
+
+    <div class="err" id="errBox"></div>
+
+    <div>
+      <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px;">Arquivos Exportados (.ino)</div>
+      <div class="exports" id="exportsList"><span style="font-size:11.5px;color:var(--muted)">Nenhum treino finalizado ainda.</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="progress-wrap">
+      <div class="progress-head">
+        <span id="statusTxt">Aguardando início...</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="bar-bg"><div class="bar-fg" id="progressBar"></div></div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Velocidade</div><div class="val" id="kFps">0 FPS</div></div>
+      <div class="kpi"><div class="lbl">Retorno Médio</div><div class="val" id="kRet">—</div></div>
+      <div class="kpi"><div class="lbl">Melhor Retorno</div><div class="val" id="kBest">—</div></div>
+      <div class="kpi"><div class="lbl">Duração Média</div><div class="val" id="kLen">—</div></div>
+      <div class="kpi"><div class="lbl" id="kRateLbl">Win / Off-track</div><div class="val" id="kRate">—</div></div>
+      <div class="kpi"><div class="lbl">Parâmetros Ator</div><div class="val" id="kParams">—</div></div>
+    </div>
+
+    <div class="grid-vis">
+      <div class="card">
+        <div class="card-title"><span>Simulação ao Vivo (4 arenas da GPU)</span><span id="arenaTag" style="color:var(--muted);font-family:var(--mono);font-size:11px">—</span></div>
+        <canvas class="arena" id="arenaCanvas"></canvas>
+      </div>
+      <div class="charts-grid">
+        <div class="card"><div class="card-title">Retorno Médio & Melhor</div><canvas class="chart" id="chRet"></canvas></div>
+        <div class="card"><div class="card-title">Duração do Episódio (passos)</div><canvas class="chart" id="chLen"></canvas></div>
+        <div class="card"><div class="card-title" id="chRateTitle">Taxa (%)</div><canvas class="chart" id="chRate"></canvas></div>
+        <div class="card"><div class="card-title">Losses (Policy / Value) & Entropia</div><canvas class="chart" id="chLoss"></canvas></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+$('btnStart').addEventListener('click', async () => {
+  $('errBox').style.display = 'none';
+  const payload = {
+    env: $('cfgEnv').value,
+    target: $('cfgTarget').value,
+    arduino_layers: $('cfgArduinoLayers').value,
+    esp32_layers: $('cfgEsp32Layers').value,
+    critic_layers: $('cfgCriticLayers').value,
+    num_envs: Number($('cfgNumEnvs').value),
+    steps: Number($('cfgSteps').value),
+    lr: Number($('cfgLr').value),
+    seed: Number($('cfgSeed').value),
+    randomize: $('cfgRand').checked
+  };
+  const res = await fetch('/api/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    $('errBox').textContent = data.error || data.message || 'Erro ao iniciar.';
+    $('errBox').style.display = 'block';
+  }
+});
+
+$('btnStop').addEventListener('click', async () => {
+  await fetch('/api/stop', { method: 'POST', body: '{}' });
+});
+
+function drawChart(id, seriesList) {
+  const cv = $(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 320;
+  const h = cv.clientHeight || 180;
+  cv.width = w * dpr;
+  cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const pad = { l: 42, r: 10, t: 20, b: 18 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+
+  const vals = [];
+  for (const s of seriesList) for (const v of s.vals) if (v != null && Number.isFinite(v)) vals.push(v);
+  if (!vals.length) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('Aguardando dados...', pad.l, pad.t + 24);
+    return;
+  }
+  let ymin = Math.min(...vals), ymax = Math.max(...vals);
+  if (Math.abs(ymax - ymin) < 1e-6) { ymin -= 1; ymax += 1; }
+  const margin = (ymax - ymin) * 0.08;
+  ymin -= margin; ymax += margin;
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#8ea0b8';
+  ctx.font = '10px ui-monospace, monospace';
+  for (let i = 0; i <= 3; i++) {
+    const y = pad.t + (ph * i) / 3;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillText((ymax - ((ymax - ymin) * i) / 3).toFixed(1), 3, y + 3);
+  }
+
+  let lx = pad.l;
+  for (const s of seriesList) {
+    ctx.fillStyle = s.color;
+    ctx.fillRect(lx, 5, 9, 4);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(s.name, lx + 12, 10);
+    lx += ctx.measureText(s.name).width + 24;
+
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    const n = s.vals.length;
+    for (let i = 0; i < n; i++) {
+      const v = s.vals[i];
+      if (v == null || !Number.isFinite(v)) continue;
+      const x = pad.l + (n > 1 ? (i / (n - 1)) * pw : pw / 2);
+      const y = pad.t + (1 - (v - ymin) / (ymax - ymin)) * ph;
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawArena(snap) {
+  const cv = $('arenaCanvas');
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 400;
+  const h = cv.clientHeight || 390;
+  cv.width = w * dpr;
+  cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  if (!snap || !snap.arenas || !snap.arenas.length) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('Inicie um treino para visualizar os robôs na GPU.', 18, 30);
+    return;
+  }
+
+  const cw = w / 2, ch = h / 2;
+  snap.arenas.slice(0, 4).forEach((a, idx) => {
+    const col = idx % 2, row = Math.floor(idx / 2);
+    const ox = col * cw, oy = row * ch;
+    ctx.strokeStyle = '#1e293b';
+    ctx.strokeRect(ox + 2, oy + 2, cw - 4, ch - 4);
+    const cx = ox + cw / 2, cy = oy + ch / 2;
+
+    if (snap.env === 'line') {
+      const scale = Math.min(cw, ch) / 3.4;
+      // Track
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      for (let i = 0; i < a.track_x.length; i++) {
+        const px = cx + a.track_x[i] * scale;
+        const py = cy - a.track_y[i] * scale;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Robot
+      const rx = cx + a.x * scale, ry = cy - a.y * scale;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(-a.theta);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-7, -5, 14, 10);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(5, -4, 3, 8);
+      ctx.restore();
+
+      // IR bar indicator at bottom-left of cell
+      if (a.ir) {
+        a.ir.forEach((v, k) => {
+          ctx.fillStyle = `rgba(56, 189, 248, ${0.15 + 0.85 * v})`;
+          ctx.fillRect(ox + 8 + k * 7, oy + ch - 12, 5, 6);
+        });
+      }
+    } else {
+      const scale = (Math.min(cw, ch) * 0.42) / (snap.dohyo_r || 0.385);
+      const R = (snap.dohyo_r || 0.385) * scale;
+      const Ri = (snap.border_r || 0.36) * scale;
+      const rr = (snap.robot_r || 0.065) * scale;
+
+      // White border + dark dohyo
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(cx, cy, Ri, 0, Math.PI * 2); ctx.fill();
+
+      // Opponent (red/amber)
+      const opx = cx + a.ox * scale, opy = cy - a.oy * scale;
+      ctx.save(); ctx.translate(opx, opy); ctx.rotate(-a.ot);
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rr, 0); ctx.stroke();
+      ctx.restore();
+
+      // Agent (cyan)
+      const apx = cx + a.ax * scale, apy = cy - a.ay * scale;
+      ctx.save(); ctx.translate(apx, apy); ctx.rotate(-a.at);
+      ctx.fillStyle = a.contact ? '#22c55e' : '#38bdf8';
+      ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rr, 0); ctx.stroke();
+      ctx.restore();
+    }
+  });
+}
+
+async function poll() {
+  try {
+    const res = await fetch('/api/status');
+    const st = await res.json();
+    $('gpuBadge').textContent = (st.cuda ? 'CUDA · ' : 'CPU · ') + st.gpu;
+
+    const running = st.status === 'running' || st.status === 'stopping';
+    $('btnStart').disabled = running;
+    $('btnStop').disabled = !running;
+
+    if (st.status === 'error' && st.error) {
+      $('errBox').textContent = st.error;
+      $('errBox').style.display = 'block';
+    }
+
+    const m = st.latest_metrics;
+    const pct = m ? Math.min(100, Math.round((m.update / Math.max(1, m.num_updates)) * 100)) : (st.status === 'done' ? 100 : 0);
+    $('progressBar').style.width = pct + '%';
+    $('progressPct').textContent = pct + '%';
+    $('statusTxt').textContent = st.current_target
+      ? `Status: ${st.status.toUpperCase()} | ${st.current_env?.toUpperCase()} · Alvo ${st.target_index}/${st.target_total}: ${st.current_target.toUpperCase()}`
+      : `Status: ${st.status.toUpperCase()}`;
+
+    if (m) {
+      $('kFps').textContent = Math.round(m.fps || 0).toLocaleString('pt-BR') + ' FPS';
+      $('kRet').textContent = (m.mean_ep_return ?? 0).toFixed(2);
+      $('kBest').textContent = (m.best_mean_ep_return ?? 0).toFixed(2);
+      $('kLen').textContent = (m.mean_ep_len ?? 0).toFixed(1);
+      $('kParams').textContent = m.actor_params ?? '—';
+      if (st.current_env === 'sumo') {
+        $('kRateLbl').textContent = 'Win Rate';
+        $('kRate').textContent = m.win_rate != null ? (m.win_rate * 100).toFixed(1) + '%' : '—';
+      } else {
+        $('kRateLbl').textContent = 'Saída de Pista';
+        $('kRate').textContent = m.off_track_rate != null ? (m.off_track_rate * 100).toFixed(1) + '%' : '—';
+      }
+    }
+
+    const hist = st.history || [];
+    drawChart('chRet', [
+      { name: 'Médio', color: '#38bdf8', vals: hist.map(r => r.mean_ep_return) },
+      { name: 'Melhor', color: '#22c55e', vals: hist.map(r => r.best_mean_ep_return) }
+    ]);
+    drawChart('chLen', [{ name: 'Passos', color: '#a855f7', vals: hist.map(r => r.mean_ep_len) }]);
+    if (st.current_env === 'sumo') {
+      $('chRateTitle').textContent = 'Win % vs Loss %';
+      drawChart('chRate', [
+        { name: 'Win %', color: '#22c55e', vals: hist.map(r => r.win_rate != null ? r.win_rate * 100 : null) },
+        { name: 'Loss %', color: '#ef4444', vals: hist.map(r => r.loss_rate != null ? r.loss_rate * 100 : null) }
+      ]);
+    } else {
+      $('chRateTitle').textContent = 'Saída de Pista (%)';
+      drawChart('chRate', [
+        { name: 'Off %', color: '#f59e0b', vals: hist.map(r => r.off_track_rate != null ? r.off_track_rate * 100 : null) }
+      ]);
+    }
+    drawChart('chLoss', [
+      { name: 'PG', color: '#38bdf8', vals: hist.map(r => r.pg_loss) },
+      { name: 'Val', color: '#f59e0b', vals: hist.map(r => r.v_loss) },
+      { name: 'Ent', color: '#22c55e', vals: hist.map(r => r.entropy) }
+    ]);
+
+    $('arenaTag').textContent = st.snapshot ? `${st.snapshot.env.toUpperCase()} · ${st.current_target || ''}` : '—';
+    drawArena(st.snapshot);
+
+    if (st.exports && st.exports.length) {
+      $('exportsList').innerHTML = st.exports.map(e => `
+        <div class="exp-item">
+          <div><b>${e.env.toUpperCase()} · ${e.target.toUpperCase()}</b> (${e.actor_hidden.join(',')})</div>
+          <div style="color:var(--muted);font-family:var(--mono)">${e.total_floats} floats · ${e.flash_bytes} B Flash · ret ${e.best_return.toFixed(2)}</div>
+          <div class="exp-links">
+            <a href="/api/download?path=${encodeURIComponent(e.ino_rel)}">⬇ Baixar .ino</a>
+            <a href="/api/download?path=${encodeURIComponent(e.report_rel)}" target="_blank">📊 Relatório</a>
+          </div>
+        </div>
+      `).join('');
+    }
+  } catch (e) {}
+  setTimeout(poll, 350);
+}
+poll();
+</script>
+</body>
+</html>

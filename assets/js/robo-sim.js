@@ -30,7 +30,8 @@
     { id: 'e18d80', estoque: false, nome: 'IR Obstáculo E18-D80NK', curto: 'OBS', ma: 25, kind: 'prox', triggerCm: 35, coneRad: 0.087, modes: ['digital', 'analog'], defaultMode: 'digital', hasAngle: true, color: '#F59E0B', img: 'assets/img/sensores/e18d80.jpg', desc: 'Tubo IR ajustável p/ obstáculos · até 35 cm (alvo claro e grande)',
       // feixe estreito com lente (±5°); dispara pela luz refletida: objeto pequeno só dispara mais perto
       feixe: { raios: 5, meiaPotGraus: 3, alcanceRefCm: 40, reflexao: 'difusa', ruidoCm: 0, ruidoRel: 0.03 } },
-    { id: 'bumper', estoque: true, nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981', img: 'assets/img/sensores/bumper.jpg', desc: 'Chave mecânica com haste de contato' }
+    { id: 'bumper', estoque: true, nome: 'Fim de Curso (Bumper)', curto: 'SW', ma: 1, kind: 'touch', modes: ['digital'], defaultMode: 'digital', hasAngle: false, color: '#10B981', img: 'assets/img/sensores/bumper.jpg', desc: 'Chave mecânica com haste de contato' },
+    { id: 'mpu6050', estoque: true, nome: 'Giroscópio MPU-6050 (Yaw)', curto: 'GYRO', ma: 4, kind: 'gyro', modes: ['gyro', 'analog'], defaultMode: 'gyro', hasAngle: false, color: '#FACC15', img: '', desc: 'IMU 6 eixos (I2C) · mede ângulo acumulado (yaw) para evitar giro de 180°' }
   ];
 
   var MOTORS_LIST = [
@@ -56,7 +57,7 @@
 
   var PINS_LIST = [
     'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7',
-    'D2', 'D3', 'D4', 'D7', 'D8', 'D11', 'D12', 'D13'
+    'D2', 'D3', 'D4', 'D7', 'D8', 'D11', 'D12', 'D13', 'I2C'
   ];
 
   function indexById(arr) {
@@ -79,6 +80,7 @@
     if (pinArg === undefined || pinArg === null || pinArg === false) return null;
     if (typeof pinArg === 'string') {
       var up = pinArg.trim().toUpperCase();
+      if (up === 'I2C' || up === 'SDA' || up === 'SCL') return 'I2C';
       if (/^A[0-7]$/.test(up)) return up;
       if (/^D([0-9]|1[0-3])$/.test(up)) return up;
       var asNum = Number(up);
@@ -157,6 +159,9 @@
 
   function inferSensorFromHint(symName, pinLabel, accessMode) {
     var nm = symName || '';
+    if (pinLabel === 'I2C' || accessMode === 'gyro' || /gyro|giro|mpu|imu|yaw/i.test(nm)) {
+      return { typeId: 'mpu6050', mode: 'gyro' };
+    }
     if (/bumper|fim|curso|chave|botao|button|switch|toque|colisao/i.test(nm)) {
       return { typeId: 'bumper', mode: 'digital' };
     }
@@ -182,7 +187,7 @@
   }
 
   function detectMetadata(rawSource) {
-    var masked = stripCommentsAndMaskStrings(rawSource).code;
+    var masked = preprocessar(stripCommentsAndMaskStrings(rawSource).code.replace(/\r\n?/g, '\n'));
     var pinSet = {};
     var symToPin = {};
     var pinToSym = {};
@@ -255,7 +260,7 @@
       : (detectedMotorLayout.total >= 1 ? '2wd' : null);
 
     var motorPinSet = {};
-    ['IN1', 'IN2', 'IN3', 'IN4', 'IN5', 'IN6', 'IN7', 'IN8', 'ENA', 'ENB', 'ENC', 'END', 'M1A', 'M1B', 'M2A', 'M2B', 'M3A', 'M3B', 'M4A', 'M4B', 'TRIG', 'trigPin', 'BUZZER', 'BUZ', 'buzzerPin'].forEach(function (mSym) {
+    ['IN1', 'IN2', 'IN3', 'IN4', 'IN5', 'IN6', 'IN7', 'IN8', 'ENA', 'ENB', 'ENC', 'END', 'M1A', 'M1B', 'M2A', 'M2B', 'M3A', 'M3B', 'M4A', 'M4B', 'TRIG', 'trigPin', 'TRIG_E', 'TRIG_C', 'TRIG_D', 'TRIG_L', 'TRIG_R', 'BUZZER', 'BUZ', 'buzzerPin'].forEach(function (mSym) {
       if (symToPin[mSym]) motorPinSet[symToPin[mSym]] = true;
     });
 
@@ -265,8 +270,8 @@
       if (trigMatch) trigPin = normalizePinLabel(trigMatch[1], false);
     }
 
-    var arrMatch = masked.match(/\bsensores\s*\[\s*[^\]]*\]\s*=\s*\{([\s\S]*?)\}\s*;/);
-    var loopArrMatch = masked.match(/for\s*\([^;]*;\s*[A-Za-z_]\w*\s*<\s*(\d+)\s*;[^)]*\)\s*\{[\s\S]*?\banalogRead\s*\(\s*sensores\s*\[/);
+    var arrMatch = masked.match(/\b(?:sensores|SENSORES_IR)\s*\[\s*[^\]]*\]\s*=\s*\{([\s\S]*?)\}\s*;/i);
+    var loopArrMatch = masked.match(/for\s*\([^;]*;\s*[A-Za-z_]\w*\s*<\s*(\d+)\s*;[^)]*\)\s*\{[\s\S]*?\banalogRead\s*\(\s*(?:sensores|SENSORES_IR)\s*\[/i);
     var maskedForPins = masked;
     if (arrMatch) {
       var arrPins = [];
@@ -342,9 +347,6 @@
         upsertSensor(pRes.pin, pRes.sym || 'ECHO', 'pulse');
       }
     }
-    if (hasUltrasonic && !sensorByPin[echoPinLabel]) {
-      upsertSensor(echoPinLabel || 'D12', 'ECHO', 'pulse');
-    }
 
     // 3. digitalRead(...)
     var digRe = /\bdigitalRead\s*\(\s*([A-Za-z0-9_]+)\s*\)/g;
@@ -364,6 +366,19 @@
       if (mRes.pin) {
         upsertSensor(mRes.pin, mRes.sym, pmm[2] === 'INPUT_PULLUP' ? 'pullup' : 'digital');
       }
+    }
+
+    // Fallback: only add default ECHO pin if no distance sensor was found via pulseIn/digitalRead/pinMode
+    var hasDistDetected = detectedSensors.some(function (s) {
+      return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80';
+    });
+    if (hasUltrasonic && !hasDistDetected && !sensorByPin[echoPinLabel]) {
+      upsertSensor(echoPinLabel || 'D12', 'ECHO', 'pulse');
+    }
+
+    // 4b. Gyroscope (MPU-6050 / I2C yaw API)
+    if (/\b(?:lerGiroGraus|gyroYaw|lerGiroVel|zerarGiro|gyroReset|MPU6050)\b/.test(masked)) {
+      upsertSensor('I2C', 'MPU6050', 'gyro');
     }
 
     // 5. Extra basic actuators (LED / Buzzer)
@@ -481,6 +496,9 @@
     if (/analogRead\s*\(/.test(trimmed)) return 'Lê valor analógico do sensor (0 a 1023)';
     if (/digitalRead\s*\(/.test(trimmed)) return 'Lê estado digital da porta (HIGH = 1 ou LOW = 0)';
     if (/pulseIn\s*\(/.test(trimmed)) return 'Mede o pulso do sensor de distância e converte para centímetros';
+    if (/\b(?:lerGiroGraus|gyroYaw)\s*\(/.test(trimmed)) return 'Lê o ângulo acumulado pelo giroscópio MPU-6050 em graus';
+    if (/\blerGiroVel\s*\(/.test(trimmed)) return 'Lê a velocidade angular do giroscópio (°/s)';
+    if (/\b(?:zerarGiro|gyroReset)\s*\(/.test(trimmed)) return 'Zera a referência de ângulo do giroscópio no rumo atual';
     if (/analogWrite\s*\(/.test(trimmed)) return 'Envia sinal PWM para controlar a velocidade do motor';
     if (/digitalWrite\s*\(/.test(trimmed)) return 'Define o pino digital como ligado (HIGH) ou desligado (LOW)';
     if (/constrain\s*\(/.test(trimmed)) return 'Limita o valor dentro da faixa segura (-255 a 255)';
@@ -723,8 +741,8 @@
     var nm = String(sym || '');
     if (!nm) return off;
     var o = { fwd: off.fwd, lat: off.lat };
-    var dir = (/right|direit/i.test(nm) || /(^|_)dir(_|$|[A-Z0-9])/i.test(nm) || /[a-z]Dir([A-Z0-9_]|$)/.test(nm) || /[a-z0-9_]R$|(^|_)R(_|$)/.test(nm)) && !/esq|left/i.test(nm);
-    var esq = (/left|esquerd/i.test(nm) || /(^|_)esq(_|$|[A-Z0-9])/i.test(nm) || /[a-z]Esq([A-Z0-9_]|$)/.test(nm) || /[a-z0-9_]L$|(^|_)L(_|$)/.test(nm)) && !/direit|right/i.test(nm);
+    var dir = (/right|direit/i.test(nm) || /(^|_)dir(_|$|[A-Z0-9])/i.test(nm) || /[a-z]Dir([A-Z0-9_]|$)/.test(nm) || /[a-z0-9_]R$|(^|_)R(_|$)/.test(nm) || /(?:^|_)(?:D|DIR)(?:_|\d|$)/.test(nm) || /[a-z0-9]D$/.test(nm)) && !/esq|left/i.test(nm);
+    var esq = (/left|esquerd/i.test(nm) || /(^|_)esq(_|$|[A-Z0-9])/i.test(nm) || /[a-z]Esq([A-Z0-9_]|$)/.test(nm) || /[a-z0-9_]L$|(^|_)L(_|$)/.test(nm) || /(?:^|_)(?:E|ESQ)(?:_|\d|$)/.test(nm) || /[a-z0-9]E$/.test(nm)) && !/direit|right/i.test(nm);
     var cen = /(centr|center|meio|middle|mid|frente|front)/i.test(nm);
     var tras = /(tras|traseir|back|rear)/i.test(nm);
     var base = Math.abs(o.lat) || 12;
@@ -746,11 +764,13 @@
     // Wait: futebol_v2 only mentions D1=A0 inside /* block comment */, which is already stripped!
     // Still, allow user #define D1 A0 to override cleanly by destructuring only non-redefined D pins,
     // or putting D0..D13 on global/outer scope via with/let fallback. Even simpler: declare D0..D13 with `let` before user code only if user didn't declare them!
+    code = code.replace(/^[ \t]*#\s*define[ \t]+[A-Za-z_]\w*\([^)]*\)[^\n]*/gm, '');
     code = code.replace(/^[ \t]*#\s*define[ \t]+([A-Za-z_]\w*)[ \t]+([^\n]+)/gm, function (_, name, val) {
       var cleanVal = val.trim().replace(/;+$/, '');
       return 'const ' + name + ' = ' + cleanVal + ';';
     });
     code = code.replace(/^[ \t]*#\s*(?:define|ifdef|ifndef|endif|if|else|elif|pragma)[^\n]*/gm, '');
+    code = code.replace(/\b(?:RL_READ_F|pgm_read_float(?:_near)?)\s*\(\s*&?\s*((?:[^()]|\([^()]*\))+?)\s*\)/g, '$1');
 
     // literais binários do Arduino (binary.h: B0 … B11111111) e a macro _BV(bit) do AVR
     code = code.replace(/\bB([01]{1,8})\b/g, function (_, b) { return String(parseInt(b, 2)); });
@@ -781,7 +801,7 @@
       return prefix + indent + 'async function ' + name + '(' + cleanParamList(params) + ') {';
     });
 
-    var initArrRe = new RegExp('(const\\s+)?(?:static\\s+)?' + C_TYPES_RE + '\\s+([A-Za-z_]\\w*)\\s*\\[\\s*[^\\]]*\\]\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;', 'g');
+    var initArrRe = new RegExp('(const\\s+)?(?:static\\s+)?' + C_TYPES_RE + '\\s+(?:(?:PROGMEM|RL_MEM)\\s+)?([A-Za-z_]\\w*)\\s*\\[\\s*[^\\]]*\\]\\s*(?:(?:PROGMEM|RL_MEM)\\s*)*=\\s*\\{([\\s\\S]*?)\\}\\s*;', 'g');
     code = code.replace(initArrRe, function (_, isConst, name, items) {
       return (isConst ? 'const ' : 'let ') + name + ' = [' + items + '];';
     });
@@ -835,9 +855,10 @@
     var nomesHw = ['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'FORWARD', 'BACKWARD', 'BRAKE', 'RELEASE',
       'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'LED_BUILTIN', 'PI',
       'Serial', 'pinMode', 'digitalWrite', 'analogWrite', 'analogRead', 'digitalRead', 'pulseIn', 'tone', 'noTone',
+      'lerGiroGraus', 'gyroYaw', 'lerGiroVel', 'zerarGiro', 'gyroReset', 'lerVerdeEsq', 'lerVerdeDir',
       'MOTOR12_64KHZ', 'MOTOR12_8KHZ', 'MOTOR12_2KHZ', 'MOTOR12_1KHZ', 'MOTOR34_64KHZ', 'MOTOR34_8KHZ', 'MOTOR34_1KHZ']
       .concat(Object.keys(BITS_AVR)).concat([
-      'millis', 'micros', 'constrain', 'map', 'abs', 'min', 'max', 'sq', 'sqrt', 'pow', 'sin', 'cos', 'tan', 'random', 'randomSeed'])
+      'millis', 'micros', 'constrain', 'map', 'abs', 'fabs', 'fabsf', 'min', 'max', 'fminf', 'fmaxf', 'sq', 'sqrt', 'sqrtf', 'pow', 'exp', 'expf', 'sin', 'sinf', 'cos', 'cosf', 'tan', 'tanf', 'tanh', 'tanhf', 'atan2f', 'random', 'randomSeed'])
       .filter(function (n) { return !new RegExp('\\b(?:const|let|var|function)\\s+' + n + '\\b').test(code); });
     var runtimeHeader =
       'const { ' + nomesHw.join(', ') + ' } = __hw;\n' +
@@ -1722,12 +1743,15 @@
     var sin = Math.sin(rayTheta);
     var maxDistPx = (maxCm || 165) / 0.45;
     var hitDistPx = maxDistPx;
-    var lx0 = lim ? lim.x0 : 4, lx1 = lim ? lim.x1 : ARENA_W - 4;
-    var ly0 = lim ? lim.y0 : 4, ly1 = lim ? lim.y1 : ARENA_H - 4;
+    var ignorarBordas = Boolean(lim && lim.ignorarBordas);
+    var lx0 = lim && typeof lim.x0 === 'number' ? lim.x0 : 4;
+    var lx1 = lim && typeof lim.x1 === 'number' ? lim.x1 : ARENA_W - 4;
+    var ly0 = lim && typeof lim.y0 === 'number' ? lim.y0 : 4;
+    var ly1 = lim && typeof lim.y1 === 'number' ? lim.y1 : ARENA_H - 4;
     for (var d = 4; d <= maxDistPx; d += 3.5) {
       var rx = startX + cos * d;
       var ry = startY + sin * d;
-      if (rx <= lx0 || rx >= lx1 || ry <= ly0 || ry >= ly1) { hitDistPx = d; break; }
+      if (!ignorarBordas && (rx <= lx0 || rx >= lx1 || ry <= ly0 || ry >= ly1)) { hitDistPx = d; break; }
       var hit = false;
       for (var i = 0; i < obstacles.length; i++) {
         var ob = obstacles[i];
@@ -2112,7 +2136,7 @@
   var LUM_FAIXA = lumHex(COR_PISO_CLARO);
 
   function infinitoSuportado(preset) {
-    return /^segue-linha|^resgate$/.test(preset || '') || preset === 'labirinto' || preset === 'slalom';
+    return /^segue-linha|^resgate$/.test(preset || '') || preset === 'labirinto' || preset === 'slalom' || preset === 'misto';
   }
 
   var DESAFIOS_NIVEL = {
@@ -2160,7 +2184,139 @@
     return parts.join(',');
   }
 
+  // ---------- Mapa Misto infinito: trechos de segue-linha, labirinto e cones, um atrás do outro, sem fim ----------
+  // Cada trecho reaproveita o gerador infinito da sua arena (deslocado em x); a ordem e o tamanho são sorteados
+  // (nunca o mesmo tipo duas vezes seguidas) e os trechos seguintes começam mais adiante no gerador = mais difíceis.
+  function criarMundoMisto(seed, extrasOpts) {
+    var rng = rngPista(seed);
+    var FONTE = { linha: 'segue-linha', labirinto: 'labirinto', cones: 'slalom' };
+    var NOME = { linha: 'SEGUE-LINHA', labirinto: 'LABIRINTO', cones: 'CONES' };
+    var EXTRAS = { linha: { obst: true, curva90: true }, labirinto: {}, cones: {} };
+    var segs = [], segA = [], fimX = 0, ultimo = null;
+    var m = { tipo: 'linha', raiaUnica: true, preset: 'misto', seed: seed, extras: normInfExtras(extrasOpts), saltoMax: 160, tempoFora: 2, limites: LIM_MUNDO_ROBO };
+
+    function novoSeg() {
+      var k = segs.length;
+      var tipo = 'linha';
+      if (k > 0) {
+        var op = ['linha', 'labirinto', 'cones'].filter(function (t) { return t !== ultimo; });
+        tipo = op[Math.floor(rng() * op.length)];
+      }
+      var L = Math.round(sortear(rng, 1300, 2300));
+      var adiante = Math.min(k, 7) * NIVEL_PX * 0.5;
+      var off = k === 0 ? 0 : (tipo === 'linha' ? 40 + adiante : 200 + adiante);
+      var sub = criarMundoInfinito(FONTE[tipo], ((seed * 31) + k * 7919) >>> 0, EXTRAS[tipo]);
+      sub.semMarcas = true;
+      segs.push({ k: k, tipo: tipo, a: fimX, L: L, off: off, sub: sub });
+      segA.push(fimX);
+      fimX += L;
+      ultimo = tipo;
+    }
+    function garantir(x) { while (fimX < x + 2600) novoSeg(); }
+    function segEm(x) {
+      garantir(x);
+      var i = buscaPrimeiro(segA, x + 0.0001) - 1;
+      return segs[Math.max(0, i)];
+    }
+    function xs(sg, x) { return x - sg.a + sg.off; }
+
+    m.garantirAte = function (x) { garantir(x); var sg = segEm(x); sg.sub.garantirAte(xs(sg, x)); };
+    // campoClaro (só para teste, sem mudar o desenho): o IR vê o chão do labirinto/cones branco como o resto
+    m.campoClaro = false;
+    m.lum = function (x, y) {
+      var sg = segEm(x); var v = sg.sub.lum(xs(sg, x), y);
+      return (m.campoClaro && sg.tipo !== 'linha' && v < 0.5) ? LUM_FAIXA : v;
+    };
+    m.verde = function (x, y) { var sg = segEm(x); return sg.sub.verde(xs(sg, x), y); };
+    m.efeitoPiso = function (x) { var sg = segEm(x); return sg.sub.efeitoPiso(xs(sg, x)); };
+    m.nivelEm = function (x) { return Math.min(NIVEL_MAX, 1 + Math.floor(segEm(x).k / 2)); };
+    m.zonaEm = function (x) { var sg = segEm(x); return sg.sub.zonaEm(xs(sg, x)); };
+    m.trechoEm = function (x) { var sg = segEm(x); return { n: sg.k + 1, tipo: sg.tipo, nome: NOME[sg.tipo], x0: sg.a, x1: sg.a + sg.L }; };
+    // progresso = x do mundo (os trechos não têm a mesma medida de comprimento); "fora" vem do trecho atual
+    m.progresso = function (x, y) {
+      var sg = segEm(x);
+      // O Misto recorta os obstáculos nas emendas e mede o avanço pelo x global.
+      var p = sg.sub.progressoBase(xs(sg, x), y);
+      var linha = sg.tipo === 'linha';
+      m.tipo = linha ? 'linha' : 'obstaculos';
+      m.tempoFora = linha ? 2 : 0.8;
+      var procurando = linha && sg.k > 0 && (x - sg.a) < 260; // saiu do corredor: tempo para achar a linha
+      var fora = procurando ? false : p.fora;
+      if (m.campoClaro && !linha) fora = false; // sem borda visível: só as paredes seguram
+      // contornando bloco: até 100 px (45 cm) de um obstáculo, sair da linha não conta (igual ao treino da RL)
+      if (fora && linha && m.obstaculosEntre(x - 100, x + 100).some(function (o) { return Math.hypot(o.x - x, o.y - y) < 100; })) fora = false;
+      return { s: x, d: p.d, fora: fora };
+    };
+    m.obstaculosEntre = function (x0, x1) {
+      garantir(x1 + 50);
+      var out = [];
+      for (var i = Math.max(0, buscaPrimeiro(segA, x0 - 40) - 1); i < segs.length && segs[i].a <= x1 + 40; i++) {
+        var sg = segs[i];
+        var lo = sg.a + (sg.tipo === 'linha' ? 120 : 150), hi = sg.a + sg.L - (sg.tipo === 'linha' ? 60 : 40);
+        var lista = sg.sub.obstaculosEntre(xs(sg, Math.max(x0, sg.a)), xs(sg, Math.min(x1, sg.a + sg.L)));
+        for (var j = 0; j < lista.length; j++) {
+          var o = lista[j];
+          if (!o._mx) o._mx = Object.assign({}, o, { x: o.x + sg.a - sg.off });
+          if (o._mx.x >= lo && o._mx.x <= hi && o._mx.x >= x0 - 40 && o._mx.x <= x1 + 40) out.push(o._mx);
+        }
+      }
+      return out;
+    };
+    m.raycast = function (x, y, th, maxCm, extraHit, hCm) {
+      var alcance = (maxCm || 165) / 0.45 + 20;
+      return raycastObstaculos(x, y, th, maxCm, m.obstaculosEntre(x - alcance, x + alcance), extraHit || null, LIM_MUNDO, hCm);
+    };
+    m.pose = function (idx, two) { garantir(0); return segs[0].sub.pose(idx, two); };
+    m.metros = function (px) { return px * PX_PARA_M; };
+    m.desenhar = function (ctx, x0, x1) {
+      garantir(x1 + 50);
+      for (var i = Math.max(0, buscaPrimeiro(segA, x0) - 1); i < segs.length && segs[i].a <= x1; i++) {
+        var sg = segs[i];
+        var xa = Math.max(x0 - 2, sg.a), xb = Math.min(x1 + 2, sg.a + sg.L);
+        if (xb <= xa) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xa, 0, xb - xa, ARENA_H);
+        ctx.clip();
+        ctx.translate(sg.a - sg.off, 0);
+        sg.sub.desenhar(ctx, xs(sg, xa), xs(sg, xb));
+        ctx.restore();
+        if (sg.k > 0 && sg.a >= x0 - 300) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 90, 31, 0.8)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath(); ctx.moveTo(sg.a, 0); ctx.lineTo(sg.a, ARENA_H); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#FF5A1F';
+          ctx.font = '700 12px monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('TRECHO ' + (sg.k + 1) + ' · ' + NOME[sg.tipo], sg.a + 8, 32);
+          ctx.restore();
+        }
+      }
+      // marcas de distância do mundo misto (as dos trechos ficam desligadas)
+      var passoM = 1 / PX_PARA_M, ini = 110;
+      ctx.save();
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.font = '700 11px monospace';
+      ctx.textAlign = 'center';
+      for (var k2 = Math.max(0, Math.floor((x0 - ini) / passoM)); ini + k2 * passoM <= x1; k2++) {
+        var mx = ini + k2 * passoM, cinco = k2 % 5 === 0;
+        ctx.beginPath(); ctx.moveTo(mx, ARENA_H); ctx.lineTo(mx, ARENA_H - (cinco ? 12 : 6)); ctx.stroke();
+        if (cinco && k2 > 0) ctx.fillText(k2 + ' m', mx, ARENA_H - 20);
+      }
+      ctx.restore();
+    };
+    garantir(1200);
+    return m;
+  }
+
   function criarMundoInfinito(preset, seed, extrasOpts) {
+    if (preset === 'misto') return criarMundoMisto(seed, extrasOpts);
     var rng = rngPista(seed);
     var linha = /^segue-linha|^resgate$/.test(preset || '');
     var exCfg = normInfExtras(extrasOpts);
@@ -2180,6 +2336,7 @@
       seed: seed,
       extras: exCfg,
       saltoMax: preset === 'resgate' ? 320 : (linha ? 90 : 160),
+      raiaUnica: linha,
       tempoFora: linha ? (preset === 'resgate' ? 4 : 2) : 0.8,
       limites: LIM_MUNDO_ROBO
     };
@@ -2293,11 +2450,13 @@
       reta(sortear(rng, 90, 150));
     }
     function obstaculoNaLinha(nivel) {
-      var x0 = cx, y0 = cy;
+      var x0 = cx, y0 = cy, s0 = cs;
       reta(340);
-      pushObst({ x: x0 + 160, y: y0, w: 30, h: 30, label: 'Obs' });
+      var trecho = { x0: x0, x1: cx, s0: s0 };
+      pushObst({ x: x0 + 160, y: y0, w: 30, h: 30, label: 'Obs', trecho: trecho, yLinha: y0, raioDesvio: 100 });
       if ((nivel || 1) >= 3 || rng() < 0.45) {
-        pushObst({ x: x0 + 275, y: clamp(y0 + (rng() < 0.5 ? -36 : 36), 86, ARENA_H - 86), w: 22, h: 22, label: 'Cone' });
+        pushObst({ x: x0 + 275, y: clamp(y0 + (rng() < 0.5 ? -36 : 36), 86, ARENA_H - 86), w: 22, h: 22, label: 'Cone',
+          trecho: trecho, yLinha: y0, raioDesvio: 65 });
       }
     }
     function centralizarSeBorda(nivel) {
@@ -2774,6 +2933,15 @@
 
     m.garantirAte = garantirAte;
     m.lum = linha ? lumLinha : lumObst;
+    m.verde = function (x, y) {
+      if (!linha || !verdes.length) return 0;
+      garantirAte(x + 30);
+      for (var vi = 0; vi < verdes.length; vi++) {
+        var vq = verdes[vi];
+        if (x >= vq.x && x <= vq.x + vq.w && y >= vq.y && y <= vq.y + vq.h) return 1;
+      }
+      return 0;
+    };
     m.efeitoPiso = function (x) {
       for (var ri = 0; ri < rampas.length; ri++) {
         var rp = rampas[ri];
@@ -2785,10 +2953,24 @@
     };
     m.nivelEm = function (x) { return zonaEm(x).nivel; };
     m.zonaEm = zonaEm;
-    m.progresso = function (x, y, sRef) {
+    m.progressoBase = function (x, y, sRef) {
       if (!linha) return { s: x, d: 0, fora: y < FAIXA_TOPO || y > FAIXA_BASE };
       var p = maisProximo(x, y, sRef);
       return p ? { s: p.s, d: p.d, fora: p.d > 28 } : { s: null, d: 99, fora: true };
+    };
+    m.progresso = function (x, y, sRef) {
+      var p = m.progressoBase(x, y, sRef);
+      if (!linha || !p.fora) return p;
+      // Só o bloco e o cone da mesma reta. Os raios ficam dentro dos
+      // 340 px da peça. Projete o avanço mesmo fora da busca normal de
+      // 40 px, para a retomada não parecer um salto ou uma parada.
+      for (var i = buscaPrimeiro(obstX, x - 100); i < obst.length && obstX[i] <= x + 100; i++) {
+        var o = obst[i], dx = x - o.x, dy = y - o.y;
+        if (o.raioDesvio && dx * dx + dy * dy < o.raioDesvio * o.raioDesvio) {
+          return { s: o.trecho.s0 + (x - o.trecho.x0), d: Math.abs(y - o.yLinha), fora: false, trecho: o.trecho };
+        }
+      }
+      return p;
     };
     m.obstaculosEntre = function (x0, x1) {
       garantirAte(x1 + 50);
@@ -2922,7 +3104,7 @@
         ctx.fillText('NÍVEL ' + zonas[z].nivel + ' · ' + zonas[z].nome.toUpperCase(), zonas[z].x0 + 8, 13);
       }
       var passoM = 1 / PX_PARA_M; // px por metro
-      var ini = linha ? 110 : 90;
+      var ini = m.semMarcas ? Infinity : (linha ? 110 : 90);
       ctx.fillStyle = corTxt;
       ctx.strokeStyle = corTxt;
       ctx.lineWidth = 1.5;
@@ -2958,10 +3140,20 @@
       est.tParado = 0;
     }
     var ganho = 0;
-    if (p.s !== null && p.s > est.max && p.s - est.max <= m.saltoMax) {
+    // Entre os raios do bloco e do cone, a projeção pode desaparecer.
+    // Acompanhe o deslocamento na mesma reta sem pontuar no vazio.
+    // Só confirme o avanço ao voltar ao contorno, sem saltar de trecho.
+    var trecho = est.trechoDesvio;
+    var continuo = trecho && x >= trecho.x0 && x <= trecho.x1 &&
+      Math.abs(x - est.xDesvio) <= m.saltoMax;
+    var retomou = continuo && p.trecho === trecho && est.tFora > 0 && est.tFora <= m.tempoFora;
+    if (p.s !== null && p.s > est.max && (p.s - est.max <= m.saltoMax || retomou)) {
       ganho = p.s - est.max;
       est.max = p.s;
     }
+    if (p.trecho && p.s === est.max) est.trechoDesvio = p.trecho;
+    else if (p.s !== null || !continuo) est.trechoDesvio = null;
+    est.xDesvio = x;
     if (est.max - est.marco >= 30) { est.marco = est.max; est.tParado = 0; } else est.tParado += dt;
     est.tFora = p.fora ? est.tFora + dt : 0;
     est.dist = est.max - est.ini;
@@ -3044,6 +3236,7 @@
       var irEntries = detected.filter(function (d) { return d.typeId === 'tcrt5000' || d.typeId === 'qtr1a'; });
       var distEntries = detected.filter(function (d) { return d.typeId === 'hcsr04' || d.typeId === 'vl53l0x' || d.typeId === 'e18d80'; });
       var touchEntries = detected.filter(function (d) { return d.typeId === 'bumper'; });
+      var gyroEntries = detected.filter(function (d) { return d.typeId === 'mpu6050'; });
 
       irEntries.forEach(function (d, idx) {
         var aMatch = /^A([0-7])$/.exec(d.pin);
@@ -3066,6 +3259,18 @@
 
       distEntries.forEach(function (d, idx) {
         var span = distEntries.length > 1 ? (idx - (distEntries.length - 1) / 2) * 14 : 0;
+        var spreadAngle = distEntries.length === 3 ? (idx === 0 ? -25 : (idx === 2 ? 25 : 0)) : 0;
+        var symU = String(d.sym || '').toUpperCase();
+        if (/(?:^|_)(?:E|ESQ|ESQUERDA|LEFT)(?:_|\d|$)/.test(symU)) {
+          span = -14;
+          spreadAngle = -25;
+        } else if (/(?:^|_)(?:C|CEN|CENTRO|CENTER|MID)(?:_|\d|$)/.test(symU)) {
+          span = 0;
+          spreadAngle = 0;
+        } else if (/(?:^|_)(?:D|DIR|DIREITA|RIGHT)(?:_|\d|$)/.test(symU)) {
+          span = 14;
+          spreadAngle = 25;
+        }
         list.push({
           uid: nextUid(),
           typeId: d.typeId,
@@ -3073,7 +3278,7 @@
           mode: d.mode || (d.typeId === 'e18d80' ? 'digital' : (d.typeId === 'vl53l0x' ? 'analog' : 'pulse')),
           fwd: 24,
           lat: Math.round(span * 10) / 10,
-          angleDeg: 0,
+          angleDeg: spreadAngle,
           lastAnalog: 500,
           lastDigital: 0,
           lastCm: 120,
@@ -3095,6 +3300,23 @@
           lastDigital: 0,
           lastCm: 120,
           badgeText: 'LIVRE'
+        });
+      });
+
+      gyroEntries.forEach(function (d) {
+        list.push({
+          uid: nextUid(),
+          typeId: 'mpu6050',
+          pin: d.pin || 'I2C',
+          mode: d.mode || 'gyro',
+          fwd: 0,
+          lat: 0,
+          angleDeg: 0,
+          lastAnalog: 512,
+          lastDigital: 0,
+          lastCm: 120,
+          lastYawDeg: 0,
+          badgeText: '0°'
         });
       });
       return list;
@@ -3139,19 +3361,21 @@
 
   function cloneSensorItem(s) {
     var spec = SENSORS_BY_ID[s.typeId] || SENSORS_LIST[0];
+    var defPin = spec.kind === 'gyro' ? 'I2C' : (spec.kind === 'ir' ? 'A0' : 'D12');
     return {
       uid: s.uid || nextUid(),
       typeId: spec.id,
-      pin: normalizePinLabel(s.pin, spec.kind === 'ir') || (spec.kind === 'ir' ? 'A0' : 'D12'),
+      pin: normalizePinLabel(s.pin, spec.kind === 'ir') || defPin,
       mode: spec.modes.indexOf(s.mode) !== -1 ? s.mode : spec.defaultMode,
-      fwd: typeof s.fwd === 'number' ? clamp(s.fwd, -28, 32) : 22,
+      fwd: typeof s.fwd === 'number' ? clamp(s.fwd, -28, 32) : (spec.kind === 'gyro' ? 0 : 22),
       lat: typeof s.lat === 'number' ? clamp(s.lat, -28, 28) : 0,
       angleDeg: typeof s.angleDeg === 'number' ? s.angleDeg : 0,
       alturaCm: (spec.kind === 'dist' || spec.kind === 'prox') ? Math.round(alturaSensorCm(s)) : undefined, // cm do chão
-      lastAnalog: 900,
+      lastAnalog: spec.kind === 'gyro' ? 512 : 900,
       lastDigital: 0,
       lastCm: 120,
-      badgeText: '--'
+      lastYawDeg: 0,
+      badgeText: spec.kind === 'gyro' ? '0°' : '--'
     };
   }
 
@@ -3164,6 +3388,8 @@
       x: ARENA_W / 2,
       y: ARENA_H / 2,
       theta: -0.4,
+      gyroZeroRad: -0.4,
+      lastOmega: 0,
       leftPower: 0,
       rightPower: 0,
       maneuver: 'PARADO',
@@ -3356,6 +3582,19 @@
       var pCm = det ? Math.round(medP.cm) : trig + 15;
       // E18-D80NK: saída NPN com pull-up, vai a LOW (0) quando detecta o obstáculo
       return { analog: det ? 0 : 1023, digital: det ? 0 : 1, cm: pCm, badge: det ? 'DETEC' : 'LIVRE' };
+    }
+
+    if (spec.kind === 'gyro') {
+      var yawDeg = (typeof fonte.yawDeg === 'number' && isFinite(fonte.yawDeg)) ? fonte.yawDeg : 0;
+      if (ruido > 0) yawDeg += (rand() * 2 - 1) * 6 * ruido;
+      var yRound = Math.round(yawDeg);
+      return {
+        analog: Math.round(clamp(512 + yawDeg * 2.8, 0, 1023)),
+        digital: Math.abs(yawDeg) >= 135 ? 1 : 0,
+        cm: 120,
+        yawDeg: yawDeg,
+        badge: (yRound >= 0 ? '+' : '') + yRound + '°'
+      };
     }
 
     // 'touch' (bumper): paredes da arena, obstáculos e (na arena) o outro robô
@@ -3647,6 +3886,27 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   };
 
+  RoboStormSimulator.prototype._sampleFloorGreen = function (px, py) {
+    if (this.mundo) return this.mundo.verde ? this.mundo.verde(px, py) : 0;
+    this._refreshArenaPixels();
+    var ix = clamp(Math.round(px), 0, ARENA_W - 1);
+    var iy = clamp(Math.round(py), 0, ARENA_H - 1);
+    var off = (iy * ARENA_W + ix) * 4;
+    var r = this.arenaPixels[off], g = this.arenaPixels[off + 1], b = this.arenaPixels[off + 2];
+    return (g >= 100 && (g - r) >= 45 && (g - b) >= 25) ? 1 : 0;
+  };
+
+  RoboStormSimulator.prototype._sampleRobotGreen = function (r, latBase) {
+    var cos = Math.cos(r.theta), sin = Math.sin(r.theta);
+    var lats = [latBase - 4, latBase, latBase + 4];
+    for (var i = 0; i < lats.length; i++) {
+      var wx = r.x + cos * 22 - sin * lats[i];
+      var wy = r.y + sin * 22 + cos * lats[i];
+      if (this._sampleFloorGreen(wx, wy)) return 1;
+    }
+    return 0;
+  };
+
   RoboStormSimulator.prototype._sensorWorldPos = function (r, s) {
     var cos = Math.cos(r.theta);
     var sin = Math.sin(r.theta);
@@ -3660,7 +3920,8 @@
   // hCm: altura do sensor (cm). Passa por cima do que for mais baixo que ela.
   RoboStormSimulator.prototype._raycastDistanceCm = function (r, startX, startY, rayTheta, maxCm, hCm) {
     var other = this.robots[r.idx === 0 ? 1 : 0];
-    var outroAtivo = other && other.enabled;
+    // mapa infinito com linha: há uma linha só e cada robô faz a sua prova (o outro não vira obstáculo no caminho)
+    var outroAtivo = other && other.enabled && !(this.mundo && this.mundo.raiaUnica);
     var self = this;
     var comJogo = Boolean(this.jogo && (this.npcs.length || this.bola) && this.robots[r.idx] === r);
     var extraHit = (outroAtivo || comJogo) ? function (rx, ry) {
@@ -3668,7 +3929,8 @@
       return comJogo && self._jogoAcerta(rx, ry, 0, null, hCm);
     } : null;
     if (this.mundo) return this.mundo.raycast(startX, startY, rayTheta, maxCm, extraHit, hCm);
-    return raycastObstaculos(startX, startY, rayTheta, maxCm, this.obstacles, extraHit, null, hCm);
+    var lim = (this.preset === 'sumo' || /^segue-linha/.test(this.preset)) ? { ignorarBordas: true } : null;
+    return raycastObstaculos(startX, startY, rayTheta, maxCm, this.obstacles, extraHit, lim, hCm);
   };
 
   // ---------- Pista fixa × aleatória × infinita ----------
@@ -3831,8 +4093,9 @@
       dist: function (x, y, th, maxCm, hCm) { return self._raycastDistanceCm(r, x, y, th, maxCm, hCm); },
       obstaculos: this.obstacles,
       limites: this.mundo ? LIM_MUNDO : null,
+      yawDeg: ((r.theta - (typeof r.gyroZeroRad === 'number' ? r.gyroZeroRad : r.theta)) * 180) / Math.PI,
       toqueExtra: function (x, y) {
-        if (other && other.enabled && Math.hypot(x - other.x, y - other.y) <= 22) return true;
+        if (other && other.enabled && !(self.mundo && self.mundo.raiaUnica) && Math.hypot(x - other.x, y - other.y) <= 22) return true;
         return Boolean(self.jogo && self._jogoAcerta(x, y, 3));
       }
     });
@@ -3841,6 +4104,7 @@
     s.badgeText = out.badge;
     if (spec.kind === 'dist' || spec.kind === 'prox') s.lastCm = out.cm;
     if (spec.kind === 'dist') { s.lastPulsoUs = out.pulsoUs; s.lastSemEco = Boolean(out.semEco); }
+    if (spec.kind === 'gyro') s.lastYawDeg = out.yawDeg;
     return s;
   };
 
@@ -4013,9 +4277,9 @@
       p1 = initialPoseForPreset(this.preset, 1, true);
     }
 
-    r1.x = p0.x; r1.y = p0.y; r1.theta = p0.theta; r1.trail = []; r1.usedMah = 0;
+    r1.x = p0.x; r1.y = p0.y; r1.theta = p0.theta; r1.gyroZeroRad = p0.theta; r1.lastOmega = 0; r1.trail = []; r1.usedMah = 0;
     r1.inf = {}; r1.morto = null;
-    r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = []; r2.usedMah = 0;
+    r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.gyroZeroRad = p1.theta; r2.lastOmega = 0; r2.trail = []; r2.usedMah = 0;
     r2.inf = {}; r2.morto = null;
     this.camX = 0;
     this._montarJogo();
@@ -4079,8 +4343,8 @@
     this.obstacles = this._obstaculosIniciais(true);
     var p0 = this._poseInicial(0, true);
     var p1 = this._poseInicial(1, true);
-    this.robots[0].x = p0.x; this.robots[0].y = p0.y; this.robots[0].theta = p0.theta; this.robots[0].trail = [];
-    r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.trail = [];
+    this.robots[0].x = p0.x; this.robots[0].y = p0.y; this.robots[0].theta = p0.theta; this.robots[0].gyroZeroRad = p0.theta; this.robots[0].lastOmega = 0; this.robots[0].trail = [];
+    r2.x = p1.x; r2.y = p1.y; r2.theta = p1.theta; r2.gyroZeroRad = p1.theta; r2.lastOmega = 0; r2.trail = [];
     this._montarJogo();
 
     var codeToRun = typeof initialCode === 'string' && initialCode.trim() ? initialCode : (this.robots[0].code || '');
@@ -4173,15 +4437,15 @@
   RoboStormSimulator.prototype.addSensor = function (typeId, idx) {
     var r = this._targetRobot(idx);
     var spec = SENSORS_BY_ID[typeId] || SENSORS_LIST[0];
-    var pin = this._pickNextFreePin(r, spec.defaultMode === 'analog');
+    var pin = spec.kind === 'gyro' ? 'I2C' : this._pickNextFreePin(r, spec.defaultMode === 'analog');
     var spread = (r.sensors.length % 5 - 2) * 7;
     var item = cloneSensorItem({
       uid: nextUid(),
       typeId: spec.id,
       pin: pin,
       mode: spec.defaultMode,
-      fwd: spec.kind === 'touch' ? 25 : 22,
-      lat: clamp(spread, -24, 24),
+      fwd: spec.kind === 'gyro' ? 0 : (spec.kind === 'touch' ? 25 : 22),
+      lat: spec.kind === 'gyro' ? 0 : clamp(spread, -24, 24),
       angleDeg: 0
     });
     r.sensors.push(item);
@@ -4549,6 +4813,13 @@
   // ==================== CONTROLES DE ARENA E EXECUÇÃO ====================
 
   RoboStormSimulator.prototype.resetArena = function (preset) {
+    // o Mapa Misto só existe como pista infinita
+    if ((preset || this.preset) === 'misto' && this.modoPista !== 'infinita') {
+      this.modoPista = 'infinita';
+      this.pistaAleatoria = true;
+      this.preset = 'misto';
+      this._regerarPista();
+    }
     if (preset && preset !== this.preset) {
       this.preset = preset;
       if (this.modoPista !== 'fixa') this._regerarPista();
@@ -4587,6 +4858,8 @@
       r.x = pose.x;
       r.y = pose.y;
       r.theta = pose.theta;
+      r.gyroZeroRad = pose.theta;
+      r.lastOmega = 0;
       r.leftPower = 0;
       r.rightPower = 0;
       r._vL = 0;
@@ -4663,12 +4936,23 @@
 
   RoboStormSimulator.prototype.loadAndRun = function (code, options) {
     options = options || {};
+    if (options.resetSensors) {
+      var r = this.robots[this.selectedRobotIdx];
+      if (r) {
+        r.sensorsCustomized = false;
+        r.driveCustomized = false;
+      }
+    }
     if (options.preset && options.preset !== this.preset) {
       this.resetArena(options.preset);
     } else if (!options.preservePose) {
       this.resetRobot();
     }
-    return this.applyCode(code);
+    var res = this.applyCode(code);
+    if (options.resetSensors) {
+      this.onHardwareChange(this.getHardwareConfig(this.selectedRobotIdx), this.selectedRobotIdx);
+    }
+    return res;
   };
 
   RoboStormSimulator.prototype._buildSensorTelemetry = function (r) {
@@ -4679,6 +4963,7 @@
       if (spec.kind === 'ir') isHighlight = s.lastAnalog < 500;
       else if (spec.kind === 'dist') isHighlight = s.lastCm <= 30;
       else if (spec.kind === 'prox') isHighlight = s.lastDigital === 0;
+      else if (spec.kind === 'gyro') isHighlight = Math.abs(s.lastYawDeg || 0) >= 120;
       else isHighlight = s.lastDigital === 1;
       return {
         uid: s.uid,
@@ -4688,6 +4973,10 @@
         ma: spec.ma,
         mode: s.mode,
         value: s.lastAnalog,
+        cm: s.lastCm,
+        digital: s.lastDigital,
+        yawDeg: s.lastYawDeg || 0,
+        omegaDeg: s.lastOmegaDeg || 0,
         text: s.badgeText,
         highlight: isHighlight
       };
@@ -4725,9 +5014,13 @@
     return this.applyCodeToRobot(this.selectedRobotIdx, code);
   };
 
-  RoboStormSimulator.prototype.applyCodeToRobot = function (roboIdx, code) {
+  RoboStormSimulator.prototype.applyCodeToRobot = function (roboIdx, code, options) {
     var r = this.robots[roboIdx];
     if (!r) return { ok: false, error: 'Robô inválido' };
+    if (options && options.resetSensors) {
+      r.sensorsCustomized = false;
+      r.driveCustomized = false;
+    }
 
     r.code = code;
     r.runId++;
@@ -4768,13 +5061,15 @@
             typeId: d.typeId,
             pin: d.pin,
             mode: d.mode,
-            fwd: d.typeId === 'bumper' ? 26 : (d.typeId === 'hcsr04' || d.typeId === 'vl53l0x' || d.typeId === 'e18d80' ? 24 : 22),
+            fwd: d.typeId === 'mpu6050' ? 0 : (d.typeId === 'bumper' ? 26 : (d.typeId === 'hcsr04' || d.typeId === 'vl53l0x' || d.typeId === 'e18d80' ? 24 : 22)),
             lat: 0,
             angleDeg: 0
           }));
         }
       });
     }
+    r.gyroZeroRad = r.theta;
+    r.lastOmega = 0;
     this._refreshAllRobotSensors(r);
 
     var prefix = this.robots[1].enabled ? ('[' + r.shortTag + '] ') : '';
@@ -4983,8 +5278,18 @@
       },
 
       exportPins: function (obj) {
+        var codeHasMotorPins = ['IN1', 'IN2', 'IN3', 'IN4', 'M1A', 'M1B', 'M2A', 'M2B'].some(function (k) {
+          return obj[k] !== undefined;
+        });
+        if (codeHasMotorPins) {
+          ['IN1', 'IN2', 'IN3', 'IN4', 'IN5', 'IN6', 'IN7', 'IN8', 'ENA', 'ENB', 'ENC', 'END', 'M1A', 'M1B', 'M2A', 'M2B', 'M3A', 'M3B', 'M4A', 'M4B'].forEach(function (k) {
+            delete exportedPins[k];
+          });
+        }
         Object.keys(obj).forEach(function (k) {
-          if (obj[k] !== undefined && !(r.pinosMotor && r.pinosMotor[k] !== undefined)) exportedPins[k] = obj[k];
+          if (obj[k] !== undefined && (codeHasMotorPins || !(r.pinosMotor && r.pinosMotor[k] !== undefined))) {
+            exportedPins[k] = obj[k];
+          }
         });
         return exportedPins;
       },
@@ -5083,6 +5388,35 @@
         return Math.round(cm * 58);
       },
 
+      lerGiroGraus: function () {
+        var gSen = null;
+        for (var i = 0; i < r.sensors.length; i++) {
+          if (r.sensors[i].typeId === 'mpu6050') { gSen = r.sensors[i]; break; }
+        }
+        if (!gSen && !r.sensorsCustomized) {
+          gSen = cloneSensorItem({ uid: nextUid(), typeId: 'mpu6050', pin: 'I2C', mode: 'gyro', fwd: 0, lat: 0, angleDeg: 0 });
+          r.sensors.push(gSen);
+        }
+        if (!gSen) return 0;
+        self._evaluateSensor(r, gSen);
+        return Math.round((gSen.lastYawDeg || 0) * 10) / 10;
+      },
+      gyroYaw: function () { return hw.lerGiroGraus(); },
+      lerGiroVel: function () {
+        var hasG = r.sensors.some(function (s) { return s.typeId === 'mpu6050'; });
+        if (!hasG) return 0;
+        return Math.round((((r.lastOmega || 0) * 180) / Math.PI) * 10) / 10;
+      },
+      zerarGiro: function () {
+        r.gyroZeroRad = r.theta;
+        for (var i = 0; i < r.sensors.length; i++) {
+          if (r.sensors[i].typeId === 'mpu6050') self._evaluateSensor(r, r.sensors[i]);
+        }
+      },
+      gyroReset: function () { hw.zerarGiro(); },
+      lerVerdeEsq: function () { return self._sampleRobotGreen(r, -16); },
+      lerVerdeDir: function () { return self._sampleRobotGreen(r, 16); },
+
       delay: function (ms) {
         ensureAlive();
         // delay() conta pelo Timer0: com prescaler diferente de 64 a espera real muda na mesma proporção
@@ -5104,7 +5438,7 @@
       guard: function () {
         ensureAlive();
         guardSteps++;
-        if (guardSteps >= 400) {
+        if (guardSteps >= 25000) {
           guardSteps = 0;
           return hw.delay(1);
         }
@@ -5130,14 +5464,27 @@
         return ((x - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin;
       },
       abs: Math.abs,
+      fabs: Math.abs,
+      fabsf: Math.abs,
       min: Math.min,
       max: Math.max,
+      fminf: Math.min,
+      fmaxf: Math.max,
       sq: function (x) { return x * x; },
       sqrt: Math.sqrt,
+      sqrtf: Math.sqrt,
       pow: Math.pow,
+      exp: Math.exp,
+      expf: Math.exp,
       sin: Math.sin,
+      sinf: Math.sin,
       cos: Math.cos,
+      cosf: Math.cos,
       tan: Math.tan,
+      tanf: Math.tan,
+      tanh: Math.tanh,
+      tanhf: Math.tanh,
+      atan2f: Math.atan2,
       randomSeed: function () {},
       random: function (a, b) {
         if (b === undefined) return Math.floor(Math.random() * (a || 1));
@@ -5248,6 +5595,7 @@
       v *= efFix.multVel;
       omega += efFix.desvioOmega;
     }
+    r.lastOmega = omega;
 
     var isDragged = this.dragTarget && this.dragTarget.kind === 'robot' && this.dragTarget.roboIdx === r.idx;
     if (!isDragged) {
@@ -5419,7 +5767,7 @@
     this._drawFrame();
 
     var sel = this.robots[this.selectedRobotIdx];
-    if (now - this.lastTelemetryFlush > 75) {
+    if (now - this.lastTelemetryFlush > 50) {
       this.lastTelemetryFlush = now;
       this.onTelemetry({
         roboIdx: sel.idx,
@@ -6249,7 +6597,7 @@
         ctx.stroke();
       }
 
-      var activeLit = sSpec.kind === 'ir' ? (sen.lastAnalog < 500) : (sSpec.kind === 'dist' ? sen.lastCm <= 30 : (sSpec.kind === 'prox' ? sen.lastDigital === 0 : sen.lastDigital === 1));
+      var activeLit = sSpec.kind === 'ir' ? (sen.lastAnalog < 500) : (sSpec.kind === 'dist' ? sen.lastCm <= 30 : (sSpec.kind === 'prox' ? sen.lastDigital === 0 : (sSpec.kind === 'gyro' ? Math.abs(sen.lastYawDeg || 0) >= 120 : sen.lastDigital === 1)));
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, 3.6, 0, Math.PI * 2);
       ctx.fillStyle = activeLit ? sSpec.color : '#0f172a';
@@ -6637,7 +6985,7 @@
         var ativo = self.xrayHoverUid === q.s.uid || (self._xrayAltDrag && self._xrayAltDrag.uid === q.s.uid);
         var corTipo = q.sp.color || (q.dist ? '#22D3EE' : '#0EA5E9');
         // aceso: mesma regra da vista de cima (IR vendo linha, distância ≤ 30 cm, digital em 1)
-        var aceso = q.sp.kind === 'ir' ? (q.s.lastAnalog < 500) : (q.sp.kind === 'dist' ? q.s.lastCm <= 30 : (q.sp.kind === 'prox' ? q.s.lastDigital === 0 : q.s.lastDigital === 1));
+        var aceso = q.sp.kind === 'ir' ? (q.s.lastAnalog < 500) : (q.sp.kind === 'dist' ? q.s.lastCm <= 30 : (q.sp.kind === 'prox' ? q.s.lastDigital === 0 : (q.sp.kind === 'gyro' ? Math.abs(q.s.lastYawDeg || 0) >= 120 : q.s.lastDigital === 1)));
         var cor = ativo ? '#ffffff' : (aceso ? '#ffffff' : (q.dist ? '#22D3EE' : corTipo));
         var fundo = aceso ? corTipo : '#07111e';
         var c = T(q.x, q.y, q.z);
@@ -7002,7 +7350,7 @@
       var sSpec = SENSORS_BY_ID[sItem.typeId] || SENSORS_LIST[0];
       var sPt = this._xrayToPoint(sItem.fwd, sItem.lat);
       var sHot = this.xrayDragUid === sItem.uid || this.xrayHoverUid === sItem.uid;
-      var active = sSpec.kind === 'ir' ? (sItem.lastAnalog < 500) : (sSpec.kind === 'dist' ? sItem.lastCm <= 30 : (sSpec.kind === 'prox' ? sItem.lastDigital === 0 : sItem.lastDigital === 1));
+      var active = sSpec.kind === 'ir' ? (sItem.lastAnalog < 500) : (sSpec.kind === 'dist' ? sItem.lastCm <= 30 : (sSpec.kind === 'prox' ? sItem.lastDigital === 0 : (sSpec.kind === 'gyro' ? Math.abs(sItem.lastYawDeg || 0) >= 120 : sItem.lastDigital === 1)));
       var rad = sHot ? 14 : 12;
       var fillCor = active ? sSpec.color : '#0f1c2e';
       var strokeCor = sHot ? '#FF5A1F' : (active ? '#ffffff' : sSpec.color);
@@ -7075,6 +7423,14 @@
         ctx.fillStyle = '#7DD3FC';
         ctx.fillRect(-5, -8, 3.5, 3.5);
         ctx.fillRect(1.5, -8, 3.5, 3.5);
+      } else if (sSpec.id === 'mpu6050') {
+        ctx.fillRect(-11, -11, 22, 22);
+        ctx.strokeRect(-11, -11, 22, 22);
+        ctx.strokeStyle = active ? '#FEF08A' : '#FACC15';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, -Math.PI * 0.8, Math.PI * 0.35);
+        ctx.stroke();
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, rad, 0, Math.PI * 2);
@@ -7138,6 +7494,7 @@
 
   function mapPinForBoard(pinLabel, boardId) {
     var norm = normalizePinLabel(pinLabel, true) || String(pinLabel || 'A0').toUpperCase();
+    if (norm === 'I2C') return boardId === 'esp32' ? 'GPIO21/22' : 'A4/A5 (I2C)';
     if (boardId === 'esp32') {
       return ESP32_PIN_MAP[norm] || 'GPIO4';
     }
@@ -7359,7 +7716,7 @@
         var sen = sensors[si];
         var spec = SENSORS_BY_ID[sen.typeId] || SENSORS_LIST[0];
         var boardPin = mapPinForBoard(sen.pin, board.id);
-        var modeShort = sen.mode === 'pulse' ? 'PUL' : (sen.mode === 'digital' ? 'DIG' : 'ANA');
+        var modeShort = sen.mode === 'pulse' ? 'PUL' : (sen.mode === 'digital' ? 'DIG' : (sen.mode === 'gyro' ? 'I2C' : 'ANA'));
         var sy = 64 + si * 44;
         var pinAnchorY = mcuY + 86 + si * 28;
         if (pinAnchorY > mcuY + mcuH - 12) pinAnchorY = sy + 18;
@@ -7381,7 +7738,9 @@
         rows.push({
           componente: spec.nome,
           pinoPlaca: boardPin + extraPin + (board.id === 'esp32' ? ' (cód: ' + sen.pin + ')' : ''),
-          conexao: 'VCC (' + (sen.typeId === 'hcsr04' ? '5V' : board.logicV) + ') + GND + Sinal (' + modeShort + ')',
+          conexao: sen.typeId === 'mpu6050'
+            ? ('VCC (' + board.logicV + ') + GND + SDA/SCL (I2C)')
+            : ('VCC (' + (sen.typeId === 'hcsr04' ? '5V' : board.logicV) + ') + GND + Sinal (' + modeShort + ')'),
           detalhe: spec.ma + ' mA' + (spec.hasAngle ? ' · ' + (sen.angleDeg || 0) + '°' : '')
         });
       }

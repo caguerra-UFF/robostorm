@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>RoboStorm · Curso Completo V2 (RL GPU e Atualizações)</title>
+<style>
+:root{
+  --bg-0:#050b16; --bg-1:#09101a; --bg-2:#0f192b; --line:#1f2d44;
+  --ink-1:#f8fafc; --ink-2:#cbd5e1; --ink-3:#94a3b8;
+  --accent:#ff5a1f; --cyan:#38bdf8; --green:#34d399; --amber:#fbbf24; --violet:#a78bfa; --red:#f87171;
+  --font-display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --font-body:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Cascadia Mono","Consolas",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;transition:none!important;animation:none!important}
+html,body{
+  width:1920px;height:1080px;overflow:hidden;
+  background:radial-gradient(ellipse 82% 62% at 50% -10%, #142544 0%, #09101a 55%, #050b16 100%);
+  font-family:var(--font-body);color:var(--ink-1);-webkit-font-smoothing:antialiased;
+}
+.bg-grid{
+  position:absolute;inset:0;pointer-events:none;opacity:.22;
+  background-image:linear-gradient(to right,rgba(56,189,248,.11) 1px,transparent 1px),linear-gradient(to bottom,rgba(56,189,248,.11) 1px,transparent 1px);
+  background-size:48px 48px;
+}
+.scene{position:absolute;inset:0;width:1920px;height:1080px;opacity:0;visibility:hidden}
+.kicker{position:absolute;left:90px;top:40px;display:flex;align-items:center;gap:12px;font:700 15px var(--font-mono);letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
+.kdot{width:10px;height:10px;background:var(--accent)}
+.kdot.c{background:var(--cyan)} .kdot.g{background:var(--green)} .kdot.v{background:var(--violet)} .kdot.a{background:var(--amber)}
+.head{position:absolute;left:90px;right:90px;top:72px;display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px}
+.head h2{font:800 42px/1.1 var(--font-display);letter-spacing:-.025em}
+.head .sub{font:400 19px var(--font-body);color:var(--ink-3);margin-top:6px}
+.pill{padding:8px 16px;border:1px solid var(--cyan);background:rgba(56,189,248,.14);font:700 14px var(--font-mono);color:var(--cyan);white-space:nowrap}
+.pill.v{border-color:var(--violet);background:rgba(167,139,250,.14);color:var(--violet)}
+.pill.g{border-color:var(--green);background:rgba(52,211,153,.14);color:var(--green)}
+.pill.a{border-color:var(--amber);background:rgba(251,191,36,.14);color:var(--amber)}
+
+.stage{position:absolute;left:90px;right:90px;top:198px;bottom:130px;display:grid;gap:30px}
+.stage.two{grid-template-columns:1fr 1fr}
+.panel{background:rgba(15,25,43,.94);border:1px solid var(--line);padding:34px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.panel.c{border-top:4px solid var(--cyan)} .panel.v{border-top:4px solid var(--violet)} .panel.g{border-top:4px solid var(--green)} .panel.a{border-top:4px solid var(--amber)} .panel.r{border-top:4px solid var(--red)} .panel.o{border-top:4px solid var(--accent)}
+.big-num{font:800 84px/1 var(--font-mono);letter-spacing:-.03em}
+.panel h3{font:800 32px/1.15 var(--font-display);margin-bottom:10px}
+.panel p{font:400 21px/1.45 var(--font-body);color:var(--ink-2)}
+.tag{display:inline-block;padding:5px 12px;border:1px solid var(--line);font:700 14px var(--font-mono);color:var(--ink-2);align-self:flex-start}
+
+.bar-track{width:100%;height:34px;background:#060c16;border:1px solid var(--line);position:relative;overflow:hidden}
+.bar-fill{height:100%;width:0%}
+.dot-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;max-width:260px;margin:18px 0}
+.dot{width:18px;height:18px;background:var(--cyan)}
+.swarm-canvas{width:100%;height:260px;background:#060c16;border:1px solid var(--line);display:block}
+
+/* PPO LOOP */
+.ppo-row{position:absolute;left:90px;right:90px;top:245px;display:grid;grid-template-columns:repeat(5,1fr);gap:20px}
+.ppo-node{background:rgba(15,25,43,.96);border:1px solid var(--line);border-top:4px solid var(--cyan);padding:26px 22px;height:360px;display:flex;flex-direction:column;justify-content:space-between}
+.ppo-node.hi{border-top-color:var(--violet);background:rgba(30,22,58,.96)}
+.ppo-node .n{font:800 15px var(--font-mono);color:var(--violet)}
+.ppo-node h4{font:800 26px/1.15 var(--font-display);margin:10px 0}
+.ppo-node p{font:400 18px/1.45 var(--font-body);color:var(--ink-2)}
+.ppo-foot{position:absolute;left:90px;right:90px;bottom:135px;padding:18px 26px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.45);font:600 22px var(--font-body);text-align:center}
+
+/* SCREENSHOT FRAMES */
+.shot-frame{position:absolute;left:90px;right:90px;top:172px;bottom:126px;background:#050b16;border:1px solid var(--line);overflow:hidden}
+.shot-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#050b16;transform-origin:center center}
+.shot-badge{position:absolute;left:18px;bottom:18px;padding:10px 18px;background:rgba(5,11,22,.9);border:1px solid var(--cyan);font:600 17px var(--font-mono);color:var(--ink-1);z-index:5}
+.shot-badge.v{border-color:var(--violet)} .shot-badge.g{border-color:var(--green)} .shot-badge.a{border-color:var(--amber)}
+
+/* SUBTITLE BAR (soft dark gradient behind burned SRT) */
+.sub-scrim{position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(to top,rgba(5,11,22,.92),rgba(5,11,22,0));pointer-events:none;z-index:10}
+
+/* TIMELINE & OUTRO */
+.tl-grid{position:absolute;left:90px;right:90px;top:290px;display:grid;grid-template-columns:repeat(5,1fr);gap:20px}
+.tl-box{background:rgba(15,25,43,.94);border:1px solid var(--line);border-top:4px solid var(--line);padding:32px 24px;height:330px;display:flex;flex-direction:column;justify-content:space-between}
+.tl-box.on{border-top-color:var(--accent);background:rgba(255,90,31,.09)}
+.tl-box .num{font:800 15px var(--font-mono);color:var(--accent)}
+.tl-box h4{font:800 28px/1.15 var(--font-display)}
+.tl-box p{font:400 18px/1.45 var(--font-body);color:var(--ink-2)}
+
+.outro-wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse 75% 65% at 50% 42%,#13223e 0%,#09101a 60%,#050b16 100%)}
+.outro-logo{width:140px;height:140px;border:2px solid var(--accent);padding:12px;background:#0a1322;display:grid;place-items:center;margin-bottom:26px}
+.outro-logo img{max-width:100%;max-height:100%;object-fit:contain}
+.outro-wrap h1{font:800 72px/1.06 var(--font-display);letter-spacing:-.03em}
+.outro-wrap p{font:400 26px/1.4 var(--font-body);color:var(--ink-2);margin-top:18px;max-width:1100px}
+.outro-bar{height:4px;width:0;background:linear-gradient(90deg,var(--accent),var(--cyan),var(--violet),var(--green));margin-top:32px}
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<!-- M7.1: Compare Enxame JS x RL GPU -->
+<section class="scene" id="sc-m7-compare">
+  <div class="kicker"><span class="kdot v"></span><span>Módulo 7 · Aprendizado por Reforço na GPU</span></div>
+  <div class="head">
+    <div><h2>Do Enxame no Navegador à Escala da GPU</h2><div class="sub">Mesma arena e desafios, mas com centenas de vezes mais experiência por segundo</div></div>
+    <span class="pill v">NOVO RECURSO · RL GPU</span>
+  </div>
+  <div class="stage two">
+    <div class="panel c">
+      <div>
+        <span class="tag">NAVEGADOR · EVOLUÇÃO JS</span>
+        <div class="big-num" style="color:var(--cyan);margin-top:18px">24 robôs</div>
+        <h3 style="margin-top:14px">Enxame simultâneo</h3>
+        <p>Ótimo para testar regras rápidas, constantes PID e mutação de código Arduino sem sair do navegador.</p>
+      </div>
+      <div class="dot-grid" id="jsDots"></div>
+      <div class="mono" style="font-size:17px;color:var(--ink-3)">Ideal para experimentação didática imediata</div>
+    </div>
+    <div class="panel v">
+      <div>
+        <span class="tag" style="border-color:var(--violet);color:var(--violet)">PLACA DE VÍDEO · PYTORCH + PPO</span>
+        <div class="big-num" id="gpuCount" style="color:var(--violet);margin-top:18px">8.192 robôs</div>
+        <h3 style="margin-top:14px">Treino massivo em paralelo</h3>
+        <p>Milhares de robôs virtuais aprendem desvios, curvas fechadas e corredores ao mesmo tempo.</p>
+      </div>
+      <canvas class="swarm-canvas" id="gpuSwarm" width="780" height="260"></canvas>
+      <div class="mono" style="font-size:17px;color:var(--green)">341× mais robôs paralelos · exportação direta para .ino</div>
+    </div>
+  </div>
+</section>
+
+<!-- M7.2: PPO Cycle -->
+<section class="scene" id="sc-m7-ppo">
+  <div class="kicker"><span class="kdot v"></span><span>Módulo 7 · Como o PPO Aprende</span></div>
+  <div class="head">
+    <div><h2>Ciclo Fechado de Aprendizado por Reforço</h2><div class="sub">Cada robô observa os sensores, age nas rodas e ajusta os pesos pela recompensa</div></div>
+    <span class="pill v">MÉTODO PPO</span>
+  </div>
+  <div class="ppo-row" id="ppoRow">
+    <div class="ppo-node" data-i="0"><div><div class="n">PASSO 01</div><h4>Sensores</h4><p>Leituras dos 8 sensores IR, 3 ultrassons e memória recente.</p></div><div class="mono" style="color:var(--cyan);font-size:15px">ENTRADA</div></div>
+    <div class="ppo-node" data-i="1"><div><div class="n">PASSO 02</div><h4>Rede Neural</h4><p>Duas camadas compactas processam o estado em microssegundos.</p></div><div class="mono" style="color:var(--violet);font-size:15px">[20,12] / [32,16]</div></div>
+    <div class="ppo-node" data-i="2"><div><div class="n">PASSO 03</div><h4>Motores</h4><p>Saída contínua define a força exata das rodas esquerda e direita.</p></div><div class="mono" style="color:var(--amber);font-size:15px">PWM E / D</div></div>
+    <div class="ppo-node" data-i="3"><div><div class="n">PASSO 04</div><h4>Recompensa</h4><p>Prêmio por avançar e desviar; penalidade por sair ou colidir.</p></div><div class="mono" style="color:var(--green);font-size:15px">SEM FACILITAR</div></div>
+    <div class="ppo-node" data-i="4"><div><div class="n">PASSO 05</div><h4>Atualiza Pesos</h4><p>PPO melhora a política mantendo o aprendizado estável.</p></div><div class="mono" style="color:var(--accent);font-size:15px">OTIMIZAÇÃO</div></div>
+  </div>
+  <div class="ppo-foot">O mesmo ciclo roda em paralelo em até <strong style="color:var(--violet)">8.192 robôs</strong> — cada atualização aproveita milhões de experiências reais da arena.</div>
+</section>
+
+<!-- M7.3: Speed -->
+<section class="scene" id="sc-m7-speed">
+  <div class="kicker"><span class="kdot g"></span><span>Módulo 7 · Desempenho Medido na GPU</span></div>
+  <div class="head">
+    <div><h2>Mais de 340 Mil Passos por Segundo</h2><div class="sub">Otimização de execução na placa de vídeo encurtou o tempo de treino em 70%</div></div>
+    <span class="pill g">RTX · 8.192 ROBÔS</span>
+  </div>
+  <div class="stage two">
+    <div class="panel g">
+      <span class="tag" style="border-color:var(--green);color:var(--green)">VAZÃO DE SIMULAÇÃO</span>
+      <div>
+        <div class="big-num" id="fpsNum" style="color:var(--green)">342.000</div>
+        <div class="mono" style="font-size:22px;color:var(--ink-2);margin-top:8px">passos de simulação por segundo</div>
+      </div>
+      <div class="bar-track" style="height:46px"><div class="bar-fill" id="fpsBar" style="background:linear-gradient(90deg,var(--cyan),var(--green))"></div></div>
+      <p>Com 60 milhões de passos em paralelo, o robô acumula horas de pista em apenas poucos minutos.</p>
+    </div>
+    <div class="panel a">
+      <span class="tag" style="border-color:var(--amber);color:var(--amber)">TEMPO DE TREINO (60M PASSOS)</span>
+      <div style="display:flex;flex-direction:column;gap:28px">
+        <div>
+          <div style="display:flex;justify-content:space-between;font:700 22px var(--font-mono);margin-bottom:8px"><span>2.048 robôs</span><span style="color:var(--ink-3)">~10 min</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:100%;background:#475569"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font:700 22px var(--font-mono);margin-bottom:8px"><span style="color:var(--green)">8.192 robôs</span><span style="color:var(--green)">~3 min (-70%)</span></div>
+          <div class="bar-track"><div class="bar-fill" id="timeBar" style="background:var(--green)"></div></div>
+        </div>
+      </div>
+      <p>Mais iterações no mesmo tempo permitem testar sementes e validar consistência antes de ir para a pista.</p>
+    </div>
+  </div>
+</section>
+
+<!-- M8.1: Temporal Memory -->
+<section class="scene" id="sc-m8-mem">
+  <div class="kicker"><span class="kdot c"></span><span>Módulo 8 · Memória Temporal</span></div>
+  <div class="head">
+    <div><h2>Por que Lembrar os Últimos Instantes Muda Tudo</h2><div class="sub">Sem memória o robô hesita no corredor; com histórico recente ele completa a manobra</div></div>
+    <span class="pill">HISTÓRICO DE SENSORES</span>
+  </div>
+  <div class="stage two">
+    <div class="panel r">
+      <div><span class="tag" style="border-color:var(--red);color:var(--red)">✗ SEM MEMÓRIA</span><h3 style="margin-top:12px">Olha só o instante atual</h3><p>Em corredores estreitos ou após desviar de um bloco, perde a referência e pode girar na contramão.</p></div>
+      <svg viewBox="0 0 700 240" width="100%" height="240" style="background:#060c16;border:1px solid var(--line)">
+        <rect x="0" y="0" width="700" height="24" fill="#1f2d44"/><rect x="0" y="216" width="700" height="24" fill="#1f2d44"/>
+        <rect x="290" y="75" width="70" height="90" fill="#ff5a1f" fill-opacity=".35" stroke="#ff5a1f" stroke-width="2"/>
+        <path id="pathBad" d="M 60 120 L 245 120 L 220 75 L 250 165 L 200 120 L 140 120" fill="none" stroke="#f87171" stroke-width="5" stroke-dasharray="10 8"/>
+        <rect id="botBad" x="50" y="106" width="28" height="28" fill="#f87171"/>
+        <text x="540" y="128" fill="#f87171" font-family="Cascadia Mono,monospace" font-size="22" font-weight="700">✗ CONTRAMÃO</text>
+      </svg>
+      <div style="display:flex;gap:18px">
+        <div style="flex:1"><div class="mono" style="font-size:15px;color:var(--ink-3)">LABIRINTO</div><div class="big-num" style="font-size:48px;color:var(--red)">43,8%</div></div>
+        <div style="flex:1"><div class="mono" style="font-size:15px;color:var(--ink-3)">SLALOM</div><div class="big-num" style="font-size:48px;color:var(--red)">55,6%</div></div>
+      </div>
+    </div>
+    <div class="panel g">
+      <div><span class="tag" style="border-color:var(--green);color:var(--green)">✓ COM MEMÓRIA TEMPORAL</span><h3 style="margin-top:12px">Lembra os últimos sensores</h3><p>Recebe leituras recentes dos ultrassons, entende de que lado está o bloco e conclui o contorno.</p></div>
+      <svg viewBox="0 0 700 240" width="100%" height="240" style="background:#060c16;border:1px solid var(--line)">
+        <rect x="0" y="0" width="700" height="24" fill="#1f2d44"/><rect x="0" y="216" width="700" height="24" fill="#1f2d44"/>
+        <rect x="290" y="75" width="70" height="90" fill="#38bdf8" fill-opacity=".2" stroke="#38bdf8" stroke-width="2"/>
+        <path id="pathGood" d="M 60 120 L 210 120 Q 250 120 265 56 L 395 56 Q 425 56 445 120 L 620 120" fill="none" stroke="#34d399" stroke-width="5"/>
+        <rect id="botGood" x="50" y="106" width="28" height="28" fill="#34d399"/>
+        <text x="515" y="185" fill="#34d399" font-family="Cascadia Mono,monospace" font-size="22" font-weight="700">✓ SUPEROU</text>
+      </svg>
+      <div style="display:flex;gap:18px">
+        <div style="flex:1"><div class="mono" style="font-size:15px;color:var(--ink-3)">LABIRINTO</div><div class="big-num" style="font-size:48px;color:var(--green)">~81%</div></div>
+        <div style="flex:1"><div class="mono" style="font-size:15px;color:var(--ink-3)">SLALOM</div><div class="big-num" style="font-size:48px;color:var(--green)">~91%</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- M8.2: Architecture & Equivalence -->
+<section class="scene" id="sc-m8-arch">
+  <div class="kicker"><span class="kdot a"></span><span>Módulo 8 · Compacta para Arduino e ESP32</span></div>
+  <div class="head">
+    <div><h2>C++ Puro sem Bibliotecas Pesadas</h2><div class="sub">Mesma precisão da rede treinada em PyTorch dentro de um microcontrolador simples</div></div>
+    <span class="pill a">EQUIVALÊNCIA ≤ 0,003</span>
+  </div>
+  <div class="stage two">
+    <div class="panel c">
+      <div><span class="tag">ARDUINO NANO</span><h3 style="margin-top:12px">Rede [20, 12]</h3><p>898 parâmetros em matrizes simples de ponto flutuante. Desempenho equivalente ao ESP32 em labirinto e slalom.</p></div>
+      <svg id="netNano" viewBox="0 0 680 280" width="100%" height="280" style="background:#060c16;border:1px solid var(--line)"></svg>
+      <div class="mono" style="font-size:18px;color:var(--cyan)">80,4% labirinto · 90,4% slalom · 898 params</div>
+    </div>
+    <div class="panel v">
+      <div><span class="tag" style="border-color:var(--violet);color:var(--violet)">ESP32 DEVKIT</span><h3 style="margin-top:12px">Rede [32, 16]</h3><p>Mais folga de memória e velocidade para modelos mistos, calibração e múltiplos sensores.</p></div>
+      <svg id="netEsp" viewBox="0 0 680 280" width="100%" height="280" style="background:#060c16;border:1px solid var(--line)"></svg>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="mono" style="font-size:18px;color:var(--green)">✓ Rede × .ino: dif. ≤ 0,003</span>
+        <span class="tag" style="border-color:var(--green);color:var(--green)">C++ PURO</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- M9.1: Aba RL GPU real -->
+<section class="scene" id="sc-m9-aba">
+  <div class="kicker"><span class="kdot v"></span><span>Módulo 9 · RL GPU na Tela Real</span></div>
+  <div class="head"><div><h2>14 Modelos Pré-treinados Prontos para Testar</h2><div class="sub">Linha com obstáculos, resgate, slalom, labirinto e mapa misto direto em R1, R2 ou ambos</div></div><span class="pill v">TELA REAL</span></div>
+  <div class="shot-frame"><img id="imgM9Aba" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_rl_aba.png" alt="Aba RL GPU"><div class="shot-badge v">14 pré-treinados · carregar em R1, R2 ou R1+R2</div></div>
+</section>
+
+<!-- M9.2: Rede Neural ao Vivo -->
+<section class="scene" id="sc-m9-rede">
+  <div class="kicker"><span class="kdot c"></span><span>Módulo 9 · Raio-X Neural ao Vivo</span></div>
+  <div class="head"><div><h2>Veja os Neurônios Agindo Durante a Corrida</h2><div class="sub">A aba Rede do Raio-X ilumina as conexões enquanto o robô lê a pista e desvia de obstáculos</div></div><span class="pill">TELA REAL</span></div>
+  <div class="shot-frame"><img id="imgM9Rede" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_rl_rede_vivo.png" alt="Rede neural ao vivo"><div class="shot-badge">Raio-X → Rede · ativações em tempo real</div></div>
+</section>
+
+<!-- M10.1: Fluxo 3 passos -->
+<section class="scene" id="sc-m10-fluxo">
+  <div class="kicker"><span class="kdot c"></span><span>Módulo 10 · Atualizações do Portal</span></div>
+  <div class="head"><div><h2>Novo Fluxo Guiado em 3 Passos</h2><div class="sub">Escolha visual do modo de trabalho, depois o mapa e por fim o robô ou código</div></div><span class="pill">NAVEGAÇÃO SIMPLIFICADA</span></div>
+  <div class="shot-frame">
+    <img id="imgM10F1" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_fluxo_3passos.png" alt="Fluxo passo 1">
+    <img id="imgM10F2" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_fluxo_mapas.png" alt="Fluxo passo 2" style="opacity:0">
+    <div class="shot-badge">Modo → Mapa → Robô ou Código</div>
+  </div>
+</section>
+
+<!-- M10.2: Mapa Misto e Editor -->
+<section class="scene" id="sc-m10-misto">
+  <div class="kicker"><span class="kdot a"></span><span>Módulo 10 · Editor e Mapa Misto Infinito</span></div>
+  <div class="head"><div><h2>Pistas Próprias e Desafio Misto Variável</h2><div class="sub">Linha, labirinto e cones em sequência dinâmica, calibração na largada e duelo justo R1 × R2</div></div><span class="pill a">MAPA MISTO</span></div>
+  <div class="shot-frame"><img id="imgM10Misto" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_mapa_misto.png" alt="Mapa Misto"><div class="shot-badge a">Editor de Mapas · Calibração automática na largada</div></div>
+</section>
+
+<!-- M10.3: Otimização 7 etapas -->
+<section class="scene" id="sc-m10-otim">
+  <div class="kicker"><span class="kdot g"></span><span>Módulo 10 · Otimização Renovada</span></div>
+  <div class="head"><div><h2>Painel em 7 Etapas com Parada Inteligente</h2><div class="sub">Encerra automaticamente ao atingir o melhor resultado ou roda em modo contínuo sem limite</div></div><span class="pill g">FLUXO 7 ETAPAS</span></div>
+  <div class="shot-frame"><img id="imgM10Otim" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_otim_7etapas.png" alt="Otimização"><div class="shot-badge g">Parada automática (Auto) ou contínua (∞ Manual)</div></div>
+</section>
+
+<!-- M11.1: Ficha Azul -->
+<section class="scene" id="sc-m11-azul">
+  <div class="kicker"><span class="kdot c"></span><span>Módulo 11 · Ficha de Montagem Técnica</span></div>
+  <div class="head"><div><h2>Da Tela para a Bancada Sem Erro de Fiação</h2><div class="sub">Clique no ícone de chip sem borda para abrir a prancha única de qualquer modelo</div></div><span class="pill">PRANCHA ÚNICA</span></div>
+  <div class="shot-frame"><img id="imgM11Azul" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_ficha_azul.png" alt="Ficha azul"><div class="shot-badge">Pinos lidos direto do código .ino</div></div>
+</section>
+
+<!-- M11.2: Ficha Azul -> Branco -->
+<section class="scene" id="sc-m11-branco">
+  <div class="kicker"><span class="kdot g"></span><span>Módulo 11 · Medidas, Peças e Impressão</span></div>
+  <div class="head"><div><h2>Tema Azul Quadriculado ou Branco para Imprimir</h2><div class="sub">Vistas de cima e de lado cotadas em cm, diagrama elétrico, lista de peças e passos</div></div><span class="pill g">PRONTA PARA PDF</span></div>
+  <div class="shot-frame">
+    <img id="imgM11B1" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_ficha_azul.png" alt="Ficha azul">
+    <img id="imgM11B2" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_ficha_branco.png" alt="Ficha branca" style="opacity:0">
+    <div class="shot-badge g">Botão Fundo: azul quadriculado ↔ branco</div>
+  </div>
+</section>
+
+<!-- M11.3: Ficha Dinâmica Futebol/Sumô/Editor -->
+<section class="scene" id="sc-m11-dinamica">
+  <div class="kicker"><span class="kdot v"></span><span>Módulo 11 · Dinâmica em Todo o Simulador</span></div>
+  <div class="head"><div><h2>14 Pré-treinados, Novos Treinos RL e Robô Ativo</h2><div class="sub">Suporte completo a Sumô, Futebol (ultrassons altos e baixos) e código editado na hora</div></div><span class="pill v">100% DINÂMICA</span></div>
+  <div class="shot-frame"><img id="imgM11Dyn" src="../../video_sandbox/work_robostorm_curso_v2/telas/tela_ficha_sumo_futebol.png" alt="Ficha Futebol ESP32"><div class="shot-badge v">Futebol ESP32 · 6 ultrassons (4 cm + 9 cm) + MPU-6050</div></div>
+</section>
+
+<!-- M12.1: Timeline -->
+<section class="scene" id="sc-m12-timeline">
+  <div class="kicker"><span class="kdot"></span><span>Encerramento · Do Código à Bancada</span></div>
+  <div class="head"><div><h2>O Ciclo Completo de Engenharia no RoboStorm</h2><div class="sub">Menos desgaste físico, experimentos reprodutíveis e documentação pronta para montar</div></div><span class="pill">PROJETO → COMPETIÇÃO</span></div>
+  <div class="tl-grid" id="tlGrid">
+    <div class="tl-box" data-i="0"><div class="num">01</div><h4>Código .ino</h4><p>Editor ao vivo, versão comentada e esquema elétrico automático.</p></div>
+    <div class="tl-box" data-i="1"><div class="num">02</div><h4>Evolução JS</h4><p>Enxame no navegador com ajuste de parâmetros e lógica.</p></div>
+    <div class="tl-box" data-i="2"><div class="num">03</div><h4>RL GPU</h4><p>8.192 robôs em paralelo e rede compacta pronta para embarcar.</p></div>
+    <div class="tl-box" data-i="3"><div class="num">04</div><h4>Ficha Técnica</h4><p>Prancha única com cotas em cm, ligação dos pinos e peças.</p></div>
+    <div class="tl-box" data-i="4"><div class="num">05</div><h4>Robô Real</h4><p>Montagem fiel ao simulador para Arduino e ESP32 na pista.</p></div>
+  </div>
+</section>
+
+<!-- M12.2: Outro -->
+<section class="scene" id="sc-m12-outro">
+  <div class="outro-wrap">
+    <div class="outro-logo"><img src="../../assets/img/logo_robostorm.png" alt="RoboStorm"></div>
+    <h1>RoboStorm</h1>
+    <p>História, código, controle, aprendizado por reforço e engenharia reunidos do projeto à competição.</p>
+    <div class="outro-bar" id="outroBar"></div>
+  </div>
+</section>
+
+<div class="sub-scrim"></div>
+
+<script>
+(function(){
+  'use strict';
+  // Populate 24 JS dots
+  const jd = document.getElementById('jsDots');
+  for(let i=0;i<24;i++){ const d=document.createElement('div'); d.className='dot'; jd.appendChild(d); }
+
+  // Helper draw compact NN SVG
+  function drawNet(id, layers, color){
+    const svg = document.getElementById(id);
+    if(!svg) return;
+    const W=680, H=280, xs=[90, 260, 430, 590];
+    const pts = layers.map((n,li)=>{
+      const show = Math.min(n, 8);
+      const arr = [];
+      for(let j=0;j<show;j++){
+        const y = 36 + (H-72)*(show===1?0.5:j/(show-1));
+        arr.push([xs[li], y]);
+      }
+      return arr;
+    });
+    let s='';
+    for(let l=0;l<pts.length-1;l++){
+      pts[l].forEach(a=>pts[l+1].forEach(b=>{
+        s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}" stroke-opacity="0.22" stroke-width="1.2"/>`;
+      }));
+    }
+    const labels=['IN', `H1 (${layers[1]})`, `H2 (${layers[2]})`, 'OUT'];
+    pts.forEach((col,li)=>{
+      col.forEach(p=>{ s+=`<rect x="${p[0]-7}" y="${p[1]-7}" width="14" height="14" fill="#09101a" stroke="${color}" stroke-width="2"/>`; });
+      s+=`<text x="${xs[li]}" y="268" text-anchor="middle" fill="#94a3b8" font-family="Cascadia Mono,monospace" font-size="13" font-weight="700">${labels[li]}</text>`;
+    });
+    svg.innerHTML = s;
+  }
+  drawNet('netNano', [14,20,12,2], '#38bdf8');
+  drawNet('netEsp', [14,32,16,2], '#a78bfa');
+
+  // Swarm canvas animation for GPU
+  const sc = document.getElementById('gpuSwarm');
+  const ctx = sc.getContext('2d');
+  const swarmPts = [];
+  for(let i=0;i<360;i++){
+    const a = (i*2.39996);
+    swarmPts.push({x:(i%30)*25+18, y:Math.floor(i/30)*20+16, ph:a});
+  }
+
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+  window.renderScene = function(id, p){
+    p = clamp(p, 0, 1);
+    document.querySelectorAll('.scene').forEach(el=>{
+      const on = el.id === id;
+      el.style.opacity = on ? '1' : '0';
+      el.style.visibility = on ? 'visible' : 'hidden';
+    });
+    if(id==='sc-m7-compare'){
+      const k = Math.min(1, p*1.4);
+      document.getElementById('gpuCount').textContent = Math.round(k*8192).toLocaleString('pt-BR') + ' robôs';
+      ctx.fillStyle='#060c16'; ctx.fillRect(0,0,780,260);
+      const show = Math.floor(k*swarmPts.length);
+      for(let i=0;i<show;i++){
+        const pt = swarmPts[i];
+        const pulse = 0.55 + 0.45*Math.sin(p*14 + pt.ph);
+        ctx.fillStyle = pulse > 0.72 ? '#34d399' : '#a78bfa';
+        ctx.fillRect(pt.x + Math.sin(p*8+pt.ph)*3, pt.y + Math.cos(p*8+pt.ph)*2, 7, 7);
+      }
+    } else if(id==='sc-m7-ppo'){
+      const active = Math.min(4, Math.floor(p*5));
+      document.querySelectorAll('#ppoRow .ppo-node').forEach((el,i)=>{
+        el.classList.toggle('hi', i===active);
+      });
+    } else if(id==='sc-m7-speed'){
+      const k = 1 - Math.pow(1 - Math.min(1, p*1.5), 3);
+      document.getElementById('fpsNum').textContent = Math.round(k*342000).toLocaleString('pt-BR');
+      document.getElementById('fpsBar').style.width = (k*100).toFixed(1)+'%';
+      document.getElementById('timeBar').style.width = (100 - k*70).toFixed(1)+'%';
+    } else if(id==='sc-m8-mem'){
+      const pb = document.getElementById('pathBad'), pg = document.getElementById('pathGood');
+      const Lb = pb.getTotalLength(), Lg = pg.getTotalLength();
+      const q = Math.min(1, p*1.15);
+      const bPt = pb.getPointAtLength(Lb*q);
+      const gPt = pg.getPointAtLength(Lg*q);
+      document.getElementById('botBad').setAttribute('x', bPt.x-14);
+      document.getElementById('botBad').setAttribute('y', bPt.y-14);
+      document.getElementById('botGood').setAttribute('x', gPt.x-14);
+      document.getElementById('botGood').setAttribute('y', gPt.y-14);
+    } else if(id==='sc-m9-aba'){
+      document.getElementById('imgM9Aba').style.transform = `scale(${(1+0.05*p).toFixed(3)})`;
+    } else if(id==='sc-m9-rede'){
+      const s = 1 + 0.14*p;
+      document.getElementById('imgM9Rede').style.transform = `scale(${s.toFixed(3)}) translate(${(-4*p).toFixed(2)}%, ${(1.5*p).toFixed(2)}%)`;
+    } else if(id==='sc-m10-fluxo'){
+      const f = clamp((p-0.42)/0.16, 0, 1);
+      document.getElementById('imgM10F2').style.opacity = f.toFixed(3);
+    } else if(id==='sc-m10-misto'){
+      document.getElementById('imgM10Misto').style.transform = `scale(${(1+0.05*p).toFixed(3)})`;
+    } else if(id==='sc-m10-otim'){
+      document.getElementById('imgM10Otim').style.transform = `scale(${(1+0.08*p).toFixed(3)}) translate(${(3*p).toFixed(2)}%, 0%)`;
+    } else if(id==='sc-m11-azul'){
+      document.getElementById('imgM11Azul').style.transform = `scale(${(1+0.05*p).toFixed(3)})`;
+    } else if(id==='sc-m11-branco'){
+      const f = clamp((p-0.38)/0.18, 0, 1);
+      document.getElementById('imgM11B2').style.opacity = f.toFixed(3);
+    } else if(id==='sc-m11-dinamica'){
+      document.getElementById('imgM11Dyn').style.transform = `scale(${(1+0.05*p).toFixed(3)})`;
+    } else if(id==='sc-m12-timeline'){
+      const on = Math.floor(p*5.4);
+      document.querySelectorAll('#tlGrid .tl-box').forEach((el,i)=>el.classList.toggle('on', i<=on));
+    } else if(id==='sc-m12-outro'){
+      document.getElementById('outroBar').style.width = Math.round(Math.min(1,p*1.6)*620)+'px';
+    }
+  };
+  window.__ready = true;
+})();
+</script>
+</body>
+</html>
