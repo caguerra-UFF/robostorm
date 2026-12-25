@@ -279,6 +279,7 @@ Commits por dia (pico: 06/12 = 15; 07/12 = 12; 16/12 = 12) [M].
 | 2026-12-20 12:06 | Aba RL: seção "Melhores treinos prontos (download)" passou a se chamar "Pré-treinados (prontos para carregar direto)" | só texto, sem métrica |
 | 2026-12-21 20:28–20:29 | Primeiras tentativas no Chrome com os cartões atuais de Segue-Linha infinito | ESP32 bateu a 1,8 m. Arduino chegou a 21,0 m na janela de 60 s em outra pista. |
 | 2026-12-21 20:32–20:35 | N70 · Validação obrigatória no navegador e coleta de vídeo por tentativa | §1.5 e §14. O Arduino saiu da linha em curva livre na clássica apesar de continuar ativo. |
+| 2026-12-25 16:58 | N74 · StormLine V1 procura a linha quando nenhum sensor a vê | Primeira volta na clássica 0/80 → 75/80 e em Curvas 90° 0/20 → 20/20. Pode voltar pelo S no bico da clássica. Só simulação. |
 ---
 
 ## 4. RL GPU — velocidade de treino (zero impacto na matemática do PPO)
@@ -1253,3 +1254,34 @@ A regra do §1.5 passa a exigir uso da interface e revisão visual antes da apro
 | 20:34 | Arduino destilado, `sl-classica`, dois blocos, semente indisponível na interface | Ativo aos 60 s. Nas duas passagens pela curva inferior direita sem bloco, o robô saiu da linha e depois a recuperou. Falha a investigar. | `validacao_navegador/20261221_203338_761133/001/`, incluindo `curva.png` |
 
 Verificação com TT200, bateria 3S e ultrassons, pelos controles visíveis do Chrome. As duas gravações WebM foram decodificadas e inspecionadas por quadros a cada 2 s e em detalhe na curva. A amostra verifica a coleta, sem aprovar modelos. Pistas diferentes, sem comparação pareada nem estimativa de ganho. FPS de treino, passos e deltas não se aplicam. Nenhuma alteração de firmware, pesos, mapas, penalidades ou galeria.
+
+### 2026-12-25 16:58 — N74 · StormLine V1 procura a linha em vez de seguir reto
+
+- Arquivos: `index.html`, em `makeDefaultCodigoForRobot('segue-linha')` e `mergeWithDefaults`. Nenhuma mudança em pista, física, sensores, treinos ou galeria.
+- Falha reproduzida: em `pid_follow_v1.ino`, sem nenhum IR na faixa o erro virava 0 e o robô seguia reto até a borda. Ocorria no bico da clássica, depois do S, e nas curvas de 90°. Em 8, Aleatória e Infinita sem desafios a linha não se perde e o resultado não mudou.
+- O que mudou no `.ino`: se A0 ou A4 viu a faixa até 150 ms antes da perda, é curva fechada e o robô gira na hora para aquele lado. Caso contrário, segue reto por 350 ms, para atravessar falhas, dá ré por 150 ms e gira para o último lado visto. Velocidade, ganho e limite não mudaram.
+- Quem recebe junto: o mesmo gerador fornece o código inicial do Robô 2 no Segue-Linha, do Robô Base e do botão Manual quando não há outro código. O StormLine V1 salvo no navegador ou vindo da nuvem é atualizado se estiver sem edição. Um código editado fica como está e apenas o “restaurar original” passa a trazer o corrigido. Robôs criados pelo usuário não são alterados.
+- Config de teste: N20 1000 RPM, LiPo 2S 450 mAh, 2WD traseira, 5 TCRT5000, 1×. Bateria em relógio controlado a 60 Hz com variação de ±3 ms por quadro, largada deslocada em até ±20 px ao longo da faixa, ±3 px de lado e ±0,06 rad, e as mesmas sementes para as três versões. Os tempos foram escolhidos na clássica com as sementes 1–40. A tabela usa as sementes 101–180, reservadas para a conferência.
+- Métrica: volta completa na ordem da pista, com salto máximo de 90 px. “Saiu” é passar de 28 px da faixa por mais de 2 s, a regra do site na infinita.
+
+| Pista (relógio controlado) | Original | Só memória do último lado | N74 |
+|---|---:|---:|---:|
+| Clássica, primeira volta em 60 s | 0/80 | 0/80 | 75/80 |
+| Curvas 90°, primeira volta em 40 s | 0/20 | 20/20 | 20/20 |
+| Curvas 90° aleatória, primeira volta em 40 s | 0/30 | 30/30 | 30/30 |
+| Curvas 90° infinita, ativo aos 60 s | 0/20 (9,8 m) | 20/20 (38,9 m) | 20/20 (38,8 m) |
+| Com Falhas, primeira volta em 40 s | 20/20 | 18/20 | 20/20 |
+| Com Falhas aleatória, primeira volta sem sair | 26/30 | 20/30 | 30/30 |
+| Com Falhas infinita, ativo aos 60 s | 20/20 | 17/20 | 20/20 |
+| Em 8 · Aleatória · Infinita | 20/20 · 30/30 · 20/20 | 20/20 · 30/30 · 20/20 | 20/20 · 30/30 · 20/20 |
+
+- Hipóteses descartadas: guardar só o último lado não resolve o bico da clássica, porque a linha some com o sensor do meio, e piora as falhas. Escolher, na bifurcação, o ramo mais próximo do último erro piorou a clássica (2/40 com 350 ms, contra 8/40 sem a regra). Girar até o sensor do meio ver a linha também não ajudou. Sem a ré, o acerto na clássica oscilou de 8/40 a 35/40 conforme o tempo. Com ela, ficou entre 32/40 e 39/40 com 330–390 ms de reta e 100–200 ms de ré. Fora dessa faixa caiu até 15/40.
+- O que continuou falhando: no bico da clássica a ida e a volta ficam quase sobrepostas. O robô reencontra a linha, mas às vezes volta pelo S, no sentido contrário. Em 60 s, 31 das 80 corridas tiveram isso em alguma das voltas, sem nenhuma saída da pista. Em Com Falhas aleatória houve 2/30.
+- Navegador, §1.5 [M]: fluxo visível, desenho e relógio normais, 1×, 51 a 60 quadros por segundo, sem erro de página. Primeira tentativa na clássica: original parou na borda aos 10 s; N74 fez 2,7 voltas em 45 s. Outras duas tentativas de 60 s completaram a primeira volta e pegaram o S de volta uma vez cada, aos 59 s e aos 43 s. Ao todo, 8 de 10 passagens certas pelo bico. Uma corrida em cada uma das demais (Curvas 90°, Com Falhas, Em 8, Aleatória, Infinita e as variantes aleatória e infinita de 90° e Com Falhas) terminou na linha. O R2 recebeu o código novo e, com os dois robôs por 30 s, nenhum ficou mais de 0,87 s sem ver a linha. Todas as gravações do N74 foram revisadas por quadros.
+- Também verificado: compilação do `.ino` em C++ com avisos ligados e nove casos de decisão, robôs salvos no navegador e recebidos da nuvem em quatro situações, e leitura dos novos tempos pela Otimização como parâmetros ajustáveis.
+- Antes → Depois: clássica 0% → 93,75% (+93,75 pp) na primeira volta [M]. FPS de treino: não se aplica.
+- Régua: honesta. Confundido com: nada.
+- Efeito colateral ou perda: o robô para de seguir reto quando é largado fora da faixa: anda 350 ms, dá ré e fica girando.
+- Decisão: publicado em 25/12/2026, a pedido do usuário depois de ver o resultado. Blocos e cones não foram testados, porque este robô não tem ultrassom.
+- Limite: tudo em simulação. **Pendente de teste no robô real**, onde os tempos dependem do motor, da bateria e do piso.
+- Evidências: vídeos, registros e scripts em `robostorm/stormline-v1/`, na pasta do projeto, fora do repositório. N71 a N73 estão reservados às entradas propostas dos três vídeos de 22 e 23/12.

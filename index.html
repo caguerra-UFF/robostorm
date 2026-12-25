@@ -2298,6 +2298,15 @@ match /robostorm/{allPaths=**} {
           'int ganhoCurva = 95;',
           'int limite = 500;',
           '',
+          '// Quando nenhum sensor ve a linha',
+          'int velocidadeBusca = 165;',
+          'unsigned long tempoReto = 350;   // ms reto: atravessa falhas',
+          'unsigned long tempoRe = 150;     // ms de re: volta para a linha',
+          'unsigned long tempoPonta = 150;  // ms: ponta recente = curva fechada',
+          'int lado = 1;                    // giro: -1 esquerda, 1 direita',
+          'unsigned long ultimaLinha = 0;',
+          'unsigned long ultimaPonta = 0;',
+          '',
           'void setup() {',
           '  Serial.begin(9600);',
           '  pinMode(IN1, OUTPUT);',
@@ -2315,18 +2324,42 @@ match /robostorm/{allPaths=**} {
           '  else { digitalWrite(IN3, LOW); analogWrite(IN4, -velD); }',
           '}',
           '',
+          'void procurarLinha(unsigned long agora) {',
+          '  unsigned long perdida = agora - ultimaLinha;',
+          '  bool curvaFechada = ultimaPonta > 0 && ultimaLinha - ultimaPonta < tempoPonta;',
+          '  if (curvaFechada || perdida > tempoReto + tempoRe) {',
+          '    mover(lado * velocidadeBusca, -lado * velocidadeBusca);',
+          '  } else if (perdida > tempoReto) {',
+          '    mover(-velocidadeBase, -velocidadeBase);',
+          '  } else {',
+          '    mover(velocidadeBase, velocidadeBase);',
+          '  }',
+          '}',
+          '',
           'void loop() {',
           '  int pesos[5] = { -2, -1, 0, 1, 2 };',
+          '  bool ve[5];',
           '  int soma = 0;',
           '  int ativos = 0;',
           '  for (int i = 0; i < 5; i++) {',
-          '    int v = analogRead(A0 + i);',
-          '    if (v > limite) {',
+          '    ve[i] = analogRead(A0 + i) > limite;',
+          '    if (ve[i]) {',
           '      soma += pesos[i];',
           '      ativos++;',
           '    }',
           '  }',
-          '  int erro = ativos > 0 ? (soma * 10) / ativos : 0;',
+          '  unsigned long agora = millis();',
+          '  if (ativos == 0) {',
+          '    Serial.println("Linha perdida: procurando");',
+          '    procurarLinha(agora);',
+          '    return;',
+          '  }',
+          '  ultimaLinha = agora;',
+          '  if (ve[0] != ve[4]) {',
+          '    lado = ve[4] ? 1 : -1;',
+          '    ultimaPonta = agora;',
+          '  }',
+          '  int erro = (soma * 10) / ativos;',
           '  int ajuste = (erro * ganhoCurva) / 10;',
           '  Serial.print("Erro linha: ");',
           '  Serial.println(erro);',
@@ -3347,6 +3380,15 @@ match /robostorm/{allPaths=**} {
     if (!Array.isArray(saved)) return { list: seed, changed: false };
     var list = JSON.parse(JSON.stringify(saved));
     var changed = false;
+    // Impressão do código sem espaços: reconhece um original salvo que ninguém editou.
+    var impressao = function (t) {
+      t = String(t || '').replace(/\s+/g, '');
+      var x = 5381;
+      for (var k = 0; k < t.length; k++) x = ((x * 33) ^ t.charCodeAt(k)) >>> 0;
+      return x;
+    };
+    // StormLine V1 de antes da procura da linha: seguia reto quando nenhum sensor via a faixa.
+    var STORMLINE_SEM_PROCURA = 312354273;
     seed.forEach(function (def) {
       var idx = list.findIndex(function (x) { return x && x.id === def.id; });
       if (idx === -1) {
@@ -3367,12 +3409,6 @@ match /robostorm/{allPaths=**} {
           var fresh = JSON.parse(JSON.stringify(def));
           // Códigos salvos de antes do ultrassom: o original sem edição dá lugar ao novo (com a bola);
           // uma edição sua vira uma versão extra "(sua edição, sem ultrassom)".
-          var impressao = function (t) {
-            t = String(t || '').replace(/\s+/g, '');
-            var x = 5381;
-            for (var k = 0; k < t.length; k++) x = ((x * 33) ^ t.charCodeAt(k)) >>> 0;
-            return x;
-          };
           var ANTIGOS_SEM_US = [2932318763, 3014156673];
           var semUltrassom = [];
           if (Array.isArray(oldCodigos)) {
@@ -3419,6 +3455,18 @@ match /robostorm/{allPaths=**} {
               if (defRobo.extraDownloads && !sr.extraDownloads) {
                 sr.extraDownloads = JSON.parse(JSON.stringify(defRobo.extraDownloads));
                 changed = true;
+              }
+              if (defRobo.codigo === 'ROB-SL-01' && Array.isArray(sr.codigos)) {
+                // O original salvo dá lugar ao corrigido; uma edição do usuário fica como está.
+                sr.codigos.forEach(function (cv) {
+                  if (!cv) return;
+                  ['codigo', 'codigoOriginal'].forEach(function (campo) {
+                    if (typeof cv[campo] === 'string' && impressao(cv[campo]) === STORMLINE_SEM_PROCURA) {
+                      cv[campo] = defRobo.codigos[0].codigo;
+                      changed = true;
+                    }
+                  });
+                });
               }
             }
           });
