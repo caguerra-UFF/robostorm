@@ -399,6 +399,12 @@
     return preset === 'labirinto' || preset === 'slalom';
   }
 
+  // Pistas em que um robô sem ultrassom não tem como passar: nelas a opção Sensores liga sozinha.
+  // O Slalom infinito fica de fora: ali seguir reto vai mais longe (medido em 30 pistas, N78).
+  function pistaPedeUltrassom(preset, infinito) {
+    return preset === 'slalom' && !infinito;
+  }
+
   function arenaHasObstacles(preset, env) {
     if (env && Array.isArray(env.obstacles) && env.obstacles.length > 0) return true;
     if (env && env.infExtras && (env.infExtras.obst || env.infExtras.labirinto || env.infExtras.beco || env.infExtras.gargalo)) return true;
@@ -4444,7 +4450,29 @@
     }
 
     function saveFreedom() {
-      try { localStorage.setItem(STORAGE_FREEDOM, JSON.stringify(getFreedom())); } catch (e) {}
+      var f = getFreedom();
+      if (state.sensAuto) f.addSensors = false; // ligado pela pista, não pelo usuário
+      try { localStorage.setItem(STORAGE_FREEDOM, JSON.stringify(f)); } catch (e) {}
+    }
+
+    // Liga Sensores nas pistas que pedem ultrassom quando o robô não tem nenhum, e desliga ao sair delas.
+    // Quem desmarca a opção continua sem ela até trocar de pista.
+    function sincronizarSensAuto() {
+      if (!ui.optAddSensors || !sim.getArenaInfo) return;
+      var arena = sim.getArenaInfo();
+      var preset = arena.preset;
+      if (state.sensRecusado && state.sensRecusado !== preset) state.sensRecusado = '';
+      var fr = getFreedom();
+      var pede = pistaPedeUltrassom(preset, Boolean(arena.infinito)) && fr.logic !== false;
+      // ligado pela pista, só desliga ao sair dela: o Otimizado aplicado no Robô 1 já traz ultrassom
+      if (pede && !state.sensAuto && (fr.addSensors || state.sensRecusado || sensoresDoRobo().some(ehDist))) return;
+      if (pede === Boolean(state.sensAuto)) return;
+      state.sensAuto = pede;
+      ui.optAddSensors.checked = pede;
+      state.bestSensors = null;
+      state.apiAddedSensors = false;
+      state.elitePool = null;
+      state.bestGenome = null;
     }
 
     // Orçamento de sensores: só vale com "Sensores" marcado.
@@ -4475,8 +4503,9 @@
           txt = '⚠ Sem Lógica: só a IA muda';
           tip = 'Sem "Lógica", a otimização ajusta só números do seu código, que lê pinos fixos: sensores novos não seriam lidos. Marque Lógica para a otimização pôr/tirar sensores; a IA pode mudar mesmo assim.';
         } else {
-          txt = 'Robô: ' + c.ir + ' IR · ' + c.dist + ' US';
-          tip = 'Seu robô tem ' + c.ir + ' IR e ' + c.dist + ' sensor(es) de distância. A otimização e a IA ficam dentro da quantidade escolhida; mínimo = máximo fixa.';
+          txt = (state.sensAuto ? 'Ligado pela pista · ' : '') + 'Robô: ' + c.ir + ' IR · ' + c.dist + ' US';
+          tip = 'Seu robô tem ' + c.ir + ' IR e ' + c.dist + ' sensor(es) de distância. A otimização e a IA ficam dentro da quantidade escolhida; mínimo = máximo fixa.' +
+            (state.sensAuto ? ' Sensores foi ligado porque esta pista tem obstáculos e o robô não tem ultrassom; desmarque se não quiser.' : '');
         }
         if (ui.orcInfo.textContent !== txt) ui.orcInfo.textContent = txt;
         ui.orcInfo.classList.toggle('aviso', Boolean(semLogica));
@@ -4691,6 +4720,7 @@
     }
 
     function renderUI() {
+      sincronizarSensAuto();
       renderAltura();
       renderOrcamento();
       if (ui.kpiGen) ui.kpiGen.textContent = NOME_VER[versaoEmFoco()];
@@ -4944,6 +4974,7 @@
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
+      sincronizarSensAuto();
       if (!interno) prepararLinhagem();
 
       var env = buildEnv();
@@ -5244,6 +5275,7 @@
       stopDuel();
       stopLiveSwarm();
       syncSourceCodeIfNeeded();
+      sincronizarSensAuto();
       if (!cfg.forceRestart) prepararLinhagem();
 
       var baseCompile = global.RoboStormTranspiler.transpileArduino(state.baseCodeSnapshot);
@@ -7270,6 +7302,10 @@
 
     [ui.optParams, ui.optLogic, ui.optSensorPos, ui.optAddSensors, ui.optDrive].forEach(function (chk) {
       if (chk) chk.addEventListener('change', function () {
+        if (chk === ui.optAddSensors) {
+          state.sensAuto = false;
+          state.sensRecusado = (!chk.checked && sim.getArenaInfo) ? sim.getArenaInfo().preset : '';
+        }
         saveFreedom();
         if (chk === ui.optAddSensors || chk === ui.optLogic) {
           state.bestSensors = null;
@@ -7331,8 +7367,13 @@
         } else {
           renderUI();
         }
+        setTimeout(renderUI, 0); // a arena só troca depois deste evento; Sensores depende da pista nova
       });
     }
+    ['simPistaInfinita', 'simPistaAleatoria'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.addEventListener('click', function () { setTimeout(renderUI, 0); });
+    });
     if (ui.btnLive) ui.btnLive.addEventListener('click', function (e) {
       if (e && e.detail >= 2) {
         state.stopMode = 'infinito';
