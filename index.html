@@ -1737,6 +1737,7 @@ match /robostorm/{allPaths=**} {
           <div class="sim-bar" style="justify-content:space-between;gap:6px;flex-wrap:wrap">
             <span class="mono" id="rlGpuBadge" style="font-size:10.5px;padding:3px 8px;border:1px solid var(--borda);background:rgba(15,23,42,.7);color:var(--fraca)">Conectando em 127.0.0.1:8795…</span>
             <div class="sim-bar-group">
+              <a class="sim-btn" id="rlGpuBtnColab" href="https://colab.research.google.com/github/caguerra-UFF/robostorm/blob/main/scripts/rl_gpu/colab_robostorm.ipynb" target="_blank" rel="noopener" style="text-decoration:none" data-tip="Abrir a plataforma dentro do Google Colab e treinar na placa de lá (gasta créditos do Colab)">☁ Treinar no Colab</a>
               <button type="button" class="sim-btn-prim" id="rlGpuBtnStart">▶ Treinar GPU</button>
               <button type="button" class="sim-btn" id="rlGpuBtnStop" disabled>■ Parar</button>
             </div>
@@ -5238,7 +5239,15 @@ match /robostorm/{allPaths=**} {
   }
 
   // ==================== ABA RL GPU (SERVIDOR LOCAL 127.0.0.1:8795) ====================
-  var RL_GPU_API = 'http://127.0.0.1:8795';
+  var RL_GPU_API = (document.querySelector('meta[name="rl-gpu-api"]') || {}).content || 'http://127.0.0.1:8795';
+  // No Colab a página e o treino vêm da mesma máquina: o caderno colab_robostorm.ipynb marca a página com essa meta.
+  var RL_GPU_NOME = RL_GPU_API === 'mesma-origem' ? 'Colab' : '127.0.0.1:8795';
+  if (RL_GPU_API === 'mesma-origem') {
+    RL_GPU_API = location.origin;
+    document.getElementById('rlGpuBtnColab').hidden = true;
+    document.getElementById('rlGpuBadge').textContent = 'Conectando ao Colab…';
+    document.querySelector('#rlGpuOfflineHint code').textContent = 'No caderno do Colab, execute de novo a célula "Abrir a plataforma".';
+  }
   var rlGpuTimer = null;
   var rlGpuLastApplied = '';
   var rlGpuWasRunning = false;
@@ -5804,7 +5813,7 @@ match /robostorm/{allPaths=**} {
     } catch (err) {
       rsNnState.gpuRunning = false;
       document.getElementById('rlGpuTreinosLocais').hidden = true;
-      if (badge) { badge.textContent = 'Servidor GPU offline (127.0.0.1:8795)'; badge.style.color = '#f59e0b'; }
+      if (badge) { badge.textContent = 'Servidor GPU offline (' + RL_GPU_NOME + ')'; badge.style.color = '#f59e0b'; }
       if (hint) hint.hidden = false;
       if (btnStart) btnStart.disabled = false;
       if (btnStop) btnStop.disabled = true;
