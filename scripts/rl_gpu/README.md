@@ -29,6 +29,12 @@ python scripts/rl_gpu/dashboard.py
 
 Ele abre automaticamente `http://127.0.0.1:8795/` (e também serve o simulador com a aba **🧠 RL GPU** em `http://127.0.0.1:8795/index.html`). Por lá você escolhe **Segue-Linha** ou **Sumô**, edita as camadas do Arduino/ESP32/Crítico, acompanha o treino ao vivo e baixa os `.ino` e relatórios direto pela interface.
 
+## Treinar na placa do Google Colab
+
+Na aba **🧠 RL GPU**, o botão **☁ Treinar no Colab** abre `scripts/rl_gpu/colab_robostorm.ipynb`. Clique em **Executar tudo** (a T4 já vem escolhida) e use a plataforma que aparece dentro do caderno. Cada treino é baixado num `.zip` com o `.ino`, e a máquina desliga depois de 20 minutos sem treino (`DESLIGAR_APOS_MIN`).
+
+O caderno marca a cópia da página na máquina do Colab, para ela treinar no próprio endereço em vez de `127.0.0.1:8795`. No uso local, nada muda. O Colab gasta créditos enquanto a máquina estiver ligada, e usar a plataforma dentro dele exige saldo positivo.
+
 ## Perfis separados por placa
 
 Por padrão (`--target both`), o script treina **dois modelos independentes** para você escolher qual gravar:

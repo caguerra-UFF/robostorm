@@ -280,6 +280,7 @@ Commits por dia (pico: 06/12 = 15; 07/12 = 12; 16/12 = 12) [M].
 | 2026-12-21 20:28–20:29 | Primeiras tentativas no Chrome com os cartões atuais de Segue-Linha infinito | ESP32 bateu a 1,8 m. Arduino chegou a 21,0 m na janela de 60 s em outra pista. |
 | 2026-12-21 20:32–20:35 | N70 · Validação obrigatória no navegador e coleta de vídeo por tentativa | §1.5 e §14. O Arduino saiu da linha em curva livre na clássica apesar de continuar ativo. |
 | 2026-12-25 16:58 | N74 · StormLine V1 procura a linha quando nenhum sensor a vê | Primeira volta na clássica 0/80 → 75/80 e em Curvas 90° 0/20 → 20/20. Pode voltar pelo S no bico da clássica. Só simulação. |
+| 2026-12-25 18:08 | N75 · Caderno do Colab com a plataforma dentro e botão na aba RL GPU | T4: 191 a 200 mil passos/s; dois alvos de 6 milhões de passos em 69 a 72 s |
 ---
 
 ## 4. RL GPU — velocidade de treino (zero impacto na matemática do PPO)
@@ -1285,3 +1286,14 @@ Verificação com TT200, bateria 3S e ultrassons, pelos controles visíveis do C
 - Decisão: publicado em 25/12/2026, a pedido do usuário depois de ver o resultado. Blocos e cones não foram testados, porque este robô não tem ultrassom.
 - Limite: tudo em simulação. **Pendente de teste no robô real**, onde os tempos dependem do motor, da bateria e do piso.
 - Evidências: vídeos, registros e scripts em `robostorm/stormline-v1/`, na pasta do projeto, fora do repositório. N71 a N73 estão reservados às entradas propostas dos três vídeos de 22 e 23/12.
+
+### 2026-12-25 18:08 — N75 · Treinar na placa do Google Colab pela plataforma
+
+Novo caderno `scripts/rl_gpu/colab_robostorm.ipynb`, que baixa o repositório, abre o `dashboard.py` e mostra a plataforma numa moldura. O caderno marca a cópia do `index.html` na máquina do Colab, e a página marcada treina no próprio endereço. Na aba RL GPU, o botão "☁ Treinar no Colab" abre o caderno. O uso local continua em `127.0.0.1:8795`, e o `dashboard.py` não mudou. O caderno baixa cada treino e desliga a máquina após 20 min sem treino.
+
+- Verificação no Colab com a T4, pelos controles visíveis do Chrome, 1× [M]: Segue-Linha, Arduino [20,12] e ESP32 [32,16], 2.048 robôs, 6 milhões de passos por alvo. Primeira rodada: 69 s para os dois alvos, 200 mil passos/s no ESP32; a rede do Arduino foi aplicada no R1 e seguiu a linha na Clássica. Segunda rodada, com Curvas 90°, já com o caderno publicado aqui: 72 s, 191 mil passos/s.
+- Desligamento sem treino testado com 1 min no lugar de 20: a máquina foi desligada e o Colab mostrou 0 sessões.
+- Custo: a T4 gasta cerca de 1,32 crédito por hora.
+- Caminho sem moldura: um `.ino` do mesmo exportador, treinado sem placa, foi importado no site publicado e seguiu a linha na Clássica.
+- Limite: uma rodada de cada, para ver o fluxo e a velocidade, sem comparar modelos. Os treinos não são candidatos à galeria. A chegada do `.zip` ao computador não foi conferida na pasta.
+- Mapas, obstáculos, penalidades, pesos e parâmetros de treino não mudaram.
