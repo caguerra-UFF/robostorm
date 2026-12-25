@@ -3287,6 +3287,9 @@
   // já leva ~28 s sem obstáculo nenhum e cada bloco contornado custa uns 4 s (sem isso, terminar o
   // percurso desviando direito seria impossível e a evolução não teria como ser premiada por isso).
   var TICKS_PADRAO = 700;
+  // Pista infinita no ▶ Otimizar: a geração termina aqui mesmo com robô vivo (3000 × 40 ms = 120 s).
+  // Sem teto, um robô que nunca sai da linha prendia o treino na geração 1.
+  var HORIZONTE_VIVO_MAX = 3000;
   var TICKS_POR_PROVA = { resgate: 1500 };
   function ticksDaProva(preset, env) {
     if (TICKS_POR_PROVA[preset]) return TICKS_POR_PROVA[preset];
@@ -5293,7 +5296,7 @@
         var fr = getFreedomTreino();
         isHybridGen = (fr.logic !== false);
         liveMaxTicks = env.infinito
-          ? (kind === 'live' ? Infinity : (state.infHorizonTicks || 2000))
+          ? (kind === 'live' ? Math.min(HORIZONTE_VIVO_MAX, state.infHorizonTicks || 2000) : (state.infHorizonTicks || 2000))
           : ticksDaProva(env.preset, env);
         if (!state.baseDriveId && hwStats.hwCfg && hwStats.hwCfg.driveId) state.baseDriveId = hwStats.hwCfg.driveId;
         state.liveAgents = buildVirtualAgents(
@@ -5381,26 +5384,14 @@
 
         sim._drawFrame();
 
-        if (env.infinito && !Number.isFinite(liveMaxTicks)) {
-          var liveTop = lote[0];
-          for (var li = 1; li < lote.length; li++) {
-            if (lote[li] && lote[li].score > liveTop.score) liveTop = lote[li];
-          }
-          if (liveTop && Math.round(liveTop.score) > state.bestScore) {
-            state.bestScore = Math.round(liveTop.score);
-            if (ui.kpiBest) ui.kpiBest.textContent = state.bestScore + ' pts';
-          }
-        }
-
         if (state.liveTickIdx >= liveMaxTicks) {
-          var survivedHorizon = env.infinito && Number.isFinite(liveMaxTicks) && lote.some(function (ag) { return !ag.morto; });
+          var survivedHorizon = env.infinito && lote.some(function (ag) { return !ag.morto; });
           if (survivedHorizon) {
             state.infHorizonTicks = Math.min(15000, Math.round((state.infHorizonTicks || 2000) * 1.6));
           }
           lote.forEach(function (ag) { ag.aborted = true; });
           // Cenários extras (desvio de motor para o outro lado...) rodam sem desenhar; nota = média.
-          var extraTicks = Number.isFinite(liveMaxTicks) ? liveMaxTicks : Math.max(2000, state.liveTickIdx);
-          var extraCap = env.infinito ? extraTicks : Math.min(extraTicks, 1000);
+          var extraCap = env.infinito ? liveMaxTicks : Math.min(liveMaxTicks, 1000);
           if (liveEps.length > 1 && liveCtx) {
             await episodiosExtras(lote, liveEps.slice(1), liveCtx, extraCap, 0.04, env.preset);
             if (!state.liveMode || state.liveAgents !== lote) return;
