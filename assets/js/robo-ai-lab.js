@@ -333,8 +333,10 @@
     });
   }
 
+  // O Mapa Misto é pista de linha com obstáculos: a base é a faixa, e os trechos de labirinto e cones
+  // são atravessados pelo mesmo desvio. Fora desta lista ele caía na lógica do futebol.
   function isLinePreset(preset) {
-    return /^segue-linha|^resgate/.test(preset || '');
+    return /^segue-linha|^resgate|^misto$/.test(preset || '');
   }
 
   // Falta de progresso (regra da OBR, a mesma das pistas infinitas): robô com o centro a mais de
@@ -402,13 +404,13 @@
   // Pistas em que um robô sem ultrassom não tem como passar: nelas a opção Sensores liga sozinha.
   // O Slalom infinito fica de fora: ali seguir reto vai mais longe (medido em 30 pistas, N78).
   function pistaPedeUltrassom(preset, infinito) {
-    return preset === 'slalom' && !infinito;
+    return (preset === 'slalom' && !infinito) || preset === 'misto';
   }
 
   function arenaHasObstacles(preset, env) {
     if (env && Array.isArray(env.obstacles) && env.obstacles.length > 0) return true;
     if (env && env.infExtras && (env.infExtras.obst || env.infExtras.labirinto || env.infExtras.beco || env.infExtras.gargalo)) return true;
-    return preset === 'labirinto' || preset === 'slalom' || preset === 'resgate' || preset === 'sumo';
+    return preset === 'labirinto' || preset === 'slalom' || preset === 'resgate' || preset === 'sumo' || preset === 'misto';
   }
 
   function hybridKindForPreset(preset) {
