@@ -4345,6 +4345,10 @@ match /robostorm/{allPaths=**} {
     simRobo2TemplateEl.innerHTML = opts.join('');
   }
 
+  // true enquanto o R1 roda uma rede de RL: motor, bateria e sensores são os do treino e não
+  // podem ir para o cadastro do robô aberto (StormLine V1 etc.) nem para a nuvem.
+  var r1ComRl = false;
+
   var simInstance = window.RoboStormSimulator ? new window.RoboStormSimulator({
     canvas: document.getElementById('simCanvas'),
     xrayCanvas: document.getElementById('simXrayCanvas'),
@@ -4353,7 +4357,7 @@ match /robostorm/{allPaths=**} {
       simStatusEl.classList.toggle('erro', !st.ok);
     },
     onSensorLayoutChange: function (offsets, isDefault) {
-      if (simInstance && simInstance.selectedRobotIdx !== 0) return;
+      if (r1ComRl || (simInstance && simInstance.selectedRobotIdx !== 0)) return;
       var cur = currentCodeObj();
       if (cur.cv) {
         cur.cv.sensorOffsets = isDefault ? null : offsets;
@@ -4365,7 +4369,7 @@ match /robostorm/{allPaths=**} {
         renderSensorManagerUI(hwCfg);
         refreshSchematicView(false);
       }
-      if (roboIdx === 0) {
+      if (roboIdx === 0 && !r1ComRl) {
         var cur = currentCodeObj();
         if (cur.cv) {
           cur.cv.hwConfig = hwCfg;
@@ -4470,6 +4474,41 @@ match /robostorm/{allPaths=**} {
     simPausarEl.classList.toggle('ativo', !paused);
   }
 
+  // Põe no R1 a montagem guardada no cadastro (ou a de fábrica da categoria).
+  function carregarMontagemR1(cv, catId, semSensoresHerdados) {
+    var baseHw = defaultHwForCategory(catId);
+    var savedHw = cv.hwConfig ? Object.assign({ pinosMotor: null }, cv.hwConfig) : {
+      pinosMotor: null,
+      // vindo de um robô meta, não herda os sensores dele (ex.: o Sharp, fora do estoque)
+      sensors: semSensoresHerdados ? [] : undefined,
+      driveId: baseHw.driveId,
+      driveCustomized: false,
+      motorId: baseHw.motorId,
+      batteryId: baseHw.batteryId,
+      sensorsCustomized: false
+    };
+    if (savedHw.sensors === undefined) delete savedHw.sensors;
+    simInstance.setHardwareConfig(savedHw, 0, true);
+  }
+
+  // Encerra o empréstimo do R1 a uma rede de RL e devolve a montagem guardada. false = não havia empréstimo.
+  function devolverMontagemR1(cur) {
+    if (!r1ComRl || !simInstance) return false;
+    r1ComRl = false;
+    if (!cur || !cur.cv) return false;
+    carregarMontagemR1(cur.cv, modalCodeState.meta ? modalCodeState.meta.cat : (cur.c && cur.c.id));
+    if (simInstance.selectedRobotIdx === 0) simInstance.setSensorOffsets(cur.cv.sensorOffsets || {});
+    return Boolean(cur.cv.hwConfig);
+  }
+
+  // Quem edita ou importa código no editor passa a guardar aquele código no robô; a montagem em uso vai junto,
+  // senão o código da rede ficaria salvo com os sensores e o motor do robô antigo.
+  function adotarMontagemR1(cur) {
+    if (!r1ComRl || !simInstance) return;
+    r1ComRl = false;
+    cur.cv.hwConfig = simInstance.getHardwareConfig(0);
+  }
+
   function renderCodigoModal(roboIdx, verIdx, preservePose) {
     var c = categorias.find(function (x) { return x.id === activeCatId; });
     // robô meta: dados só nesta sessão do editor, nunca gravados nos robôs da equipe
@@ -4506,19 +4545,8 @@ match /robostorm/{allPaths=**} {
       simInstance.selectRobot(0);
       simInstance.setPaused(false);
       setSimPauseBtnUI(false);
-      var baseHw = defaultHwForCategory(metaAtual ? metaAtual.cat : c.id);
-      var savedHw = cv.hwConfig ? Object.assign({ pinosMotor: null }, cv.hwConfig) : {
-        pinosMotor: null,
-        // vindo de um robô meta, não herda os sensores dele (ex.: o Sharp, fora do estoque)
-        sensors: modalCodeState.ultimoFoiMeta && !metaAtual ? [] : undefined,
-        driveId: baseHw.driveId,
-        driveCustomized: false,
-        motorId: baseHw.motorId,
-        batteryId: baseHw.batteryId,
-        sensorsCustomized: false
-      };
-      if (savedHw.sensors === undefined) delete savedHw.sensors;
-      simInstance.setHardwareConfig(savedHw, 0, true);
+      r1ComRl = false;
+      carregarMontagemR1(cv, metaAtual ? metaAtual.cat : c.id, modalCodeState.ultimoFoiMeta && !metaAtual);
       modalCodeState.ultimoFoiMeta = Boolean(metaAtual);
       simInstance.setSensorOffsets(cv.sensorOffsets || {});
       simInstance.loadAndRun(dlgCodigoEditor.value, { preset: preset, preservePose: Boolean(preservePose) });
@@ -5067,8 +5095,11 @@ match /robostorm/{allPaths=**} {
     if (!simInstance) return;
     var catNow = (simInstance.getArenaInfo && simInstance.getArenaInfo().preset) || activeCatId || 'segue-linha';
     var manualCode = '';
+    var devolver = false;
     if (roboIdx === 0) {
       var cur = currentCodeObj();
+      // sai a rede de RL: volta também a montagem guardada do robô, não só o código
+      devolver = devolverMontagemR1(cur);
       if (cur && cur.cv && (cur.cv.codigoOriginal || cur.cv.codigo)) {
         var cand = cur.cv.codigoOriginal || cur.cv.codigo;
         if (!/ROBOSTORM RL GPU/.test(cand)) manualCode = cand;
@@ -5080,7 +5111,7 @@ match /robostorm/{allPaths=**} {
     if (roboIdx === 1 && !simInstance.isSecondRobotEnabled()) {
       simInstance.setSecondRobotEnabled(true, manualCode, defaultHwForCategory(catNow));
     }
-    simInstance.applyCodeToRobot(roboIdx, manualCode, { resetSensors: true });
+    simInstance.applyCodeToRobot(roboIdx, manualCode, { resetSensors: !devolver });
     simInstance.resetRobot();
     syncUiAfterRobotApply(roboIdx);
   }
@@ -5208,6 +5239,7 @@ match /robostorm/{allPaths=**} {
       var catFb = modelEnv === 'sumo' ? 'sumo' : (modelEnv === 'soccer' ? 'futebol' : 'segue-linha');
       simInstance.setSecondRobotEnabled(true, code, defaultHwForCategory(catFb));
     }
+    if (idxs.indexOf(0) !== -1) r1ComRl = true;
     // Mapa Misto: os treinos supõem o kit TT (0,43 m/s). O R2 nascia com N20, mais rápido, e saía da linha
     var trocouKit = false;
     if (modelEnv === 'misto' || rlMontagemUS(code)) {
@@ -5235,6 +5267,7 @@ match /robostorm/{allPaths=**} {
     rlStatus('RL (' + label + ') aplicado em ' + (targetRole === 'both' ? 'R1+R2' : targetRole.toUpperCase()) +
       (usCount ? ' · ' + usCount + (usCount > 1 ? ' ultrassons' : ' ultrassom') : '') +
       (trocouKit ? ' · motor TT + bateria 3S (kit do treino)' : '') +
+      (idxs.indexOf(0) !== -1 ? ' · montagem salva do robô não muda' : '') +
       (desafios.length ? ' · pista com ' + desafios.join(', ') : '') + '.');
   }
 
@@ -5348,6 +5381,7 @@ match /robostorm/{allPaths=**} {
         desL.forEach(function (k) { if (aplL.indexOf(k) !== -1 && !exL[k]) { exL[k] = true; mudouL = true; } });
         if (mudouL) { simInstance.setInfExtras(exL); syncPistaUI(); }
       }
+      r1ComRl = true;
       simInstance.applyCodeToRobot(0, code, { resetSensors: resetSens });
       if (resetSens) rlAjustarUltrassons(0, code);
       var tel = simInstance.getTelemetry ? simInstance.getTelemetry(0) : null;
@@ -6338,6 +6372,7 @@ match /robostorm/{allPaths=**} {
       var cur = currentCodeObj();
       if (cur.cv) {
         cur.cv.codigo = dlgCodigoEditor.value;
+        adotarMontagemR1(cur);
         saveData(categorias);
       }
     }
@@ -6352,6 +6387,7 @@ match /robostorm/{allPaths=**} {
       var cur = currentCodeObj();
       if (cur.cv) {
         cur.cv.codigo = dlgCodigoEditor.value;
+        adotarMontagemR1(cur);
         saveData(categorias);
       }
     }
@@ -6407,6 +6443,7 @@ match /robostorm/{allPaths=**} {
     if (!cur.cv || !cur.cv.codigoOriginal) return;
     cur.cv.codigo = cur.cv.codigoOriginal;
     dlgCodigoEditor.value = cur.cv.codigoOriginal;
+    devolverMontagemR1(cur);
     saveData(categorias);
     if (simInstance) simInstance.loadAndRun(dlgCodigoEditor.value, { preservePose: false });
   });
