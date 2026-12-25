@@ -281,6 +281,10 @@ Commits por dia (pico: 06/12 = 15; 07/12 = 12; 16/12 = 12) [M].
 | 2026-12-21 20:32–20:35 | N70 · Validação obrigatória no navegador e coleta de vídeo por tentativa | §1.5 e §14. O Arduino saiu da linha em curva livre na clássica apesar de continuar ativo. |
 | 2026-12-25 16:58 | N74 · StormLine V1 procura a linha quando nenhum sensor a vê | Primeira volta na clássica 0/80 → 75/80 e em Curvas 90° 0/20 → 20/20. Pode voltar pelo S no bico da clássica. Só simulação. |
 | 2026-12-25 18:08 | N75 · Caderno do Colab com a plataforma dentro e botão na aba RL GPU | T4: 191 a 200 mil passos/s; dois alvos de 6 milhões de passos em 69 a 72 s |
+| 2026-12-25 20:15 | N76 · "→ R1" do RL não grava a montagem da rede no cadastro do robô | A montagem salva continua igual depois de recarregar, e ↺ Manual a devolve. |
+| 2026-12-25 20:15 | N77 · ▶ Otimizar na pista infinita encerra a geração em 120 s | Antes ficava na geração 1. Em 60 s na arena, 37,5 m → 54 m. |
+| 2026-12-25 20:15 | N78 · Slalom liga Sensores quando o robô não tem ultrassom | Percurso completo na arena, em 4 pistas fixas, 0/120 → 55/120. O Slalom infinito ficou de fora. |
+| 2026-12-25 20:15 | N79 · Mapa Misto treina como pista de linha com obstáculos | Avanço na arena 1,1 m → 12 a 15 m em 4 de 5 treinos. Nenhuma corrida aguentou 60 s. |
 ---
 
 ## 4. RL GPU — velocidade de treino (zero impacto na matemática do PPO)
@@ -1297,3 +1301,51 @@ Novo caderno `scripts/rl_gpu/colab_robostorm.ipynb`, que baixa o repositório, a
 - Caminho sem moldura: um `.ino` do mesmo exportador, treinado sem placa, foi importado no site publicado e seguiu a linha na Clássica.
 - Limite: uma rodada de cada, para ver o fluxo e a velocidade, sem comparar modelos. Os treinos não são candidatos à galeria. A chegada do `.zip` ao computador não foi conferida na pasta.
 - Mapas, obstáculos, penalidades, pesos e parâmetros de treino não mudaram.
+
+### 2026-12-25 20:15 — N76 a N79 · Quatro defeitos achados no teste das 32 pistas
+
+Comum às quatro: arquivos `index.html` e `assets/js/robo-ai-lab.js`; base `6e59f12`. Nenhuma pista, obstáculo, punição, física, rede ou peso de treino mudou. Tudo é simulação, sem teste no robô real. Régua: honesta. FPS de treino RL: não se aplica.
+
+Como foi medido: em **relógio controlado**, a página do site roda a 60 Hz sem desenhar, com o ruído dos sensores sorteado por semente; serve para comparar. No **navegador (§1.5)**, os cliques são os do usuário, a 1×, com desenho, ruído e relógio normais, entre 43 e 59 quadros por segundo, gravados e revisados. "Percurso completo" no Slalom é passar pelos 6 pontos da pista na ordem, a até 56 px de cada um, em 40 s.
+
+**N76 · "→ R1" do RL e a montagem salva**
+- Falha reproduzida: aplicar uma rede no R1 gravava motor, bateria e sensores dela no StormLine V1 (N20 com 5 IR virava TT com 8 IR e 3 ultrassons), continuava depois de recarregar e chamava 7 gravações na nuvem. Se a montagem salva era própria, ela se perdia.
+- O que mudou: enquanto o R1 roda uma rede (→ R1, → R1+R2, aplicação automática ou treino ao vivo), a montagem não vai para o cadastro nem para a nuvem. ↺ Manual e Restaurar original devolvem a montagem salva. A mensagem do → R1 avisa que ela não muda.
+- Antes → Depois [M]: montagem salva preservada em 0/4 → 4/4 situações (→ R1, → R1+R2, → R1 e ↺ Manual, → R1 e Restaurar original). A montagem usada na corrida é a mesma de antes.
+- Continua como era: editar ou importar código com a rede no R1 grava aquele código no robô aberto, e a montagem vai junto. "Aplicar em R1" da Otimização também grava. Montagem já trocada por versões anteriores não volta sozinha.
+
+**N77 · ▶ Otimizar na pista infinita**
+- Falha reproduzida: a geração ao vivo não tinha fim enquanto houvesse robô vivo. No Segue-Linha infinito, 0 gerações em 40 s de tela.
+- O que mudou: a geração usa o mesmo prazo do Turbo (80 s simulados, crescendo se alguém sobrevive), com teto de 120 s no ▶ Otimizar. A nota na tela agora muda no fim de cada geração.
+- Antes → Depois [M]: em 40 s no navegador, geração 1 sem fim → 3 gerações concluídas. O campeão de dois treinos fez 54,3 m e 53,9 m em 60 s na arena (mediana de 10 pistas), contra 37,5 m do código manual, com 10/10 vivos nos três casos. No navegador, 36,5 m em 40 s, vivo.
+- Custo: mais voltas de treino para o mesmo tempo de tela, e a nota ao vivo deixou de crescer sem limite.
+
+**N78 · Sensores no Slalom**
+- Falha reproduzida: o robô de fábrica não tem ultrassom e Sensores vem desligado; 0/15 treinos completaram.
+- O que mudou: ao abrir o Slalom com um robô sem ultrassom, Sensores liga sozinho e a tela mostra "Ligado pela pista". Desmarcar vale até trocar de pista, e a escolha guardada do usuário não muda. Fora do Slalom a opção volta ao que era.
+- Treino [M]: percurso completo em 0/15 → 13/15 (cinco pistas, as mesmas sementes 1 a 3, até 22 s de tela).
+- Arena, 10 corridas por treino, relógio controlado [M]:
+
+| Pista | Antes (3 treinos) | Depois (3 treinos) |
+|---|---:|---:|
+| Cones Clássico | 0/30 | 14/30 (8, 3, 3) |
+| Chicane Apertada | 0/30 | 9/30 (0, 7, 2) |
+| Slalom c/ Paredes | 0/30 | 17/30 (4, 6, 7) |
+| Pista Escorregadia | 0/30 | 15/30 (0, 9, 6) |
+| Slalom Aleatório, pistas novas | 3/30 | 11/30 (6, 2, 3) |
+
+- **Descartado, Slalom infinito:** com Sensores ligado o robô piorou. Em 30 pistas por 60 s, sem Sensores a mediana foi 33,7 a 43,0 m com 18/30 vivos; com Sensores, 11,0 a 11,8 m com 3/90 vivos. Ali a opção continua desligada, e o treino é idêntico ao anterior.
+- Navegador, primeira tentativa de cada, preservadas [M]: Cones Clássico 1/6, 1/6 e 3/6 pontos; Chicane 2/6. Nenhuma completou. Em duas das três o robô cruzou o campo pelo meio dos cones sem bater, mas depois ficou contornando a pista por fora. Antes, seguia reto e parava no último cone.
+- Decisão: a opção ligada é melhor que desligada, mas o Slalom **não está resolvido**. "Prova completa" no treino ainda não garante a corrida.
+
+**N79 · Mapa Misto**
+- Falha reproduzida: caía na lógica do futebol. Nota 233 em 60 gerações, igual à do código manual, e batida no 1º bloco.
+- O que mudou: o Misto entra na lista das pistas de linha com obstáculos e liga Sensores como no N78. Depende do N78.
+- Arena, 10 pistas por treino, 60 s, relógio controlado [M]: mediana de 1,1 m antes (manual e três treinos) → 14,7, 12,1, 14,6, 15,3 e 1,4 m em cinco treinos de 4 a 5 gerações. Melhor corrida: 24,9 m. Vivos aos 60 s: 0/50.
+- Navegador [M]: antes, bateu a 1,1 m. Depois, bateu a 4,8 m, parou a 11,8 m, e seguia vivo aos 16,0 m quando a gravação acabou, aos 45 s.
+- O que continua falhando: trava em paredes de labirinto e cones, e um treino em cinco ainda bate no 1º bloco. A rede de RL do Misto segue melhor na resistência (14/30 vivas aos 60 s no teste das 32 pistas).
+
+**Outras pistas:** com a mesma semente, o treino das 22 pistas fixas e aleatórias de Segue-Linha, Sumô, Futebol, Resgate e Labirinto gerou código e sensores idênticos aos da base. Resgate e Labirinto infinitos deram o mesmo campeão. No navegador, Clássica 13/13 pontos e Regional OBR 8/8, com desvio dos três blocos.
+
+- Decisão: publicado em 25/12/2026, a pedido do usuário depois de ver o resultado. Slalom e Mapa Misto seguem em aberto.
+- Evidências: vídeos, trajetos, medidas e scripts em `robostorm/correcoes-pistas/`, na pasta do projeto, fora do repositório.

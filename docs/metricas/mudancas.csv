@@ -125,3 +125,12 @@ N74;2026-12-25;16:58;StormLine V1 / pid_follow_v1.ino;Procura da linha: curva fe
 N74;2026-12-25;16:58;StormLine V1 / pid_follow_v1.ino;Procura da linha: curva fechada gira na hora, perda no meio segue reto, dá ré e gira;volta sem sair em Com Falhas aleatória em 30 corridas (40 s);26;30;4;15,38%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N74
 N74;2026-12-25;16:58;StormLine V1 / pid_follow_v1.ino;Procura da linha: curva fechada gira na hora, perda no meio segue reto, dá ré e gira;corridas na clássica com volta no sentido contrário em 60 s;0;31;31;—;PERDA;M;docs/RELATORIO-MESTRE.md §14 N74
 N75;2026-12-25;18:08;RL GPU / Colab;Caderno do Colab com a plataforma dentro e botão na aba RL GPU;Treino disparado pela página fora de 127.0.0.1:8795;Não funciona;Funciona na T4 do Colab;—;—;GANHO;M;docs/RELATORIO-MESTRE.md §14 N75
+N76;2026-12-25;20:15;RL GPU / interface;→ R1 não grava a montagem da rede no cadastro;montagem salva preservada em 4 situações;0;4;4;—;GANHO;M;docs/RELATORIO-MESTRE.md §14 N76
+N77;2026-12-25;20:15;Otimização / Segue-Linha infinita;▶ Otimizar encerra a geração em até 120 s;gerações concluídas em 40 s de tela;0;3;3;—;GANHO;M;docs/RELATORIO-MESTRE.md §14 N77
+N77;2026-12-25;20:15;Otimização / Segue-Linha infinita;▶ Otimizar encerra a geração em até 120 s;metros em 60 s na arena, mediana de 10 pistas (manual × otimizado);37,5;54,3;16,8;44,8%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N77
+N78;2026-12-25;20:15;Otimização / Slalom;Sensores liga sozinho sem ultrassom no robô;treinos com percurso completo em 15;0;13;13;—;GANHO;M;docs/RELATORIO-MESTRE.md §14 N78
+N78;2026-12-25;20:15;Otimização / Slalom;Sensores liga sozinho sem ultrassom no robô;percurso completo na arena, 4 pistas fixas (%);0;45,8;45,8;—;GANHO;M;docs/RELATORIO-MESTRE.md §14 N78
+N78;2026-12-25;20:15;Otimização / Slalom;Sensores liga sozinho sem ultrassom no robô;percurso completo no navegador a 1× em 4 corridas;0;0;0;—;NEUTRO;M;docs/RELATORIO-MESTRE.md §14 N78
+N78;2026-12-25;20:15;Otimização / Slalom infinito;Sensores ligado no Slalom infinito (descartado);robôs vivos aos 60 s (%);60;3,3;-56,7;-94,4%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N78
+N79;2026-12-25;20:15;Otimização / Mapa Misto;Misto treina como linha com obstáculos;metros na arena, mediana do treino do meio em 5;1,1;14,6;13,5;1227%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N79
+N79;2026-12-25;20:15;Otimização / Mapa Misto;Misto treina como linha com obstáculos;robôs vivos aos 60 s em 50;0;0;0;—;NEUTRO;M;docs/RELATORIO-MESTRE.md §14 N79
