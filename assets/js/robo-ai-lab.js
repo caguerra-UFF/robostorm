@@ -401,11 +401,11 @@
     return preset === 'labirinto' || preset === 'slalom';
   }
 
-  // Pistas em que um robô sem ultrassom não tem como passar: nelas a opção Sensores liga sozinha.
-  // O Slalom infinito fica de fora: ali seguir reto vai mais longe (medido em 30 pistas, N78).
-  function pistaPedeUltrassom(preset, infinito) {
-    return (preset === 'slalom' && !infinito) || preset === 'misto';
+  // Pistas em que um robô sem ultrassom e sem giroscópio não tem como passar: nelas a opção Sensores liga sozinha.
+  function pistaPedeUltrassom(preset) {
+    return preset === 'slalom' || preset === 'misto';
   }
+  function temSensoresDeRumo(list) { return (list || []).some(ehDist) && (list || []).some(ehGyro); }
 
   function arenaHasObstacles(preset, env) {
     if (env && Array.isArray(env.obstacles) && env.obstacles.length > 0) return true;
@@ -525,6 +525,55 @@
     ]
   };
 
+  // Memória de rumo (Slalom): precisa do giroscópio e de pelo menos um ultrassom na frente.
+  var GENES_CAMPO = [
+    { k: 'velBase', min: 130, max: 255, def: 200 },
+    { k: 'velCurva', min: 70, max: 220, def: 123 },
+    { k: 'velGiro', min: 90, max: 220, def: 116 },
+    { k: 'kRumo', min: 60, max: 400, def: 138 },        // força para voltar ao rumo (PWM por 100 graus)
+    { k: 'kCentro', min: 0, max: 40, def: 15 },         // força para voltar ao meio do corredor
+    { k: 'centroCm', min: -10, max: 40, def: 0 },       // meio do corredor, em cm à direita da largada
+    { k: 'limite', min: 300, max: 680, def: 450 },
+    { k: 'alcanceCm', min: 60, max: 145, def: 140 },    // até onde um eco conta
+    { k: 'folgaCm', min: 8, max: 16, def: 10 },         // meia largura do robô + folga
+    { k: 'macioCm', min: 0, max: 16, def: 7 },          // faixa além da folga que só encarece
+    { k: 'memoriaMs', min: 600, max: 5000, def: 1800 }, // quanto tempo um eco fica guardado
+    { k: 'pesoLivre', min: 5, max: 60, def: 16 },
+    { k: 'pesoTroca', min: 0, max: 120, def: 60 },
+    { k: 'pesoMacio', min: 0, max: 150, def: 80 },
+    { k: 'pesoLado', min: 50, max: 400, def: 300 },     // contornando, não troca de lado à toa
+    { k: 'abertura', min: 0, max: 25, def: 9 },         // o eco é um cone: quanto mais longe, mais largo
+    { k: 'fundoCm', min: 0, max: 10, def: 2 },
+    { k: 'limpaPct', min: 2, max: 25, def: 8 },
+    { k: 'freioCm', min: 10, max: 60, def: 24 },
+    { k: 'beiraCm', min: 0, max: 30, def: 14 },
+    { k: 'reCm', min: 2, max: 10, def: 3 },
+    { k: 'reMs', min: 0, max: 400, def: 200 },
+    { k: 'soltaPct', min: 40, max: 100, def: 50 },
+    { k: 'colaCm', min: 15, max: 50, def: 30 },
+    { k: 'colaGraus', min: 0, max: 40, def: 15 },
+    { k: 'mLado', min: 10, max: 60, def: 10 },          // contornando, a memória dura isto ÷ 10 vezes mais
+    { k: 'curtoCm', min: 0, max: 40, def: 20 },         // rumo com menos chão livre que isto não serve
+    { k: 'afastaCm', min: 0, max: 30, def: 15 },        // andando junto da parede, abre se ficar mais perto que isto
+    { k: 'kTrim', min: 0, max: 80, def: 15 },           // rapidez para aprender a diferença entre os motores
+    { k: 'kAcerto', min: 0, max: 100, def: 60 }         // quanto do erro visto na borda vai para o giroscópio
+  ];
+  GENOME_SPECS.campo = GENES_CAMPO;
+  // Pontos de partida medidos em separado para cada pista (N81 e N83).
+  var PARTIDA_RUMO = {
+    slalom: { velBase: 217, velCurva: 149, velGiro: 117, centroCm: 19, alcanceCm: 145, folgaCm: 9, macioCm: 8, memoriaMs: 4640, pesoLivre: 12, fundoCm: 1, limpaPct: 19, freioCm: 23, beiraCm: 9, reMs: 122, soltaPct: 48 },
+    'slalom-inf': { velBase: 236, velGiro: 124, kRumo: 126, alcanceCm: 137, macioCm: 9, memoriaMs: 1371, pesoLivre: 24, pesoTroca: 68, pesoMacio: 88, pesoLado: 309, limpaPct: 7, freioCm: 11, reMs: 239, soltaPct: 52, colaCm: 31, colaGraus: 21, curtoCm: 21, afastaCm: 29, kTrim: 20, kAcerto: 81 }
+  };
+  function pistaDeRumo(preset) { return preset === 'slalom'; }
+  // Que lógica serve para esta pista com estes sensores: com giroscópio, a memória de rumo.
+  function tipoDeLogica(preset, sensors) {
+    if (pistaDeRumo(preset) && Array.isArray(sensors) && sensors.some(ehGyro) &&
+      sensors.some(function (s) { return ehDist(s) && !ehTras(s); })) {
+      return 'campo';
+    }
+    return hybridKindForPreset(preset);
+  }
+
   // Lado da próxima procura sem pista dos sensores: fixo (gene −1/1) ou alternando (gene 0).
   function proximoLadoBusca(g, agent) {
     var lb = Math.round(Number(g.ladoBusca) || 0);
@@ -532,20 +581,21 @@
     return lb < 0 ? -1 : 1;
   }
 
-  function defaultGenomeForPreset(preset) {
-    var kind = hybridKindForPreset(preset);
+  function defaultGenomeForPreset(preset, sensors, env) {
+    var kind = tipoDeLogica(preset, sensors);
     var spec = GENOME_SPECS[kind] || GENOME_SPECS.line;
     var g = { _kind: kind };
     spec.forEach(function (s) {
       g[s.k] = (kind === 'line' && s.k === 'tempoGapMs' && preset === 'segue-linha-gap') ? 420 : s.def;
     });
+    if (kind === 'campo') Object.assign(g, PARTIDA_RUMO[preset === 'slalom' && env && env.infinito ? 'slalom-inf' : preset] || {});
     // trava de curva: ligada de saída só onde há quinas de 90° (a evolução pode ligar/desligar em qualquer prova)
     if (kind === 'line') g.travaCurva = /^(resgate|segue-linha-90)$/.test(preset || '') ? 1 : 0;
     return g;
   }
 
   function mutateGenome(parentA, parentB, preset, mutRate, mutStrength) {
-    var kind = hybridKindForPreset(preset);
+    var kind = (parentA && parentA._kind) || hybridKindForPreset(preset);
     var spec = GENOME_SPECS[kind] || GENOME_SPECS.line;
     var g = { _kind: kind };
     spec.forEach(function (s) {
@@ -744,6 +794,7 @@
     var u = {};
     (list || []).forEach(function (s) { if (s.pin) u[s.pin] = true; });
     u[cp.trig] = true;
+    if ((list || []).some(ehGyro)) { u.A4 = true; u.A5 = true; } // SDA e SCL do giroscópio no Uno/Nano
     (cp.af ? MOTOR_PINOS_AF : MOTOR_PINOS_PONTE_H).forEach(function (p) { u[p] = true; });
     return u;
   }
@@ -760,6 +811,19 @@
       eco: cp.ecoPool.filter(function (p) { return !u[p]; }),
       trig: cp.trig
     };
+  }
+
+  // Giroscópio MPU-6050 (I2C). No Uno e no Nano o I2C ocupa A4 e A5: quem estava neles muda de pino.
+  function adicionarGiro(list, cp) {
+    if (list.some(ehGyro)) return list;
+    list.push({ typeId: 'mpu6050', pin: 'I2C', mode: 'gyro', fwd: 0, lat: 0, angleDeg: 0 });
+    list.slice().forEach(function (s) {
+      if (s.pin !== 'A4' && s.pin !== 'A5') return;
+      var novo = proximoPino(ehDist(s) ? cp.ecoPool : cp.irPool, pinosUsados(list, cp));
+      if (novo) s.pin = novo;
+      else list.splice(list.indexOf(s), 1);
+    });
+    return list;
   }
 
   // Novo IR no maior vão lateral (ou por fora da fileira); rnd = sorteio ponderado, sem rnd = o maior vão.
@@ -801,8 +865,8 @@
     var pin = proximoPino(cp.ecoPool, pinosUsados(list, cp));
     if (!pin) return false;
     var ds = list.filter(ehDist);
-    var diag = isLinePreset(preset) ? 18 : (preset === 'slalom' ? 42 : (preset === 'labirinto' ? 66 : 55));
-    var latDiag = isLinePreset(preset) ? 10 : 16;
+    var diag = pistaDeRumo(preset) ? 47 : (isLinePreset(preset) ? 18 : (preset === 'labirinto' ? 66 : 55));
+    var latDiag = (isLinePreset(preset) && !pistaDeRumo(preset)) ? 10 : 16;
     var temC = ds.some(function (d) { return Math.abs(Number(d.angleDeg) || 0) <= 10; });
     var temE = ds.some(function (d) { var a = Number(d.angleDeg) || 0; return a < -10 && a > -55; });
     var temD = ds.some(function (d) { var a = Number(d.angleDeg) || 0; return a > 10 && a < 55; });
@@ -1172,6 +1236,7 @@
     cp = cp || ctxPinos(false);
     var capUs = orc ? orc.usMax : 3;
     var capIr = orc ? orc.irMax : 3;
+    if (pistaDeRumo(preset) && capUs > 0) adicionarGiro(list, cp);
     var used = pinosUsados(list, cp);
     function nextDistPin() {
       var p = proximoPino(cp.ecoPool, used);
@@ -1189,8 +1254,8 @@
         var hasLeft = distSensors.some(function (s) { var a = Number(s.angleDeg) || 0; return a < -10 && a > -55; });
         var hasCenter = distSensors.some(function (s) { return Math.abs(Number(s.angleDeg) || 0) <= 10; });
         var hasRight = distSensors.some(function (s) { var a = Number(s.angleDeg) || 0; return a > 10 && a < 55; });
-        var diagAng = isLinePreset(preset) ? 18 : (preset === 'slalom' ? 42 : 66);
-        var diagLat = isLinePreset(preset) ? 10 : 16;
+        var diagAng = pistaDeRumo(preset) ? 47 : (isLinePreset(preset) ? 18 : 66);
+        var diagLat = (isLinePreset(preset) && !pistaDeRumo(preset)) ? 10 : 16;
         if (!hasCenter) pushDist({ fwd: 24, lat: 0, angleDeg: 0 });
         if (!hasLeft) pushDist({ fwd: 24, lat: -diagLat, angleDeg: -diagAng });
         if (!hasRight) pushDist({ fwd: 24, lat: diagLat, angleDeg: diagAng });
@@ -1742,7 +1807,224 @@
     return meio && lado;
   }
 
-  function compileHybridPolicyToArduino(genome, baseCode, preset, sensors, tagNote, env) {
+  // ==================== MEMÓRIA DE RUMO (Slalom) ====================
+  // O robô se perdia: desviava, ficava de costas e contornava a pista. Aqui ele guarda três coisas, todas
+  // medidas por ele mesmo: o rumo da largada (giroscópio), quanto andou (velocidade dos motores × tempo) e
+  // os últimos ecos do ultrassom como pontos no chão. Escolhe, entre 13 rumos de −90° a +90° da largada,
+  // o mais perto da frente que esteja livre.
+  var ALCANCE_LADO_CM = 112; // da linha do meio até a faixa branca do campo infinito
+  function codigoDeRumo(lines, hw, g, kind, mov, infinito) {
+    var speedPx = (mov && mov.speedPx) || 142;
+    var axle = (mov && typeof mov.axleFwd === 'number') ? mov.axleFwd : -10;
+    var inercia = speedPx >= 240 ? 50 : speedPx >= 200 ? 60 : speedPx >= 160 ? 150 : 100;
+    var irs = hw.irPins.slice().sort(function (a, b) { return (a.lat || 0) - (b.lat || 0); });
+    var us = hw.usList.slice().sort(function (a, b) { return (Number(a.angleDeg) || 0) - (Number(b.angleDeg) || 0); });
+    var ecos = nomearEcos(us, 'ECHO');
+    var nIr = irs.length;
+    var cm = function (v) { return (Math.round((Number(v) || 0) * CM_POR_UNID * 10) / 10).toFixed(1); };
+    var latMax = irs.reduce(function (m, x) { return Math.max(m, Math.abs(x.lat || 0)); }, 1);
+
+    lines.push(
+      '// Memória de rumo: giroscópio MPU-6050 + ultrassons. lerGiroGraus() e zerarGiro() já existem no simulador.',
+      '// No Arduino de verdade (biblioteca MPU6050_light), tire as barras destas linhas; direita é positivo:',
+      '// #include <Wire.h>',
+      '// #include <MPU6050_light.h>',
+      '// MPU6050 mpu(Wire);',
+      '// float giroZero = 0;',
+      '// float lerGiroGraus() { mpu.update(); return giroZero - mpu.getAngleZ(); }',
+      '// void zerarGiro() { mpu.update(); giroZero = mpu.getAngleZ(); }',
+      '// e no setup(): Wire.begin(); mpu.begin(); delay(1000); mpu.calcOffsets();');
+    declararEcos(lines, hw, ecos);
+    lines.push('float cmPorSeg = ' + (speedPx * CM_POR_UNID).toFixed(1) + '; // velocidade com PWM 255: meça no seu robô');
+    (GENOME_SPECS[kind] || []).forEach(function (sp) { if (sp.k !== 'kAcerto' || infinito) lines.push('int ' + sp.k + ' = ' + Math.round(g[sp.k] !== undefined ? g[sp.k] : sp.def) + ';'); });
+    lines.push(
+      'int inerciaMs = ' + inercia + ';      // tempo que o motor leva para responder',
+      'float eixoCm = ' + cm(-axle) + ';     // do eixo das rodas ao centro do robô',
+      'float limE = ' + (-ALCANCE_LADO_CM) + ';      // borda da esquerda e da direita (cm); o IR corrige ao ver o branco',
+      'float limD = ' + ALCANCE_LADO_CM + ';',
+      '// ecos guardados como pontos do chão, em cm a partir da largada',
+      'int memX[16];', 'int memY[16];', 'int memR[16];', 'unsigned long memT[16];', 'int memN = 0;',
+      'int livre[13];              // quanto dá para andar em cada rumo, de -90 a +90 graus',
+      'int pena[13];',
+      'float px = 0;', 'float py = 0;', 'float cx = 0;', 'float cy = 0;',
+      'float rumo = 0;', 'float seno = 0;', 'float cosseno = 1;', 'float velCmd = 0;', 'float velEst = 0;',
+      'float maisPerto = 999;', 'float ladoX = 0;', 'float dt = 0;',
+      'float trim = 0;             // diferença entre os dois motores, aprendida andando',
+      'int lado = 0;               // contornando pela esquerda (-1), pela direita (1) ou nada (0)',
+      'int alvo = 0;', 'int rumoFinal = 0;', 'int folgaFrente = 0;', 'int perto = 999;',
+      'unsigned long reAte = 0;', 'unsigned long antes = 0;');
+    if (kind === 'campo' && !infinito) lines.push('int chegou = 0;');
+    if (infinito) lines.push('float ajuste = 0;           // correção do giroscópio, em graus', 'float fixoX = 0;            // onde viu uma borda pela última vez');
+    hw.setupLines.push('  zerarGiro();');
+    lines.push('', 'void setup() {', hw.setupLines.join('\n'), '}', '', hw.moverFn.join('\n'), '',
+      'void andar(int e, int d) {',
+      '  e = constrain(e, -255, 255);',
+      '  d = constrain(d, -255, 255);',
+      '  velCmd = (e + d) / 2.0;',
+      '  mover(e, d);',
+      '}',
+      'int lerCm(int eco) {',
+      '  digitalWrite(TRIG, LOW); delayMicroseconds(2);',
+      '  digitalWrite(TRIG, HIGH); delayMicroseconds(10);',
+      '  digitalWrite(TRIG, LOW);',
+      '  long us = pulseIn(eco, HIGH, 9000);   // 9 ms = 155 cm: mais longe que isso não interessa',
+      '  if (us == 0) return 999;',
+      '  return us / 58;',
+      '}',
+      '// guarda o eco como ponto e apaga os pontos que este feixe atravessou',
+      'void guardar(int cm, float fx, float fy, float ang) {',
+      '  float a = (rumo + ang) * 0.01745;',
+      '  float ca = cos(a);',
+      '  float sa = sin(a);',
+      '  float ox = cx + fx * cosseno - fy * seno;',
+      '  float oy = cy + fx * seno + fy * cosseno;',
+      '  int lim = min(cm, 150) + 12;',
+      '  int k = memN;',
+      '  for (int i = 0; i < 16; i++) {',
+      '    if (memT[i] == 0) { k = i; continue; }',
+      '    float dx = memX[i] - ox;',
+      '    float dy = memY[i] - oy;',
+      '    float ao = dx * ca + dy * sa;',
+      '    if (ao > 0 && ao < lim && abs(dy * ca - dx * sa) < ao * limpaPct / 100.0 + 2) { memT[i] = 0; k = i; }',
+      '  }',
+      '  if (cm < alcanceCm + 20) {',
+      '    if (k == memN) memN = (memN + 1) % 16;',
+      '    memX[k] = ox + (cm + fundoCm) * ca;',
+      '    memY[k] = oy + (cm + fundoCm) * sa;',
+      '    memR[k] = folgaCm + cm * abertura / 100;',
+      '    memT[k] = millis();',
+      '  }',
+      '}',
+      '// escolhe o rumo livre mais perto do alvo (0 = a frente da largada)',
+      'void escolherRumo() {',
+      '  unsigned long agora = millis();',
+      '  unsigned long validade = memoriaMs;',
+      '  if (lado != 0) validade = validade * mLado / 10;   // contornando, lembra da parede por mais tempo',
+      '  maisPerto = 999;',
+      '  for (int k = 0; k < 13; k++) {',
+      '    float sk = sin((k * 15 - 90) * 0.01745);',
+      '    livre[k] = alcanceCm;',
+      '    pena[k] = 0;',
+      '    if (sk > 0.1 && (limD - 12 - cy) / sk < livre[k]) livre[k] = max(0, (limD - 12 - cy) / sk);',
+      '    if (sk < -0.1 && (limE + 12 - cy) / sk < livre[k]) livre[k] = max(0, (limE + 12 - cy) / sk);',
+      '  }',
+      '  for (int i = 0; i < 16; i++) {',
+      '    if (memT[i] == 0) continue;',
+      '    if (agora - memT[i] > validade) { memT[i] = 0; continue; }',
+      '    float dx = memX[i] - cx;',
+      '    float dy = memY[i] - cy;',
+      '    float d = sqrt(dx * dx + dy * dy);',
+      '    int raio = memR[i];',
+      '    if (d < maisPerto) maisPerto = d;',
+      '    if (d > alcanceCm + raio) continue;',
+      '    float ang = atan2f(dy, dx) * 57.3;',
+      '    float meia = d <= raio ? 80 : atan2f(raio, sqrt(d * d - raio * raio)) * 57.3;',
+      '    if (d < colaCm) meia = min(85.0, meia + (colaCm - d) * colaGraus / 10.0);   // colado: anda de lado, junto da parede',
+      '    int de = max(0, (int)((ang - meia + 90) / 15 + 0.999));',
+      '    int ate = min(12, (int)((ang + meia + 90) / 15));',
+      '    int f = max(0, d - raio);',
+      '    for (int k = de; k <= ate; k++) { if (f < livre[k]) livre[k] = f; }',
+      '    raio = raio + macioCm;',
+      '    if (d > alcanceCm) continue;',
+      '    meia = d <= raio ? 85 : atan2f(raio, sqrt(d * d - raio * raio)) * 57.3;',
+      '    de = max(0, (int)((ang - meia + 90) / 15 + 0.999));',
+      '    ate = min(12, (int)((ang + meia + 90) / 15));',
+      '    int pm = pesoMacio * (alcanceCm - d) / alcanceCm;',
+      '    for (int k = de; k <= ate; k++) { if (pm > pena[k]) pena[k] = pm; }',
+      '  }',
+      '  // memória de lado: contornando, só troca quando a frente abre, quando já passou ou na borda',
+      '  int kA = constrain((int)((alvo + 97) / 15), 0, 12);',
+      '  if (lado != 0 && (livre[kA] >= alcanceCm * soltaPct / 100 || cx - ladoX > 25)) lado = 0;',
+      '  if (lado != 0) alvo = 0;',
+      '  if (lado > 0 && limD - cy < 22) lado = -1;',
+      '  else if (lado < 0 && cy - limE < 22) lado = 1;',
+      '  float melhor = 99999;',
+      '  int anterior = rumoFinal;',
+      '  for (int k = 0; k < 13; k++) {',
+      '    int h = k * 15 - 90;',
+      '    float c = pena[k] + (alcanceCm - livre[k]) * pesoLivre / 10.0 + abs(h - alvo) + abs(h - anterior) * pesoTroca / 100.0;',
+      '    if (lado != 0 && (h - alvo) * lado < 0) c = c + pesoLado;',
+      '    if (livre[k] < curtoCm) c = c + (curtoCm - livre[k]) * 20;   // rumo que acaba logo ali não leva a nada',
+      '    if (c < melhor) { melhor = c; rumoFinal = h; folgaFrente = livre[k]; }',
+      '  }',
+      '  if (lado == 0 && livre[kA] < 45) {',
+      '    ladoX = cx;',
+      '    if (rumoFinal - alvo >= 25) lado = 1;',
+      '    else if (rumoFinal - alvo <= -25) lado = -1;',
+      '  }',
+      '}',
+      infinito ? [
+        '// a faixa branca fica sempre no mesmo lugar: ao vê-la, acerta a posição e o desvio do giroscópio',
+        'void acertar(float falta) {',
+        '  if (cx - fixoX > 40) {',
+        '    ajuste += constrain(falta / (cx - fixoX) * 57.3 * kAcerto / 100.0, -10, 10);',
+        '    fixoX = cx;',
+        '  }',
+        '  py += falta;',
+        '  cy += falta;',
+        '}',
+        'void acertarNaBorda() {',
+        '  float real = limD;',
+        '  if (cy < -30 || (cy < 30 && rumo < 0)) real = limE;',
+        '  acertar(real - (cy + 10 * seno));',
+        '}'].join('\n') : '',
+      'void navegar() {',
+      '  escolherRumo();',
+      '  int mira = rumoFinal;',
+      '  if (lado == 0 && abs(rumoFinal - alvo) <= 8) mira = alvo;   // livre: usa o alvo exato, sem arredondar',
+      '  if (abs(rumoFinal) >= 75 && maisPerto < afastaCm) mira = rumoFinal > 0 ? 105 : -105;   // raspando na parede: abre um pouco',
+      '  float erro = mira - rumo;',
+      '  if (abs(erro) < 25 && millis() >= reAte) trim = constrain(trim + erro * dt * kTrim / 10.0, -60, 60);',
+      '  int giro = constrain(erro * kRumo / 100.0 + trim, -velGiro, velGiro);',
+      '  int v = velBase;',
+      '  if (abs(erro) > 40 || folgaFrente < freioCm || maisPerto < beiraCm) v = min(velBase, velCurva);',
+      '  if (abs(erro) > 70 || (abs(erro) > 20 && folgaFrente < 12)) v = 0;',
+      '  if (perto < reCm) reAte = millis() + reMs;',
+      '  if (millis() < reAte) v = -velCurva;',
+      '  andar(v + giro, v - giro);',
+      '}',
+      '',
+      'void loop() {',
+      '  unsigned long agora = millis();',
+      '  dt = (agora - antes) / 1000.0;',
+      '  if (antes == 0 || dt > 0.3) dt = 0;',
+      '  antes = agora;',
+      '  // onde estou: rumo do giroscópio e distância pela velocidade dos motores',
+      '  rumo = lerGiroGraus()' + (infinito ? ' + ajuste' : '') + ';',
+      '  seno = sin(rumo * 0.01745);',
+      '  cosseno = cos(rumo * 0.01745);',
+      '  velEst += (velCmd - velEst) * min(1.0, dt * 1000.0 / inerciaMs);',
+      '  px += velEst / 255.0 * cmPorSeg * dt * cosseno;',
+      '  py += velEst / 255.0 * cmPorSeg * dt * seno;',
+      '  cx = px + eixoCm * cosseno;',
+      '  cy = py + eixoCm * seno;');
+    us.forEach(function (u, i) {
+      lines.push('  int cm' + (i + 1) + ' = lerCm(' + ecos[i].nome + ');',
+        '  guardar(cm' + (i + 1) + ', ' + cm(u.fwd) + ', ' + cm(u.lat) + ', ' + (Math.round(Number(u.angleDeg) || 0)) + ');');
+    });
+    var frontais = us.map(function (u, i) { return Math.abs(Number(u.angleDeg) || 0) < 50 ? 'cm' + (i + 1) : null; }).filter(Boolean);
+    lines.push('  perto = 999;');
+    frontais.forEach(function (v) { lines.push('  if (' + v + ' < perto) perto = ' + v + ';'); });
+
+    lines.push('  int branco = 0;');
+    irs.forEach(function (x) { lines.push('  if (analogRead(' + x.pin + ') < limite) branco++;'); });
+    if (!infinito) {
+      lines.push(
+        '  // faixa branca do fundo, de frente e longe da largada: chegou',
+        '  if (branco > 0 && abs(rumo) < 60 && px > 250) chegou = 1;',
+        '  if (chegou == 1) { andar(0, 0); return; }');
+    }
+    lines.push(
+      infinito ? '  if (branco > 0) acertarNaBorda();'
+        : '  if (branco > 0) { if (rumo < 0) limE = cy + 10 * seno; else limD = cy + 10 * seno; }',
+      '  alvo = constrain((centroCm - cy) * kCentro / 10.0, -60, 60);',
+      '  navegar();',
+      '}');
+    return lines.join('\n');
+  }
+
+  // mov: { speedPx, axleFwd } do robô que vai rodar o código (só a memória de rumo usa).
+  function compileHybridPolicyToArduino(genome, baseCode, preset, sensors, tagNote, env, mov) {
     var kind = (genome && genome._kind) || hybridKindForPreset(preset);
     var g = genome || defaultGenomeForPreset(preset);
     var hw = detectMotorHeaderForCode(baseCode, sensors);
@@ -1754,6 +2036,8 @@
     hw.usPin = hw.usList.length ? (hw.usList[0].pin || 'D12') : null;
     var lines = ['// ' + (tagNote || ('Otimizado RoboStorm - ' + preset))];
     lines = lines.concat(hw.decls, '');
+
+    if (kind === 'campo') return codigoDeRumo(lines, hw, g, kind, mov, Boolean(env && env.infinito));
 
     if (kind === 'line') {
       var maxLat = 16;
@@ -2437,7 +2721,9 @@
     var eliteDriveId = (allowDrive && optsF.eliteDriveId) ? optsF.eliteDriveId : baseDriveId;
 
     var elitePool = Array.isArray(optsF.elitePool) && optsF.elitePool.length ? optsF.elitePool : null;
-    var defGenome = allowHybrid ? defaultGenomeForPreset(preset) : null;
+    var defGenome = allowHybrid ? defaultGenomeForPreset(preset, eliteSensorsSpec, optsF.env) : null;
+    // elite de outra lógica (ex.: treinou sem giroscópio) não serve de pai para esta
+    if (defGenome && elitePool && elitePool[0] && elitePool[0]._kind !== defGenome._kind) elitePool = null;
     var wps = getWaypointsForPreset(preset);
     var inShock = Boolean(optsF.diversityShock);
     var fineEnd = inShock ? Math.max(3, Math.floor(popCount * 0.16)) : Math.max(4, Math.floor(popCount * 0.40));
@@ -2885,7 +3171,7 @@
       map: function (x, i1, i2, o1, o2) { return i2 === i1 ? o1 : ((x - i1) * (o2 - o1)) / (i2 - i1) + o1; },
       abs: Math.abs, min: Math.min, max: Math.max,
       sq: function (x) { return x * x; }, sqrt: Math.sqrt, pow: Math.pow,
-      sin: Math.sin, cos: Math.cos, tan: Math.tan,
+      sin: Math.sin, cos: Math.cos, tan: Math.tan, atan2f: Math.atan2,
       randomSeed: function () {},
       random: function (a, b) { return b === undefined ? Math.floor(Math.random() * (a || 1)) : Math.floor(a + Math.random() * (b - a)); }
     };
@@ -3430,6 +3716,7 @@
       await simularEpisodio(lote, ticks, dtSec, envE, preset);
       lote.forEach(function (c, i) {
         somas[i].score += c.score;
+        (somas[i].notas = somas[i].notas || []).push(c.score);
         if (c.completed) somas[i].completos++;
         somas[i].penLado += c.penLadoAplicada || 0;
         somas[i].decE += c.decLivreE || 0;
@@ -3442,6 +3729,7 @@
       a.scoreEpisodio1 = a.score;
       a.score = somas[i].score / n;
       CAMPOS_ERRO.forEach(function (k) { a[k] = Math.round(somas[i][k] / n); });
+      a.notasExtras = somas[i].notas;
       a.cenarios = n;
       a.cenariosCompletos = somas[i].completos;
       // Lado único se mede no conjunto dos cenários (decisões livres somadas): troca a média por
@@ -3452,6 +3740,45 @@
       a.penLadoAplicada = rL.pen;
       a.viesLado = { esq: somas[i].decE, dir: somas[i].decD, vies: rL.vies };
     });
+  }
+
+  // Slalom: com 2 ou 3 cenários, o primeiro da lista muitas vezes só teve sorte, e o campeão era
+  // trocado por um pior. Os 3 melhores e o campeão atual (agente 1) correm mais 6 cenários iguais para todos,
+  // e só toma o lugar do campeão quem ganha dele com folga (diferença média maior que 1,5 erro-padrão).
+  var FINAL_POSES = [[0, 0, 0], [6, -5, 0.03], [-6, 5, -0.03], [0, 0, 0], [4, 6, -0.02], [-4, -6, 0.02]];
+  async function finalDosMelhores(agents, ctx, ticks, dtSec, preset) {
+    if (!pistaDeRumo(preset)) return;
+    var ref = agents.filter(function (a) { return a.idx === 1 && a.genome && a.genome._kind === 'campo'; })[0];
+    if (!ref) return;
+    var fin = agents.filter(function (a) { return a !== ref && a.genome && a.genome._kind === ref.genome._kind && a.score > ref.score; })
+      .sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
+    if (!fin.length) return;
+    var notaRef = ref.score;
+    fin = fin.concat(ref);
+    var env = ctx.envBase || ctx.env;
+    var sorteia = env.aleatoria && global.RoboStormPista;
+    var eps = FINAL_POSES.map(function (d, i) {
+      var ep = { nome: 'Final ' + (i + 1), bias: i % 2 ? -1 : 1, dx: sorteia ? 0 : d[0], dy: sorteia ? 0 : d[1], dth: sorteia ? 0 : d[2], semente: 707 + i * 101 };
+      if (sorteia) ep.pistaSemente = global.RoboStormPista.novaSemente();
+      return ep;
+    });
+    var guardado = fin.map(function (a) {
+      var o = { score: a.score, scoreEpisodio1: a.scoreEpisodio1, penLadoAplicada: a.penLadoAplicada, viesLado: a.viesLado, cenarios: a.cenarios, cenariosCompletos: a.cenariosCompletos };
+      CAMPOS_ERRO.forEach(function (k) { o[k] = a[k]; });
+      return o;
+    });
+    await episodiosExtras(fin, eps, ctx, ticks, dtSec, preset);
+    var notasRef = ref.notasExtras;
+    fin.forEach(function (a, i) {
+      Object.assign(a, guardado[i]);
+      if (a === ref) return;
+      var d = a.notasExtras.map(function (n, k) { return n - notasRef[k]; });
+      var m = d.reduce(function (x, y) { return x + y; }, 0) / d.length;
+      var dp = Math.sqrt(d.reduce(function (x, y) { return x + (y - m) * (y - m); }, 0) / (d.length - 1));
+      a.score = m > 0 && m > 1.5 * dp / Math.sqrt(d.length) ? notaRef + m : Math.min(a.score, notaRef - 1);
+    });
+    var melhor = Math.max.apply(null, fin.map(function (a) { return a.score; }));
+    agents.forEach(function (a) { if (fin.indexOf(a) < 0 && a.score >= melhor) a.score = melhor - 1; });
   }
 
   // Melhor agente da geração. Numa linhagem cujo código não é o do Manual (ex.: a do Aprimorado), o agente 0
@@ -3521,7 +3848,7 @@
     if (baseCompile.ok) compiledCache[baseCode] = baseCompile;
     var ctx = {
       codigoDe: function (ag) { return ag.idx === 0 ? baseCode : applyParamsToCode(evolveSource, paramsList, ag.vec, ''); },
-      codigoHibrido: opts.modeloInterno ? null : function (ag) { return compileHybridPolicyToArduino(ag.genome, evolveSource, preset, ag.sensors, '', env); },
+      codigoHibrido: opts.modeloInterno ? null : function (ag) { return compileHybridPolicyToArduino(ag.genome, evolveSource, preset, ag.sensors, '', env, { speedPx: speedPx, axleFwd: ag.axleFwd }); },
       cache: compiledCache,
       env: env0,
       envBase: env,
@@ -3533,6 +3860,7 @@
     await simularEpisodio(agents, totalTicks, dtSec, env0, preset);
     var extraHeadlessTicks = env.infinito ? totalTicks : Math.min(totalTicks, 1000);
     await episodiosExtras(agents, eps.slice(1), ctx, extraHeadlessTicks, dtSec, preset);
+    await finalDosMelhores(agents, ctx, extraHeadlessTicks, dtSec, preset);
 
     var baseAg = agents[0];
     var bestAg = melhorAgente(agents, evolveSource !== baseCode);
@@ -3550,7 +3878,8 @@
         preset,
         bestAg.sensors,
         'Otimizado RoboStorm (' + preset + ') · Score ' + Math.round(bestAg.score) + ' pts',
-        env
+        env,
+        { speedPx: speedPx, axleFwd: bestAg.axleFwd }
       );
       var chk = global.RoboStormTranspiler.transpileArduino(candCode);
       if (chk.ok) bestCodeOut = candCode;
@@ -4469,9 +4798,9 @@
       var preset = arena.preset;
       if (state.sensRecusado && state.sensRecusado !== preset) state.sensRecusado = '';
       var fr = getFreedom();
-      var pede = pistaPedeUltrassom(preset, Boolean(arena.infinito)) && fr.logic !== false;
+      var pede = pistaPedeUltrassom(preset) && fr.logic !== false;
       // ligado pela pista, só desliga ao sair dela: o Otimizado aplicado no Robô 1 já traz ultrassom
-      if (pede && !state.sensAuto && (fr.addSensors || state.sensRecusado || sensoresDoRobo().some(ehDist))) return;
+      if (pede && !state.sensAuto && (fr.addSensors || state.sensRecusado || temSensoresDeRumo(sensoresDoRobo()))) return;
       if (pede === Boolean(state.sensAuto)) return;
       state.sensAuto = pede;
       ui.optAddSensors.checked = pede;
@@ -4511,7 +4840,7 @@
         } else {
           txt = (state.sensAuto ? 'Ligado pela pista · ' : '') + 'Robô: ' + c.ir + ' IR · ' + c.dist + ' US';
           tip = 'Seu robô tem ' + c.ir + ' IR e ' + c.dist + ' sensor(es) de distância. A otimização e a IA ficam dentro da quantidade escolhida; mínimo = máximo fixa.' +
-            (state.sensAuto ? ' Sensores foi ligado porque esta pista tem obstáculos e o robô não tem ultrassom; desmarque se não quiser.' : '');
+            (state.sensAuto ? ' Sensores foi ligado porque esta pista pede ultrassom e giroscópio e o robô não tem os dois; desmarque se não quiser.' : '');
         }
         if (ui.orcInfo.textContent !== txt) ui.orcInfo.textContent = txt;
         ui.orcInfo.classList.toggle('aviso', Boolean(semLogica));
@@ -4853,6 +5182,8 @@
         var g = state.bestGenome;
         if (g._kind === 'line') {
           diffs.push('<code>PD+Gap: vel ' + g.velBase + ' · kp ' + g.kp + ' · kd ' + g.kd + ' · gap ' + g.tempoGapMs + 'ms</code>');
+        } else if (g._kind === 'campo') {
+          diffs.push('<code>Memória de rumo: vel ' + g.velBase + ' · folga ' + g.folgaCm + 'cm · alcance ' + g.alcanceCm + 'cm' + '</code>');
         } else if (g._kind === 'maze') {
           var usCnt = (state.bestSensors || []).filter(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; }).length;
           if (usCnt >= 3) {
@@ -5367,7 +5698,7 @@
         var srcGen = evolveSource;
         liveCtx = {
           codigoDe: function (ag) { return ag.idx === 0 ? state.baseCodeSnapshot : applyParamsToCode(srcGen, state.params, ag.vec, ''); },
-          codigoHibrido: function (ag) { return compileHybridPolicyToArduino(ag.genome, srcGen, env.preset, ag.sensors, '', env); },
+          codigoHibrido: function (ag) { return compileHybridPolicyToArduino(ag.genome, srcGen, env.preset, ag.sensors, '', env, { speedPx: hwStats.speedPx, axleFwd: ag.axleFwd }); },
           cache: cache,
           env: env,
           envBase: env,
@@ -5434,6 +5765,10 @@
             await episodiosExtras(lote, liveEps.slice(1), liveCtx, extraCap, 0.04, env.preset);
             if (!state.liveMode || state.liveAgents !== lote) return;
           }
+          if (liveCtx) {
+            await finalDosMelhores(lote, liveCtx, extraCap, 0.04, env.preset);
+            if (!state.liveMode || state.liveAgents !== lote) return;
+          }
           var bAg = lote[0];
           var bestAg = melhorAgente(lote, evolveSource !== state.baseCodeSnapshot);
           var sortedGenomes = state.liveAgents
@@ -5494,7 +5829,8 @@
                 env.preset,
                 bestAg.sensors,
                 'Geração ' + state.generation + ' · Score ' + state.bestScore + ' pts',
-                env
+                env,
+                { speedPx: hwStats.speedPx, axleFwd: bestAg.axleFwd }
               );
               var genCheck = global.RoboStormTranspiler.transpileArduino(genCode);
               if (genCheck.ok) state.bestAiCode = genCode;
