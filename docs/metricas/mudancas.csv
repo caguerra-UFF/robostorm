@@ -146,3 +146,11 @@ N83;2026-12-25;22:45;Otimização / Slalom infinito;Sensores ligado com memória
 N83;2026-12-25;22:45;Otimização / Slalom infinito;correção da medida do N78 (sem Sensores);robôs vivos aos 60 s (%);60;0;-60;-100%;CORREÇÃO;M;docs/RELATORIO-MESTRE.md §14 N83
 N84;2026-12-25;22:45;Otimização / Slalom com paredes;centrar entre os cones (descartado);percurso completo em 30 corridas (%);73,3;40;-33,3;-45%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N84
 N84;2026-12-25;22:45;Otimização / Mapa Misto;média do rumo na linha (descartado);robôs vivos aos 60 s em 20 (%);85;10;-75;-88%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N84
+N85;2026-12-26;06:05;RL GPU / treino;Espelho do simulador do site para treinar Slalom e Misto;maior diferença de trajeto para o site em 108 pistas (px);—;2;—;—;VERIFICADO;M;docs/RELATORIO-MESTRE.md §14 N85
+N86;2026-12-26;06:05;RL / Slalom;Treino em pista aberta com giroscópio e memória;percurso completo em 150 corridas de 5 pistas (%);10;86,7;+76,7;+767%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N86
+N86;2026-12-26;06:05;RL / Slalom infinito;Treino em pista aberta com giroscópio e memória;robôs vivos aos 60 s em 60 corridas (%);18,3;98,3;+80;+436%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N86
+N87;2026-12-26;03:20;RL / Mapa Misto;Rede única com giroscópio no lugar do seletor;robôs vivos aos 60 s em 90 corridas (%);36,7;96,7;+60;+164%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N87
+N87;2026-12-25;23:35;RL / Mapa Misto;Peso lateral maior na volta à linha (junto com entradas novas da rede);robôs vivos aos 60 s em 48 corridas (%);70,8;77,1;+6,3;+8,8%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N87
+N88;2026-12-26;02:40;RL / Mapa Misto;Rumo só pelos motores, com 1% de diferença entre eles (descartado);robôs vivos aos 60 s em 200, no espelho (%);92,5;7;-85,5;-92%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N88
+N88;2026-12-25;21:43;RL / Mapa Misto;Ultrassom até 150 cm (descartado);robôs vivos aos 60 s em 400, no espelho (%);65,8;65,8;0;0%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N88
+N89;2026-12-26;06:05;Ficha de montagem;Ficha mostra o MPU-6050 quando o código usa giroscópio;peça e pinos na ficha;não;sim;—;—;VERIFICADO;M;docs/RELATORIO-MESTRE.md §14 N89

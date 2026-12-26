@@ -1,7 +1,7 @@
 # RoboStorm — Relatório Mestre de Mudanças, Ganhos e Perdas
 
 > **Documento único e vivo.** É a base de verdade para o relatório final e para o vídeo.
-> Última atualização: **2026-12-21 20:35** (fuso -03:00). Dados em [metricas/mudancas.csv](metricas/mudancas.csv) (resumo por mudança)
+> Última atualização: **2026-12-26 06:05** (fuso -03:00). Dados em [metricas/mudancas.csv](metricas/mudancas.csv) (resumo por mudança)
 > e [metricas/experimentos-rl-gpu.csv](metricas/experimentos-rl-gpu.csv) (um treino por linha).
 > Invariantes técnicos do RL (o que não pode ser desfeito): [RL-GPU-OBSTACULOS.md](RL-GPU-OBSTACULOS.md).
 > Versões anteriores e fundidas neste documento: pasta [arquivo/](arquivo/).
@@ -290,6 +290,11 @@ Commits por dia (pico: 06/12 = 15; 07/12 = 12; 16/12 = 12) [M].
 | 2026-12-25 22:45 | N82 · Dois modos no Mapa Misto, linha e campo | Vivos aos 60 s, 2/90 → 60/90. Mediana de 2 a 13 m → 35 a 39 m. |
 | 2026-12-25 22:45 | N83 · Slalom infinito com Sensores, e correção do N78 | Vivos aos 60 s, 0/90 → 47/90. O 18/30 do N78 estava errado. |
 | 2026-12-25 22:45 | N84 · Oito tentativas descartadas no Slalom e no Misto | ver §14 |
+| 2026-12-26 06:05 | N85 · Espelho do simulador do site para treinar RL | 108 pistas conferidas, trajetos com até 2 px de diferença. |
+| 2026-12-26 06:05 | N86 · RL do Slalom em pista aberta | Percurso completo em 5 pistas, 15/150 → 130/150. Slalom infinito, 11/60 → 59/60 vivos aos 60 s. |
+| 2026-12-26 03:20 | N87 · RL do Mapa Misto com rede única | Vivos aos 60 s em 90 pistas novas, 33/90 → 87/90. |
+| 2026-12-26 06:05 | N88 · Tentativas descartadas na RL do Slalom e do Misto | ver §14 |
+| 2026-12-26 06:05 | N89 · Cartões novos na galeria e giroscópio na ficha | As redes antigas continuam na galeria. |
 ---
 
 ## 4. RL GPU — velocidade de treino (zero impacto na matemática do PPO)
@@ -1435,3 +1440,76 @@ Para o robô real: alinhar a largada, calibrar o giroscópio parado e medir a ve
 
 - Decisão: publicado em 25/12/2026, a pedido do usuário depois de ver o resultado. Falta o teste no robô real.
 - Evidências: vídeos, medidas e scripts em `robostorm/slalom-misto-otimizacao/`, na pasta do projeto, fora do repositório.
+
+### 2026-12-26 06:05 — N85 a N89 · RL do Slalom e do Mapa Misto
+
+Comum a todas: base `288dbf9`. Arquivos: `scripts/rl_gpu/espelho/` (novo), três cartões e três redes novas em `assets/rl-melhores/`, `index.html`, `assets/js/ficha-montagem.js` e `scripts/rl_gpu/verifica_galeria.py`. Nenhuma pista, obstáculo, punição ou física do site mudou. Tudo é simulação, sem teste no robô real. Régua: a própria arena do site, 60 s por corrida. FPS de treino: ver planilha (0,6 a 2,1 milhões de passos/s na L4 do Colab, 64 a 102 mil no processador).
+
+Como foi medido: página do site a 60 Hz em relógio controlado, rede aplicada pelo botão → R1, ruído dos sensores por semente. "Percurso completo" é passar pelos pontos da pista na ordem, a até 56 px, em 60 s. Escolha das redes: sementes 500000 e 700000 no espelho e 2001 a 2048 no site. Confirmação: sementes 3001 a 3090 no Misto e 4001 a 4030 no Slalom, as mesmas para as redes antigas e as novas.
+
+**N85 · Espelho do simulador**
+- Causa: a RL do Slalom treinou em corredor estreito (`env_line.py`) e o site tem campo aberto. Lá ela superava 91% dos blocos, mas no site completava 0 a 10 de cada 30 corridas.
+- O que mudou: física, IR, ultrassom, mapas e regras de fim do `robo-sim.js` foram copiados para um núcleo único, usado no processador e na placa. PPO com crítico que vê o estado verdadeiro e fica fora do `.ino`.
+- Conferência em 108 pistas (9 tipos × 12 sementes) [M]: obstáculos e pontos iguais, ultrassom diferente em menos de 0,6% das leituras, trajetos com até 2 px (0,9 cm) de diferença e o mesmo motivo de fim. Um caso terminou 1 volta antes.
+- O `.ino` foi comparado com a rede num compilador C++ [M]: diferença média de 0,002 na saída. A máxima, 0,13 a 0,27, aparece em voltas isoladas, quando uma marca de 13,5 cm cai uma volta antes. O ramo ESP32, com a leitura do MPU-6050, compila com funções de imitação; não foi gravado numa placa.
+
+**N86 · Slalom: duas redes, ESP32 [64,32], 5.352 parâmetros cada**
+- Entradas: 8 IR, 3 ultrassons com histórico, rumo do giroscópio, deslocamento pelos comandos dos motores, rastro das últimas marcas e 6 células de memória aprendidas. Nenhuma posição do simulador entra na rede.
+- "Slalom em pista aberta": 300 milhões de passos nas pistas com chegada (semente 31). "Slalom infinito": a mesma rede com mais 200 milhões, já com as pistas sem fim (semente 51). 10.000 pistas, motores até 4% diferentes para cada lado. O raio dos pontos no treino é menor que no site (50 px em vez de 56), então a regra ficou mais difícil.
+- Arena, sementes 4001 a 4030, com obstáculo e gargalo ligados em todas, como o → R1 faz [M]:
+
+| Pista | Antes (ESP32 [32,16]) | Pista aberta | Infinito |
+|---|---:|---:|---:|
+| Cones Clássico | 1/30 | 29/30 | 24/30 |
+| Chicane Apertada | 1/30 | 29/30 | 23/30 |
+| Slalom c/ Paredes | 3/30 | 20/30 | 23/30 |
+| Pista Escorregadia | 4/30 | 26/30 | 28/30 |
+| Slalom Aleatório | 6/30 | 26/30 | 25/30 |
+| **Total com chegada** | **15/150** | **130/150** | **123/150** |
+| Slalom infinito, sem gargalo, vivos aos 60 s | 6/30 (13,8 m) | não serve (2/30) | 29/30 (23,2 m) |
+| Slalom infinito com gargalo | 5/30 (9,2 m) | não serve (0/30) | 30/30 (22,6 m) |
+
+- Nas sementes 3001 a 3030, usadas para escolher entre as duas: pista aberta 141/150, infinito 126/150, antes 17/150. Os dois números do infinito na rede de pista aberta são das sementes 2001 a 2030.
+- O que continua falhando: parede em cima da passagem. O robô desvia, passa raspando fora de um ponto e chega ao fim sem ele.
+
+**N87 · Mapa Misto: rede única, ESP32 [64,32], 4.770 parâmetros**
+- Causa da falha que mais pesava: ao sair do campo o robô seguia quase reto e não achava a linha. No treino, andar para a frente valia mais que ir na direção da linha. Com o peso lateral maior, ele atravessa a pista procurando a faixa. No site, 34/48 → 37/48, medida confundida com seis entradas novas na rede.
+- Treino: 150 milhões de passos (semente 2) e mais 80 milhões com giroscópio e motores diferentes (semente 11).
+- Arena, vivos aos 60 s [M]: sementes 3001 a 3090, 33/90 (seletor calibrado, 15,8 m) → 87/90 (20,4 m). Sementes 2001 a 2048, 14/48 → 45/48.
+- Substitui duas redes e a troca por cor do chão por uma só, e não precisa girar para calibrar o IR na largada.
+
+**Erros de montagem, 200 corridas por caso, no espelho [M]**
+
+| Caso | Misto | Paredes | Chicane | Infinito com gargalo |
+|---|---:|---:|---:|---:|
+| Sem erro (giroscópio com desvio de até 0,06°/s e 2%) | 96,5% | 85,5% | 93% | 98,5% |
+| Largada 3° torta | 94% | 83% | 92% | 95,5% |
+| Largada 6° torta | 88% | 82% | 91,5% | 77% |
+| Motores 1% para cada lado | 95% | 84,5% | 93,5% | 99,5% |
+| Motores 4% para cada lado | 92,5% | 82% | 91% | 97,5% |
+
+**Navegador (§1.5), primeira tentativa de cada, a 1x, preservadas e revisadas [M]**
+- Pista aberta, primeira de cada pista: Cones Clássico, Chicane, Paredes e Escorregadia 6/6 pontos em 10 a 11 s, Aleatório 7/7. Mais quatro repetições (Paredes duas vezes, Chicane e Aleatório), todas completas; numa das Paredes o robô deu uma volta e levou 29 s.
+- Slalom infinito: 24,6 m, vivo aos 60 s.
+- Misto, quatro corridas: 21,2, 19,9, 20,2 e 22,3 m, vivo aos 60 s nas quatro. Entre 50 e 60 quadros por segundo.
+- Rede do infinito nas pistas com chegada, gravada antes da escolha: 8 de 10 completas; as duas falhas foram nas Paredes, 0/6 pontos, passando fora do primeiro.
+- Redes antigas nas mesmas telas: Cones Clássico 1/6, Paredes 1/6, Aleatório 4/7, infinito parou a 2,3 m, Misto saiu da linha a 17 m. A pista é sorteada a cada gravação.
+- Fora de comparação direta: o botão ▶ Otimizar (N81 a N83) usa outro motor e anda mais rápido. No Misto ele faz cerca de 38 m em 60 s, com 60/90 vivos.
+
+**N88 · Tentativas descartadas [M]**
+- Rumo só pelos comandos dos motores, sem giroscópio: 92,5% com motores iguais, 64,5% com 0,5% para cada lado e 7% com 1%. Por isso as redes finais pedem o MPU-6050.
+- Ultrassom até 150 cm: 65,8% contra 65,8%. Trechos de treino de 128 passos: 57% contra 67%.
+- Largada do treino já na entrada da linha, sem mudar o peso lateral: sem ganho.
+- Uma rede só para todo o Slalom: perde 7 de 150 corridas nas sementes de confirmação e 15 de 150 nas de escolha. Ficaram duas.
+- Slalom e Slalom infinito juntos desde o começo, sem memória: 99% no infinito, 61% nas paredes.
+- Versão para Arduino Nano: não treinada. Os 8 IR ocupam A4 e A5, que são os pinos do giroscópio.
+- Oito treinos de teste foram cortados antes do fim e não entraram na planilha.
+
+**N89 · Galeria e ficha**
+- Três cartões novos: "Slalom em pista aberta", "Slalom infinito" e "Mapa Misto · rede única", com a taxa de corridas completas no site no lugar da taxa de blocos. Os antigos continuam.
+- A ficha de montagem mostra o MPU-6050, os pinos (SDA 21, SCL 22) e o cuidado de ligar o robô parado e apontado para a frente.
+- Verificado [M]: → R1, → R2 e → R1+R2 dos 11 cartões aplicam o código certo, com o giroscópio só onde ele é usado, sem erro na página.
+
+- Custo: 7 treinos na L4 do Colab, cerca de 25 min ligada a 2,73 unidades por hora, pouco mais de 1 unidade; o resto foi no processador, sem créditos.
+- Decisão: pronto para publicar, aguardando o usuário. Falta o teste no robô real.
+- Evidências: vídeos, medidas, redes e registros em `robostorm/slalom-misto-rl/`, na pasta do projeto, fora do repositório.

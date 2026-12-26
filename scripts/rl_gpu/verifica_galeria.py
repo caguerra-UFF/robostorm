@@ -12,12 +12,15 @@ def read(file):
 
 def main():
     cards=read('melhores.js')
-    assert len(cards)==len({(m['env'],m['alvo']) for m in cards})
+    assert len(cards)==len({m['arquivo'] for m in cards})
+    assert len([m for m in cards if 'completas' not in m])==len({(m['env'],m['alvo']) for m in cards if 'completas' not in m})
     assert {m['arquivo'] for m in cards if m['env']=='line'}=={
         'lineobst_32x16_s1_60M_esp32_refino','lineobst_20x12_s1_arduino_refino'}
     for m in cards:
         stem=m['arquivo']
-        if m['env']!='misto':
+        if 'completas' in m:
+            assert round(100*m['completas']/m['episodios'],1)==m['acerto'],stem
+        elif m['env']!='misto':
             v=m['blocos']
             assert round(100*v['superados']/v['encontrados'],1)==m['acerto'],stem
         if not m.get('sem_pt'):

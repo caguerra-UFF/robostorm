@@ -2255,8 +2255,8 @@ match /robostorm/{allPaths=**} {
 <script src="assets/js/robo-ai-lab.js?v=20261225b"></script>
 <script src="assets/js/robo-lab.js?v=20261210b"></script>
 <script src="assets/js/robo-meta.js?v=20261214a"></script>
-<script src="assets/rl-melhores/melhores.js?v=20261221e"></script>
-<script src="assets/js/ficha-montagem.js?v=20261221c"></script>
+<script src="assets/rl-melhores/melhores.js?v=20261226a"></script>
+<script src="assets/js/ficha-montagem.js?v=20261226a"></script>
 
 <script>
 (function () {
@@ -6030,8 +6030,8 @@ match /robostorm/{allPaths=**} {
           : '<span style="color:#f59e0b">.ino não verificado (o verificador só cobre modelos com ultrassom)</span>';
         return '<div style="border:1px solid var(--borda);padding:6px 8px;display:flex;flex-direction:column;gap:4px;background:rgba(15,23,42,.45);font-size:11px">' +
           '<div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline"><span style="display:flex;align-items:center;gap:6px;min-width:0"><button type="button" class="ficha-ico" data-rl-ficha="' + i + '" aria-label="Ficha de montagem" data-tip="Ficha de montagem: desenho com medidas, pinos e peças"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="4" width="12" height="24" rx="1.5"/><path d="M10 8H4M10 13.3H4M10 18.6H4M10 24H4M22 8h6M22 13.3h6M22 18.6h6M22 24h6M14 4.5a2 2 0 0 0 4 0"/></svg></button><b style="color:' + col + '">' + escHtml(m.titulo) + '</b></span>' +
-            '<span><b style="color:#22c55e;font-size:13px">' + String(m.acerto).replace('.', ',') + '%</b> <span style="color:var(--fraca)">' + (m.env === 'misto' ? 'completam 60 s' : 'dos blocos superados') + '</span></span></div>' +
-          '<div class="mono" style="font-size:10px;color:#cbd5e1">' + (m.blocos ? fmt(m.blocos.superados) + ' de ' + fmt(m.blocos.encontrados) + ' blocos · ' : '') + 'mortes ' + fmt(m.mortes) + ' de ' + fmt(m.episodios) + ' episódios · ' + (m.falha_bloco !== undefined ? 'falha a menos de 20 cm de bloco ' + String(m.falha_bloco).replace('.', ',') + '% · ' : '') + fmt(m.params) + ' parâmetros</div>' +
+            '<span><b style="color:#22c55e;font-size:13px">' + String(m.acerto).replace('.', ',') + '%</b> <span style="color:var(--fraca)">' + (m.regua || (m.env === 'misto' ? 'completam 60 s' : 'dos blocos superados')) + '</span></span></div>' +
+          '<div class="mono" style="font-size:10px;color:#cbd5e1">' + (m.completas !== undefined ? fmt(m.completas) + ' de ' + fmt(m.episodios) + ' corridas no site · ' : (m.blocos ? fmt(m.blocos.superados) + ' de ' + fmt(m.blocos.encontrados) + ' blocos · ' : '') + 'mortes ' + fmt(m.mortes) + ' de ' + fmt(m.episodios) + ' episódios · ') + (m.falha_bloco !== undefined ? 'falha a menos de 20 cm de bloco ' + String(m.falha_bloco).replace('.', ',') + '% · ' : '') + fmt(m.params) + ' parâmetros</div>' +
           '<div style="font-size:10px;color:var(--fraca)">' + escHtml(m.nota) + ' · medido em ' + escHtml(m.quando) + ' · ' + ver + '</div>' +
           '<div style="display:flex;gap:4px;flex-wrap:wrap">' +
             '<a class="sim-btn" href="' + base + m.arquivo + '.ino" download style="text-decoration:none;padding:2px 7px;font-size:10px">⬇ .ino</a>' +

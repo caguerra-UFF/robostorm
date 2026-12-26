@@ -19,6 +19,10 @@ Use os identificadores de mapa do fluxo guiado, por exemplo `sl-90`, `sl-rand`, 
 
 Saída 0 indica que a janela terminou, 1 indica fim de percurso e 2 indica erro de validação ou configuração. **Nenhum código aprova o robô.** Assistir ao vídeo, conferir retomadas, direção e avanço, registrar a decisão no §14 e preservar todas as tentativas. `verifica_galeria.py` verifica integração. `testa_na_plataforma.py` e `compara_site.py` usam tempo controlado. Esses ensaios complementam a prova pela interface.
 
+## Slalom e Mapa Misto na pista do site
+
+As redes "Slalom em pista aberta", "Slalom infinito" e "Mapa Misto · rede única" foram treinadas em [`espelho/`](espelho/README.md), uma cópia da física, dos sensores e das pistas do simulador do site. Os `.pt` delas abrem com `espelho/treina.py`, não com `train.py`.
+
 ## Painel Visual ao Vivo (Gráficos + Simulação + Estatísticas)
 
 Para acompanhar o treino em tempo real no navegador (com 4 arenas rodando ao vivo na GPU, gráficos de retorno/duração/win-rate/losses e controles de camadas e neurônios):

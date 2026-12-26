@@ -126,7 +126,7 @@
     return svg('20 108 630 184', 'Vista de lado do robô com alturas em centímetros', s);
   }
 
-  function ligacao(p, esp) {
+  function ligacao(p, esp, giro) {
     var s = '', bx = 235, bw = 170, y0 = 34, h = 25, fim = y0 + 12 * h + 10;
     var pino = function (x, y, t, an) { return '<text class="tc" x="' + x + '" y="' + (y + 5) + '" text-anchor="' + an + '">' + t + '</text>'; };
     s += '<rect class="m" x="' + bx + '" y="16" width="' + bw + '" height="' + (fim - 16) + '" rx="6"/><text class="lb" x="' + (bx + bw / 2) + '" y="' + (fim - 12) + '" text-anchor="middle">' + (esp ? 'ESP32 DevKit' : 'Arduino Nano') + '</text>';
@@ -156,7 +156,8 @@
     s += '<path class="n" d="M365 ' + (a - 18) + 'V' + fim + '"/><text x="374" y="' + (a - 32) + '">5 V: placa' + (esp ? ' (VIN)' : '') + (esp ? ' e ultrassons' : ', IR e ultrassons') + '</text>';
     if (esp) s += '<path class="n" d="M' + bx + ' ' + (fim - 30) + 'H81V' + (y0 + 8 * h + 8) + '"/><text x="90" y="' + (fim - 37) + '">3,3 V para os IR</text>';
     s += '<text x="22" y="' + (a + 58) + '">GND: ligue todos os componentes no mesmo ponto.</text>';
-    return svg('12 8 640 ' + (a + 62), 'Diagrama de ligação dos pinos', s);
+    if (giro) s += '<text x="22" y="' + (a + 82) + '">MPU-6050: VCC em 3,3 V, SDA no GPIO21 e SCL no GPIO22.</text>';
+    return svg('12 8 640 ' + (a + (giro ? 86 : 62)), 'Diagrama de ligação dos pinos', s);
   }
 
   function desenha(m, code) {
@@ -164,11 +165,12 @@
     var us = /Montagem US \(px\):\s*(\d+),\s*(\d+)/.exec(code);
     var medidas = us && +us[1] > 0 && +us[1] <= 32 && +us[2] > 0 && +us[2] <= 28
       ? Object.assign({}, G, { us: (+us[1] + 10) * P, usLat: +us[2] * P }) : G;
-    var esp = m.alvo === 'esp32', p = pinos(code, m.alvo), cal = /calibrarIR\(\)/.test(code);
+    var esp = m.alvo === 'esp32', p = pinos(code, m.alvo), cal = /calibrarIR\(\)/.test(code), giro = /lerGiroGraus/.test(code);
     var pwm = (code.match(/VEL_MAX_PWM = (\d+)/) || [])[1];
     var ln = code.split('\n').findIndex(function (l) { return /const int ENA/.test(l); }) + 1;
     var pecas = [['1', esp ? 'ESP32 DevKit' : 'Arduino Nano'], ['1', 'Ponte H L298N'], ['2', 'Motor TT amarelo 1:48 com roda de 6,5 cm'], ['1', 'Rodízio (roda boba)'],
       ['8', 'Módulo TCRT5000 com saída analógica (AO)'], ['3', 'Ultrassom HC-SR04']];
+    if (giro) pecas.push(['1', 'Giroscópio MPU-6050 (módulo GY-521)']);
     if (esp) pecas.push(['3 + 3', 'Resistores de 1 kΩ e 2 kΩ, para o divisor de cada Echo']);
     pecas.push(['1', 'Bateria LiPo 3S 850 mAh (11,1 V)'], ['1', 'Chave liga/desliga'], ['1', 'Regulador step-down ajustado em 5 V'], ['1', 'Chassi de ' + cm(G.chLarg) + ' × ' + cm(G.frente + G.tras) + ' cm (acrílico, MDF ou impresso)']);
     var passos = [
@@ -182,14 +184,16 @@
       'Com as rodas no ar, confira se os dois motores giram para a frente. Se um girar ao contrário, inverta os dois fios dele na L298N.',
       cal ? 'Coloque o robô em cima da linha, com espaço livre em volta, e ligue. Ele gira uns 2 segundos para calibrar os sensores e começa a andar.'
         : 'Leia cada sensor IR no branco e no preto e ajuste <code>IR_MIN</code> e <code>IR_MAX</code> no código. Este modelo não se calibra sozinho.'];
+    if (giro) passos.splice(4, 0, 'Fixe o MPU-6050 deitado e reto no chassi, com os componentes para cima. Ligue VCC em 3,3 V, GND, SDA no GPIO21 e SCL no GPIO22.');
     var avisos = (esp ? ['O Echo do HC-SR04 sai em 5 V e pode queimar a ESP32. Use o divisor nos três.', 'Ligue os TCRT5000 em 3,3 V, nunca em 5 V.',
       'Se a ESP32 não ligar ou não gravar, solte o fio do IN3 (' + p.IN3 + '), grave e ligue o fio de novo.', 'Não ative o Wi-Fi no código: ele atrapalha a leitura de S7 e S8.']
       : ['Use o Nano. O UNO comum não tem A6 e A7, e os sensores S7 e S8 ficariam sem pino.'])
+      .concat(giro ? ['Ligue o robô parado e já apontado para a frente da pista. Ele mede o giroscópio por cerca de 1 segundo antes de andar.'] : [])
       .concat(['O código limita o motor a ' + pwm + ' de 255 porque a bateria passa dos 6 V dos motores TT. Não aumente.', 'Não alimente a placa pelo 5 V da L298N com essa bateria.']);
     var f = $('fichaFolha');
     f.innerHTML = '<div class="moldura"><div class="abas" role="tablist"><button type="button" role="tab" data-a="1">Desenho e medidas</button><button type="button" role="tab" data-a="2">Ligação dos pinos</button><button type="button" role="tab" data-a="3">Peças e montagem</button></div>' +
       '<div class="vistas"><div><div class="sec" data-s="1"><h3>Vista de cima</h3>' + vistaCima(medidas) + '<div class="leg"><span><b>Em destaque:</b> medida usada no simulador, siga à risca</span><span>As outras são sugestão</span><span>Sensores IR: um a cada ' + cm(G.irVao / 7) + ' cm</span></div></div></div>' +
-      '<div><div class="sec" data-s="1"><h3>Vista de lado</h3>' + vistaLado(medidas) + '</div><div class="sec lig" data-s="2"><h3>Ligação dos pinos</h3>' + ligacao(p, esp) + '</div></div></div>' +
+      '<div><div class="sec" data-s="1"><h3>Vista de lado</h3>' + vistaLado(medidas) + '</div><div class="sec lig" data-s="2"><h3>Ligação dos pinos</h3>' + ligacao(p, esp, giro) + '</div></div></div>' +
       '<div class="textos"><div class="sec" data-s="3"><h3>Peças</h3><table><thead><tr><th>Qtd.</th><th>Peça</th></tr></thead><tbody>' +
       pecas.map(function (l) { return '<tr><td class="q">' + l[0] + '</td><td>' + l[1] + '</td></tr>'; }).join('') + '</tbody></table>' +
       '<div class="aviso"><h3>Antes de ligar</h3><ul>' + avisos.map(function (a) { return '<li>' + a + '</li>'; }).join('') + '</ul></div></div>' +
