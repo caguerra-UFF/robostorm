@@ -1433,5 +1433,5 @@ Para o robô real: alinhar a largada, calibrar o giroscópio parado e medir a ve
 
 **Outras pistas:** com a mesma semente, 24 treinos de Segue-Linha, Resgate, Labirinto, Sumô e Futebol (fixas, aleatórias e infinitas) deram nota, código e sensores idênticos aos da base.
 
-- Decisão: preparado em ramo local, sem publicar, à espera do usuário.
+- Decisão: publicado em 25/12/2026, a pedido do usuário depois de ver o resultado. Falta o teste no robô real.
 - Evidências: vídeos, medidas e scripts em `robostorm/slalom-misto-otimizacao/`, na pasta do projeto, fora do repositório.
