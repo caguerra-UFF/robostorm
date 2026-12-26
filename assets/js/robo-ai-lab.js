@@ -3281,6 +3281,10 @@
           } else {
             agent.wpIdx = wps.length - 1;
           }
+          // Slalom: a prova acaba na chegada. Antes o robô seguia pontuando (ou batendo na borda) até o
+          // fim do tempo, e a nota premiava quem dava voltas por fora dos cones. O tempo que sobra dos 28 s
+          // conta como andado, senão chegar devagar renderia mais.
+          if (preset === 'slalom') { agent.score += Math.max(0, 28 - agent.elapsedSec) * 100 * advMult; agent.aborted = true; }
         }
       }
       var nextWp = wps[agent.wpIdx % wps.length];
