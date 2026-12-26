@@ -525,7 +525,8 @@
     ]
   };
 
-  // Memória de rumo (Slalom): precisa do giroscópio e de pelo menos um ultrassom na frente.
+  // Memória de rumo (Slalom e Mapa Misto): precisa do giroscópio e de pelo menos um ultrassom na frente.
+  // 'campo' = cones e labirinto; 'misto' = campo + trechos de linha no mesmo código.
   var GENES_CAMPO = [
     { k: 'velBase', min: 130, max: 255, def: 200 },
     { k: 'velCurva', min: 70, max: 220, def: 123 },
@@ -559,17 +560,31 @@
     { k: 'kAcerto', min: 0, max: 100, def: 60 }         // quanto do erro visto na borda vai para o giroscópio
   ];
   GENOME_SPECS.campo = GENES_CAMPO;
-  // Pontos de partida medidos em separado para cada pista (N81 e N83).
+  GENOME_SPECS.misto = GENES_CAMPO.concat([
+    { k: 'velLinha', min: 130, max: 255, def: 200 },
+    { k: 'kp', min: 60, max: 300, def: 138 },
+    { k: 'kd', min: 0, max: 160, def: 55 },
+    { k: 'velPivoFrente', min: 110, max: 245, def: 156 },
+    { k: 'velPivoRe', min: 60, max: 220, def: 120 },
+    { k: 'tempoGapMs', min: 0, max: 200, def: 40 },
+    { k: 'distObsCm', min: 12, max: 60, def: 28 },
+    { k: 'viraCm', min: 0, max: 60, def: 45 },          // procurando a linha, parede mais perto que isto = vira
+    { k: 'kVolta', min: 5, max: 60, def: 25 },
+    { k: 'trocaMs', min: 60, max: 250, def: 100 }       // todo escuro por este tempo = saiu da linha e entrou no campo
+  ]);
+  // Pontos de partida medidos em separado para cada pista (N81 a N83).
   var PARTIDA_RUMO = {
     slalom: { velBase: 217, velCurva: 149, velGiro: 117, centroCm: 19, alcanceCm: 145, folgaCm: 9, macioCm: 8, memoriaMs: 4640, pesoLivre: 12, fundoCm: 1, limpaPct: 19, freioCm: 23, beiraCm: 9, reMs: 122, soltaPct: 48 },
-    'slalom-inf': { velBase: 236, velGiro: 124, kRumo: 126, alcanceCm: 137, macioCm: 9, memoriaMs: 1371, pesoLivre: 24, pesoTroca: 68, pesoMacio: 88, pesoLado: 309, limpaPct: 7, freioCm: 11, reMs: 239, soltaPct: 52, colaCm: 31, colaGraus: 21, curtoCm: 21, afastaCm: 29, kTrim: 20, kAcerto: 81 }
+    'slalom-inf': { velBase: 236, velGiro: 124, kRumo: 126, alcanceCm: 137, macioCm: 9, memoriaMs: 1371, pesoLivre: 24, pesoTroca: 68, pesoMacio: 88, pesoLado: 309, limpaPct: 7, freioCm: 11, reMs: 239, soltaPct: 52, colaCm: 31, colaGraus: 21, curtoCm: 21, afastaCm: 29, kTrim: 20, kAcerto: 81 },
+    misto: { velBase: 217, kCentro: 16, folgaCm: 11, memoriaMs: 1324, pesoLivre: 13, pesoLado: 229, fundoCm: 0, freioCm: 15, beiraCm: 13, soltaPct: 49, kTrim: 11, kAcerto: 52, velLinha: 226, tempoGapMs: 38, distObsCm: 31, kVolta: 22 }
   };
-  function pistaDeRumo(preset) { return preset === 'slalom'; }
+  function pistaDeRumo(preset) { return preset === 'slalom' || preset === 'misto'; }
   // Que lógica serve para esta pista com estes sensores: com giroscópio, a memória de rumo.
   function tipoDeLogica(preset, sensors) {
     if (pistaDeRumo(preset) && Array.isArray(sensors) && sensors.some(ehGyro) &&
       sensors.some(function (s) { return ehDist(s) && !ehTras(s); })) {
-      return 'campo';
+      if (preset === 'slalom') return 'campo';
+      if (sensors.filter(function (s) { return ehIR(s) && !ehTras(s); }).length >= 3) return 'misto';
     }
     return hybridKindForPreset(preset);
   }
@@ -588,7 +603,7 @@
     spec.forEach(function (s) {
       g[s.k] = (kind === 'line' && s.k === 'tempoGapMs' && preset === 'segue-linha-gap') ? 420 : s.def;
     });
-    if (kind === 'campo') Object.assign(g, PARTIDA_RUMO[preset === 'slalom' && env && env.infinito ? 'slalom-inf' : preset] || {});
+    if (kind === 'campo' || kind === 'misto') Object.assign(g, PARTIDA_RUMO[preset === 'slalom' && env && env.infinito ? 'slalom-inf' : preset] || {});
     // trava de curva: ligada de saída só onde há quinas de 90° (a evolução pode ligar/desligar em qualquer prova)
     if (kind === 'line') g.travaCurva = /^(resgate|segue-linha-90)$/.test(preset || '') ? 1 : 0;
     return g;
@@ -1807,11 +1822,11 @@
     return meio && lado;
   }
 
-  // ==================== MEMÓRIA DE RUMO (Slalom) ====================
+  // ==================== MEMÓRIA DE RUMO (Slalom e Mapa Misto) ====================
   // O robô se perdia: desviava, ficava de costas e contornava a pista. Aqui ele guarda três coisas, todas
   // medidas por ele mesmo: o rumo da largada (giroscópio), quanto andou (velocidade dos motores × tempo) e
   // os últimos ecos do ultrassom como pontos no chão. Escolhe, entre 13 rumos de −90° a +90° da largada,
-  // o mais perto da frente que esteja livre.
+  // o mais perto da frente que esteja livre. No Misto, o chão diz se é linha ou campo (labirinto e cones).
   var ALCANCE_LADO_CM = 112; // da linha do meio até a faixa branca do campo infinito
   function codigoDeRumo(lines, hw, g, kind, mov, infinito) {
     var speedPx = (mov && mov.speedPx) || 142;
@@ -1855,6 +1870,13 @@
       'unsigned long reAte = 0;', 'unsigned long antes = 0;');
     if (kind === 'campo' && !infinito) lines.push('int chegou = 0;');
     if (infinito) lines.push('float ajuste = 0;           // correção do giroscópio, em graus', 'float fixoX = 0;            // onde viu uma borda pela última vez');
+    if (kind === 'misto') {
+      lines.push(
+        'int modo = 0;               // 0 trecho de linha, 1 campo (labirinto e cones)',
+        'int estado = 0;             // na linha: 0 segue, 1 volta para a linha lembrada, 2 procura a linha',
+        'float yLinha = 0;', 'int ladoBusca = 1;', 'int ultimoLado = 1;', 'int erroAnterior = 0;',
+        'unsigned long semLinha = 0;', 'unsigned long escuroDesde = 0;', 'unsigned long claroDesde = 0;', 'unsigned long estadoDesde = 0;', 'unsigned long virouEm = 0;');
+    }
     hw.setupLines.push('  zerarGiro();');
     lines.push('', 'void setup() {', hw.setupLines.join('\n'), '}', '', hw.moverFn.join('\n'), '',
       'void andar(int e, int d) {',
@@ -2006,19 +2028,85 @@
     lines.push('  perto = 999;');
     frontais.forEach(function (v) { lines.push('  if (' + v + ' < perto) perto = ' + v + ';'); });
 
-    lines.push('  int branco = 0;');
-    irs.forEach(function (x) { lines.push('  if (analogRead(' + x.pin + ') < limite) branco++;'); });
-    if (!infinito) {
+    if (kind === 'campo') {
+      lines.push('  int branco = 0;');
+      irs.forEach(function (x) { lines.push('  if (analogRead(' + x.pin + ') < limite) branco++;'); });
+      if (!infinito) {
+        lines.push(
+          '  // faixa branca do fundo, de frente e longe da largada: chegou',
+          '  if (branco > 0 && abs(rumo) < 60 && px > 250) chegou = 1;',
+          '  if (chegou == 1) { andar(0, 0); return; }');
+      }
       lines.push(
-        '  // faixa branca do fundo, de frente e longe da largada: chegou',
-        '  if (branco > 0 && abs(rumo) < 60 && px > 250) chegou = 1;',
-        '  if (chegou == 1) { andar(0, 0); return; }');
+        infinito ? '  if (branco > 0) acertarNaBorda();'
+          : '  if (branco > 0) { if (rumo < 0) limE = cy + 10 * seno; else limD = cy + 10 * seno; }',
+        '  alvo = constrain((centroCm - cy) * kCentro / 10.0, -60, 60);',
+        '  navegar();',
+        '}');
+      return lines.join('\n');
     }
+
+    lines.push('  int ativos = 0;', '  int soma = 0;');
+    irs.forEach(function (x) { lines.push('  if (analogRead(' + x.pin + ') > limite) { ativos++; soma += ' + Math.round((x.lat || 0) / latMax * 100) + '; }'); });
     lines.push(
-      infinito ? '  if (branco > 0) acertarNaBorda();'
-        : '  if (branco > 0) { if (rumo < 0) limE = cy + 10 * seno; else limD = cy + 10 * seno; }',
-      '  alvo = constrain((centroCm - cy) * kCentro / 10.0, -60, 60);',
-      '  navegar();',
+      '  // que chão é este? Todo escuro = labirinto ou cones; claro longe das bordas = trecho de linha',
+      '  if (ativos < ' + nIr + ') escuroDesde = 0; else if (escuroDesde == 0) escuroDesde = agora;',
+      '  if (modo == 0 && escuroDesde > 0 && agora - escuroDesde >= (unsigned long)trocaMs) {',
+      '    modo = 1; estado = 0; lado = 0; claroDesde = 0; limE = -' + ALCANCE_LADO_CM + '; limD = ' + ALCANCE_LADO_CM + ';',
+      '  }',
+      '  if (modo == 1) {',
+      '    if (ativos == ' + nIr + ') claroDesde = 0;',
+      '    else if (abs(cy) > 78) { if (rumo * cy > 0) acertarNaBorda(); }',
+      '    else if (claroDesde == 0) claroDesde = agora;',
+      '    if (claroDesde > 0 && agora - claroDesde >= 60) { modo = 0; estado = 2; lado = 0; ladoBusca = cy > 0 ? -1 : 1; estadoDesde = agora; }',
+      '    else { alvo = constrain((centroCm - cy) * kCentro / 10.0, -60, 60); navegar(); return; }',
+      '  }',
+      '  // saiu do campo: atravessa a pista até achar a linha, indo e voltando entre as bordas',
+      '  if (estado == 2) {',
+      '    if (ativos > 0) { estado = 1; yLinha = cy + 10 * seno; estadoDesde = agora; lado = 0; }',
+      '    else {',
+      '      limE = -300; limD = 300;',
+      '      // chegou à borda (pela conta ou porque o ultrassom vê a parede): procura para o outro lado',
+      '      int k = 1;',
+      '      if (ladoBusca > 0) k = 11;',
+      '      if (livre[k] < viraCm && agora - virouEm > 900) {',
+      '        float falta = ladoBusca * (132 - 0.97 * (livre[k] + folgaCm)) - cy;',
+      '        if (abs(falta) < 70) acertar(falta);   // longe demais: era um obstáculo, não a parede',
+      '        ladoBusca = -ladoBusca; virouEm = agora;',
+      '      }',
+      '      else if (agora - virouEm > 900) { if (cy > 84) ladoBusca = -1; else if (cy < -84) ladoBusca = 1; }',
+      '      alvo = ladoBusca * 70; navegar(); return;',
+      '    }',
+      '  }',
+      '  // obstáculo na linha: guarda onde ela está e contorna',
+      '  if (estado == 0 && abs(rumo) < 35 && perto < 60) {',
+      '    escolherRumo();',
+      '    if (livre[6] < distObsCm) { estado = 1; yLinha = cy; estadoDesde = agora; }',
+      '  }',
+      '  if (estado == 1) {',
+      '    alvo = constrain((yLinha - py) * kVolta / 10.0, -60, 60);',
+      '    navegar();',
+      '    int achou = ativos > 0 && ativos < ' + nIr + ' && abs(rumo) < 40 && livre[6] > distObsCm && abs(yLinha - cy) < 14;',
+      '    if (!achou && agora - estadoDesde <= 4000) return;',
+      '    estado = 0; lado = 0; semLinha = 0; erroAnterior = 0; ultimoLado = yLinha > cy ? 1 : -1;',
+      '  }',
+      '  // segue a linha; a pista nunca volta, então de costas ele gira para a frente da largada',
+      '  if (ativos > 0) {',
+      '    semLinha = 0;',
+      '    int erro = soma / ativos;',
+      '    if (abs(erro) >= 5) ultimoLado = erro > 0 ? 1 : -1;',
+      '    int corr = (erro * kp) / 100 + ((erro - erroAnterior) * kd) / 100;',
+      '    erroAnterior = erro;',
+      '    if (rumo > 115) andar(-velPivoRe, velPivoFrente);',
+      '    else if (rumo < -115) andar(velPivoFrente, -velPivoRe);',
+      '    else andar(velLinha + corr, velLinha - corr);',
+      '  } else {',
+      '    if (semLinha == 0) semLinha = agora;',
+      '    if (rumo > 60) ultimoLado = -1; else if (rumo < -60) ultimoLado = 1;',
+      '    if (agora - semLinha <= (unsigned long)tempoGapMs) andar(velLinha, velLinha);',
+      '    else if (ultimoLado > 0) andar(velPivoFrente, -velPivoRe);',
+      '    else andar(-velPivoRe, velPivoFrente);',
+      '  }',
       '}');
     return lines.join('\n');
   }
@@ -2037,7 +2125,7 @@
     var lines = ['// ' + (tagNote || ('Otimizado RoboStorm - ' + preset))];
     lines = lines.concat(hw.decls, '');
 
-    if (kind === 'campo') return codigoDeRumo(lines, hw, g, kind, mov, Boolean(env && env.infinito));
+    if (kind === 'campo' || kind === 'misto') return codigoDeRumo(lines, hw, g, kind, mov, Boolean(env && env.infinito));
 
     if (kind === 'line') {
       var maxLat = 16;
@@ -3742,13 +3830,13 @@
     });
   }
 
-  // Slalom: com 2 ou 3 cenários, o primeiro da lista muitas vezes só teve sorte, e o campeão era
+  // Slalom e Mapa Misto: com 2 ou 3 cenários, o primeiro da lista muitas vezes só teve sorte, e o campeão era
   // trocado por um pior. Os 3 melhores e o campeão atual (agente 1) correm mais 6 cenários iguais para todos,
   // e só toma o lugar do campeão quem ganha dele com folga (diferença média maior que 1,5 erro-padrão).
   var FINAL_POSES = [[0, 0, 0], [6, -5, 0.03], [-6, 5, -0.03], [0, 0, 0], [4, 6, -0.02], [-4, -6, 0.02]];
   async function finalDosMelhores(agents, ctx, ticks, dtSec, preset) {
     if (!pistaDeRumo(preset)) return;
-    var ref = agents.filter(function (a) { return a.idx === 1 && a.genome && a.genome._kind === 'campo'; })[0];
+    var ref = agents.filter(function (a) { return a.idx === 1 && a.genome && (a.genome._kind === 'campo' || a.genome._kind === 'misto'); })[0];
     if (!ref) return;
     var fin = agents.filter(function (a) { return a !== ref && a.genome && a.genome._kind === ref.genome._kind && a.score > ref.score; })
       .sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
@@ -5182,8 +5270,8 @@
         var g = state.bestGenome;
         if (g._kind === 'line') {
           diffs.push('<code>PD+Gap: vel ' + g.velBase + ' · kp ' + g.kp + ' · kd ' + g.kd + ' · gap ' + g.tempoGapMs + 'ms</code>');
-        } else if (g._kind === 'campo') {
-          diffs.push('<code>Memória de rumo: vel ' + g.velBase + ' · folga ' + g.folgaCm + 'cm · alcance ' + g.alcanceCm + 'cm' + '</code>');
+        } else if (g._kind === 'campo' || g._kind === 'misto') {
+          diffs.push('<code>Memória de rumo' + (g._kind === 'misto' ? ' + linha' : '') + ': vel ' + g.velBase + ' · folga ' + g.folgaCm + 'cm · alcance ' + g.alcanceCm + 'cm' + (g._kind === 'misto' ? ' · linha ' + g.velLinha : '') + '</code>');
         } else if (g._kind === 'maze') {
           var usCnt = (state.bestSensors || []).filter(function (s) { return s.typeId === 'hcsr04' || s.typeId === 'vl53l0x' || s.typeId === 'e18d80'; }).length;
           if (usCnt >= 3) {
