@@ -285,6 +285,11 @@ Commits por dia (pico: 06/12 = 15; 07/12 = 12; 16/12 = 12) [M].
 | 2026-12-25 20:15 | N77 · ▶ Otimizar na pista infinita encerra a geração em 120 s | Antes ficava na geração 1. Em 60 s na arena, 37,5 m → 54 m. |
 | 2026-12-25 20:15 | N78 · Slalom liga Sensores quando o robô não tem ultrassom | Percurso completo na arena, em 4 pistas fixas, 0/120 → 55/120. O Slalom infinito ficou de fora. |
 | 2026-12-25 20:15 | N79 · Mapa Misto treina como pista de linha com obstáculos | Avanço na arena 1,1 m → 12 a 15 m em 4 de 5 treinos. Nenhuma corrida aguentou 60 s. |
+| 2026-12-25 22:45 | N80 · Treino do Slalom acaba na chegada | Antes a nota premiava dar voltas por fora dos cones depois da prova. |
+| 2026-12-25 22:45 | N81 · Memória de direção no Slalom, com giroscópio | Percurso completo na arena, em 5 pistas, 165/450 → 391/450. Labirinto e chicane ainda falham em 3 de cada 10. |
+| 2026-12-25 22:45 | N82 · Dois modos no Mapa Misto, linha e campo | Vivos aos 60 s, 2/90 → 60/90. Mediana de 2 a 13 m → 35 a 39 m. |
+| 2026-12-25 22:45 | N83 · Slalom infinito com Sensores, e correção do N78 | Vivos aos 60 s, 0/90 → 47/90. O 18/30 do N78 estava errado. |
+| 2026-12-25 22:45 | N84 · Oito tentativas descartadas no Slalom e no Misto | ver §14 |
 ---
 
 ## 4. RL GPU — velocidade de treino (zero impacto na matemática do PPO)
@@ -1349,3 +1354,84 @@ Como foi medido: em **relógio controlado**, a página do site roda a 60 Hz sem 
 
 - Decisão: publicado em 25/12/2026, a pedido do usuário depois de ver o resultado. Slalom e Mapa Misto seguem em aberto.
 - Evidências: vídeos, trajetos, medidas e scripts em `robostorm/correcoes-pistas/`, na pasta do projeto, fora do repositório.
+
+### 2026-12-25 22:45 — N80 a N84 · Slalom e Mapa Misto na Otimização
+
+Comum a todas: arquivos `assets/js/robo-ai-lab.js` e `index.html` (só a versão do script); base `ef1aba1`. Nenhuma pista, obstáculo, punição ou física mudou. O que mudou no treino está em N80 e N81. Tudo é simulação, sem teste no robô real. Régua: honesta. FPS de treino RL: não se aplica.
+
+Como foi medido: a arena do site (`robo-sim.js`) roda a 60 Hz em relógio controlado, com ruído dos sensores por semente e os obstáculos acompanhando o robô. Treino: o próprio ▶ Otimizar, sem tela, 24 robôs, 5 gerações, sementes 1 a 3. Conferência: sementes 3001 a 3030, que não foram usadas para escolher nada. Nas pistas fixas cada semente também sorteia o lugar dos desafios. "Percurso completo" é o mesmo do N78: os 6 pontos na ordem, a até 56 px, em 40 s.
+
+**Causa medida [M]**
+- Em 158 falhas das quatro pistas fixas, 154 vieram depois de o robô ficar mais de meio segundo virado para trás. Na aleatória, 34 de 35; no Misto, 66 de 97.
+- Caminho livre existe: em 200 sorteios por pista, só a chicane teve 2 sem passagem.
+
+**N80 · Treino do Slalom**
+- O que mudou: a rodada de treino acaba na chegada, e o tempo que sobra dos 28 s conta como andado. Antes o robô continuava somando pontos depois da prova.
+- Isolado, não foi medido na arena: [—].
+
+**N81 · Memória de direção no Slalom**
+- O que mudou: o código gerado passa a guardar o rumo da largada (giroscópio), quanto andou (comando dos motores × tempo) e os últimos 16 ecos do ultrassom como pontos no chão. A cada volta escolhe, entre 13 rumos de −90° a +90°, o livre mais perto da frente. Também aprende andando a diferença entre os dois motores.
+- Só usa o que o robô real tem: MPU-6050, três HC-SR04 (frente e ±47°), os IR e o relógio. Nenhuma posição do simulador entra no código. O MPU-6050 já está na lista de estoque. Ele ocupa A4 e A5, e o IR que estava em A4 vai para A6: serve no Nano, mas o Uno não tem A6.
+- Treino: os 3 melhores e o campeão atual correm mais 6 cenários iguais, e só troca quem ganha com folga (1,5 erro-padrão). Sem isso o treino piorava o robô: no Misto, 41/50 com os números de partida e 11 a 16/30 depois de treinar.
+- Arena, 30 corridas por treino, relógio controlado [M]:
+
+| Pista | Antes (3 treinos) | Depois (3 treinos) |
+|---|---:|---:|
+| Cones Clássico | 66/90 (10, 29, 27) | 90/90 (30, 30, 30) |
+| Pista Escorregadia | 34/90 (14, 6, 14) | 89/90 (29, 30, 30) |
+| Slalom Aleatório | 35/90 (9, 14, 12) | 87/90 (30, 29, 28) |
+| Slalom c/ Paredes | 16/90 (1, 4, 11) | 61/90 (21, 18, 22) |
+| Chicane Apertada | 14/90 (4, 4, 6) | 64/90 (19, 23, 22) |
+
+- Na mesma montagem em que treinou, 10 corridas por treino, quatro pistas fixas [M]: 24/120 → 110/120. As 10 falhas são todas de um sorteio da chicane.
+- O que continua falhando: passa pelo lado errado de uma parede e perde um dos 6 pontos, mesmo chegando ao fim; às vezes raspa na ponta da parede.
+
+**N82 · Dois modos no Mapa Misto**
+- O que mudou: o IR diz que chão é. Todo escuro por 0,1 s, modo campo, igual ao N81. Claro longe das bordas, modo linha: segue a faixa, guarda onde ela estava ao desviar de um bloco e atravessa a pista procurando a faixa quando sai do campo. A borda branca e a parede corrigem a posição e o desvio do giroscópio.
+- Arena, 60 s [M]: vivos 2/90 (2, 0, 0) → 60/90 (21, 18, 21). Mediana por treino: 10,2, 13,0 e 2,0 m → 39,4, 35,4 e 39,4 m.
+- O que continua falhando: sai da linha, para diante de paredes compridas e, menos vezes, bate.
+
+**N83 · Slalom infinito com Sensores, e correção do N78**
+- Erro do N78: a medida do Slalom infinito rodava sem desenhar, e sem o desenho os cones não acompanhavam o robô. Depois dos primeiros metros a pista ficava vazia. Os "33,7 a 43,0 m com 18/30 vivos" não valem. Medindo certo, os mesmos três treinos dão mediana de 5,4 m e 0/90 vivos. As outras medidas do N78 e as do N79 foram refeitas e não mudam.
+- O que mudou: Sensores liga também no Slalom infinito, com a lógica do N81.
+- Arena, 60 s [M]: vivos 0/90 → 47/90 (17, 13, 17). Mediana 5,3 m → 38 m.
+
+**Erros de medida, com os números de partida, 30 corridas por caso [M]**
+
+| Caso | Cones | Escorr. | Aleat. | Paredes | Chicane | Infinito | Misto |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sem erro | 30 | 30 | 30 | 22 | 22 | 17 | 21 |
+| Giroscópio lê 5% a mais | 30 | 29 | 30 | 23 | 16 | 19 | 17 |
+| Desvio de 0,03°/s e 1% | 30 | 30 | 30 | 21 | 19 | 14 | 20 |
+| Desvio de 0,06°/s e 1% | 30 | 29 | 30 | 22 | 20 | 11 | 18 |
+| Desvio de 0,2°/s e 2% | 30 | 30 | 30 | 21 | 20 | 12 | 0 |
+| Desvio de 1°/s | 28 | 28 | 28 | 18 | 17 | 3 | 0 |
+| Motores 8% para cada lado | 30 | 26 | 30 | 19 | 21 | 20 | 18 |
+| Largada 1,5° torta | 29 | 28 | 30 | 19 | 19 | 14 | 9 |
+| Largada 3° torta | 0 | 2 | 29 | 5 | 5 | 16 | 1 |
+| Motor TT | 30 | 29 | 30 | 19 | 20 | 17 | 19 |
+| Sem giroscópio | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Para o robô real: alinhar a largada, calibrar o giroscópio parado e medir a velocidade (`cmPorSeg`). As funções do MPU-6050 vão como comentário no código, prontas para a biblioteca MPU6050_light. O código passou no compilador C++ com funções de imitação do Arduino; não foi gravado numa placa.
+
+**Navegador (§1.5), primeira tentativa de cada, preservadas [M]**
+- Cones Clássico, Pista Escorregadia, Slalom c/ Paredes e Chicane Apertada: 6/6 pontos. Slalom Aleatório: 5/5. Um treino e uma corrida de cada, entre 57 e 59 quadros por segundo.
+- Slalom infinito: 38,7 m, bateu aos 59 s.
+- Mapa Misto, três corridas: 27,8 m, saiu da linha aos 41 s; depois 34,9 m e 42,3 m, vivo aos 60 s nas duas.
+- Versão da base, mesmas telas: Cones Clássico 2/6, Slalom c/ Paredes 0/6, Slalom infinito bateu a 8,6 m, Mapa Misto parou a 1,9 m. A montagem da pista é sorteada a cada gravação.
+- Pistas que não mudaram: Clássica 13/13. Regional OBR 5/8 em 40 s na primeira e 8/8 na segunda; a base, num treino, fez 0/8. A variação é do treino, não desta mudança.
+
+**N84 · Tentativas descartadas [M]**
+- Zigue-zague decorado para as pistas fixas: paredes 28 → 23 a 28 de 40, chicane 34 → 24 a 29 de 40.
+- Centrar pelo meio entre os cones dos dois lados: ajuda na largada 3° torta (Cones 0 → 6 de 30), mas derruba paredes de 22 para 12.
+- Puxar a média do rumo para zero na linha do Misto: 17 → 2 a 10 de 20 vivos.
+- Lembrar da parede por 2 a 3,5 vezes mais tempo: sem ganho claro.
+- Cinco ultrassons em vez de três: resultado parecido, com mais peças.
+- Porta mais estreita no treino (44 px): um treino do Cones Clássico caiu para 10/30.
+- Trocar de campeão com folga menor nas pistas fixas: junto com a porta estreita, no mesmo treino de 10/30.
+- Estimar o rumo só pelos motores, sem giroscópio: com motores iguais, Cones 0/30, Aleatório 27/30 e Misto 18/30. Com 1% de diferença entre eles, 0/30 em todas.
+
+**Outras pistas:** com a mesma semente, 24 treinos de Segue-Linha, Resgate, Labirinto, Sumô e Futebol (fixas, aleatórias e infinitas) deram nota, código e sensores idênticos aos da base.
+
+- Decisão: preparado em ramo local, sem publicar, à espera do usuário.
+- Evidências: vídeos, medidas e scripts em `robostorm/slalom-misto-otimizacao/`, na pasta do projeto, fora do repositório.

@@ -134,3 +134,15 @@ N78;2026-12-25;20:15;Otimização / Slalom;Sensores liga sozinho sem ultrassom n
 N78;2026-12-25;20:15;Otimização / Slalom infinito;Sensores ligado no Slalom infinito (descartado);robôs vivos aos 60 s (%);60;3,3;-56,7;-94,4%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N78
 N79;2026-12-25;20:15;Otimização / Mapa Misto;Misto treina como linha com obstáculos;metros na arena, mediana do treino do meio em 5;1,1;14,6;13,5;1227%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N79
 N79;2026-12-25;20:15;Otimização / Mapa Misto;Misto treina como linha com obstáculos;robôs vivos aos 60 s em 50;0;0;0;—;NEUTRO;M;docs/RELATORIO-MESTRE.md §14 N79
+N80;2026-12-25;22:45;Otimização / Slalom;treino acaba na chegada;medido só junto com N81;—;—;—;—;NEUTRO;—;docs/RELATORIO-MESTRE.md §14 N80
+N81;2026-12-25;22:45;Otimização / Cones Clássico;memória de direção com giroscópio;percurso completo na arena em 90 corridas (%);73,3;100,0;26,7;36%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N81
+N81;2026-12-25;22:45;Otimização / Pista Escorregadia;memória de direção com giroscópio;percurso completo na arena em 90 corridas (%);37,8;98,9;61,1;162%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N81
+N81;2026-12-25;22:45;Otimização / Slalom Aleatório;memória de direção com giroscópio;percurso completo na arena em 90 corridas (%);38,9;96,7;57,8;149%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N81
+N81;2026-12-25;22:45;Otimização / Slalom c/ Paredes;memória de direção com giroscópio;percurso completo na arena em 90 corridas (%);17,8;67,8;50,0;281%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N81
+N81;2026-12-25;22:45;Otimização / Chicane Apertada;memória de direção com giroscópio;percurso completo na arena em 90 corridas (%);15,6;71,1;55,6;357%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N81
+N82;2026-12-25;22:45;Otimização / Mapa Misto;modo linha e modo campo;robôs vivos aos 60 s em 90 corridas (%);2,2;66,7;64,4;2900%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N82
+N82;2026-12-25;22:45;Otimização / Mapa Misto;modo linha e modo campo;metros na arena, mediana do treino do meio em 3;10,2;39,4;29,2;286%;GANHO;M;docs/RELATORIO-MESTRE.md §14 N82
+N83;2026-12-25;22:45;Otimização / Slalom infinito;Sensores ligado com memória de direção;robôs vivos aos 60 s em 90 corridas (%);0;52,2;52,2;—;GANHO;M;docs/RELATORIO-MESTRE.md §14 N83
+N83;2026-12-25;22:45;Otimização / Slalom infinito;correção da medida do N78 (sem Sensores);robôs vivos aos 60 s (%);60;0;-60;-100%;CORREÇÃO;M;docs/RELATORIO-MESTRE.md §14 N83
+N84;2026-12-25;22:45;Otimização / Slalom com paredes;centrar entre os cones (descartado);percurso completo em 30 corridas (%);73,3;40;-33,3;-45%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N84
+N84;2026-12-25;22:45;Otimização / Mapa Misto;média do rumo na linha (descartado);robôs vivos aos 60 s em 20 (%);85;10;-75;-88%;DESCARTADO;M;docs/RELATORIO-MESTRE.md §14 N84
