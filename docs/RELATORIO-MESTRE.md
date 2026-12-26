@@ -1511,5 +1511,5 @@ Como foi medido: página do site a 60 Hz em relógio controlado, rede aplicada p
 - Verificado [M]: → R1, → R2 e → R1+R2 dos 11 cartões aplicam o código certo, com o giroscópio só onde ele é usado, sem erro na página.
 
 - Custo: 7 treinos na L4 do Colab, cerca de 25 min ligada a 2,73 unidades por hora, pouco mais de 1 unidade; o resto foi no processador, sem créditos.
-- Decisão: pronto para publicar, aguardando o usuário. Falta o teste no robô real.
+- Decisão: publicado em 26/12/2026, a pedido do usuário depois de ver o resultado. Falta o teste no robô real.
 - Evidências: vídeos, medidas, redes e registros em `robostorm/slalom-misto-rl/`, na pasta do projeto, fora do repositório.
